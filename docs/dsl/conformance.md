@@ -3,7 +3,7 @@
 TrustSC adopts MedUI `v0.3.0-rc.1` at
 `9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb`, the revision pinned by MduX. The exact commit in
 [`medui-conformance.toml`](../../medui-conformance.toml) controls both CI's checkout and the test
-harness. This adoption is tracked by [MduX #335](https://github.com/ambroise-leclerc/MduX/issues/335).
+harness. This adoption is tracked by [MduX #335](https://github.com/Compliatory/MduX/issues/335).
 
 ## Declared coverage
 
@@ -55,7 +55,7 @@ cargo test --locked -p trustsc-ui-dsl-authoring -p trustsc-medui-check
 ```
 
 Paired consumer heads and results belong in
-[MduX's results table](https://github.com/ambroise-leclerc/MduX/blob/develop/docs/roadmap.md#314-per-capability-conformance-results).
+[MduX's results table](https://github.com/Compliatory/MduX/blob/develop/docs/roadmap.md#314-per-capability-conformance-results).
 A shared pin permits a shared syntax baseline at line precision; it does not substantiate the
 unclaimed phases or profiles. MduX retains all four phases, full positions and both profiles.
 Joint maintainer review of the paired results is still required before MduX #335 is signed off.
