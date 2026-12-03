@@ -1005,8 +1005,8 @@ mod tests {
         let diagnostics = body["diagnostics"].as_array().expect("diagnostics array");
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0]["line"], json!(2));
-        // In-memory source has no path, and an unknown column is 0 rather than null.
-        assert_eq!(diagnostics[0]["file"], json!(""));
+        // In-memory source has a placeholder path, and an unknown column is 0 rather than null.
+        assert_eq!(diagnostics[0]["file"], json!("<memory>"));
         assert_eq!(diagnostics[0]["column"], json!(0));
         assert_eq!(diagnostics[0]["severity"], json!("error"));
     }

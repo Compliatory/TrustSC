@@ -32,8 +32,8 @@ this gate as a named step before the broader test suite.
 of `schemas/diagnostic.schema.json`. MedUI Studio's HTTP API is not an envelope producer: its
 responses embed `diagnostics` arrays whose members follow the envelope's finding shape
 (`fixHint`, lowercase `severity`, `0` for an unknown position). Findings about a file carry its
-repository-relative path; findings about unsaved, in-memory source have an empty `file`, so those
-alone would not validate against the schema's `minLength: 1`.
+repository-relative path; findings about unsaved, in-memory source carry the placeholder
+`<memory>`, so that `file` is never the empty string the schema forbids.
 
 ## Known diagnostic gaps at this pin
 

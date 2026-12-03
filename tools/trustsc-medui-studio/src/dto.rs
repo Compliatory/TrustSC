@@ -602,10 +602,14 @@ impl From<Severity> for SeverityDto {
     }
 }
 
+/// The `file` of a finding about source that has no path, in the style of the `<arguments>`
+/// placeholder `trustsc-medui-check` uses.
+pub const IN_MEMORY_FILE: &str = "<memory>";
+
 /// One finding, member for member the item shape of the shared `diagnostic.schema.json` envelope
 /// pinned by `medui-conformance.toml`. `line`/`column` are 1-based and `0` means unknown
-/// (`spec/diagnostics.md`). `file` is the repository-relative screen path; it is empty only for
-/// source that exists in memory, such as an unsaved edit, which has no path to report.
+/// (`spec/diagnostics.md`). `file` is the repository-relative screen path, or [`IN_MEMORY_FILE`]
+/// for source with no path, such as an unsaved edit: the schema forbids an empty value.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiagnosticDto {
@@ -622,7 +626,11 @@ impl From<Diagnostic> for DiagnosticDto {
     fn from(value: Diagnostic) -> Self {
         DiagnosticDto {
             code: value.code.to_string(),
-            file: value.file,
+            file: if value.file.is_empty() {
+                IN_MEMORY_FILE.to_string()
+            } else {
+                value.file
+            },
             message: value.message,
             line: value.line.unwrap_or(0),
             column: value.column.unwrap_or(0),

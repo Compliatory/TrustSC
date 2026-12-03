@@ -73,7 +73,9 @@ function renderDiagnostics(container, diagnostics) {
         const position = diagnostic.line === 0
             ? ""
             : `line ${diagnostic.line}${diagnostic.column === 0 ? "" : `, column ${diagnostic.column}`}`;
-        const source = [diagnostic.file, position].filter(Boolean).join(": ");
+        // "<memory>" is the API's placeholder for unsaved source; it names nothing worth showing.
+        const file = diagnostic.file === "<memory>" ? "" : diagnostic.file;
+        const source = [file, position].filter(Boolean).join(": ");
         const identity = diagnostic.code ? `[${diagnostic.code}]` : "";
         const prefix = [identity, source].filter(Boolean).join(" ");
         const hint = diagnostic.fixHint ? ` Fix: ${diagnostic.fixHint}` : "";
@@ -268,7 +270,7 @@ async function renderScreenView(screenId, requestedLocale) {
             onCompileError: (message) => {
                 renderDiagnostics(diagnosticsContainer, [{
                         code: "MEDUI-E010",
-                        file: "",
+                        file: "<memory>",
                         message,
                         line: 0,
                         column: 0,
