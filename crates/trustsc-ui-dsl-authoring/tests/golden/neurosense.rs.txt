@@ -1,0 +1,149 @@
+pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = "";
+pub const GENERATED_MEDUI_SURFACE: (u32, u32) = (1920, 1080);
+pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc::CompiledScreenPackage {
+    screen_id: "NeuroSense500",
+    layout: ::trustsc::LayoutSpec { kind: ::trustsc::LayoutKind::Vertical, spacing: 8, padding: 0 },
+    nodes: &[
+        ::trustsc::CompiledNode {
+            id: "topbar-background",
+            bounds: ::trustsc::Rect { x: 0, y: 0, width: 1920, height: 64 },
+            kind: ::trustsc::CompiledNodeKind::Panel(::trustsc::PanelSpec { color_token: "Theme.Colors.TopbarBackground" }),
+        },
+        ::trustsc::CompiledNode {
+            id: "device-title",
+            bounds: ::trustsc::Rect { x: 16, y: 8, width: 340, height: 48 },
+            kind: ::trustsc::CompiledNodeKind::Label(::trustsc::LabelSpec { text_key: "STR-NS-TITLE", color_token: "Theme.Colors.Title" }),
+        },
+        ::trustsc::CompiledNode {
+            id: "wall-clock",
+            bounds: ::trustsc::Rect { x: 372, y: 8, width: 448, height: 48 },
+            kind: ::trustsc::CompiledNodeKind::Clock(::trustsc::ClockSpec { format: ::trustsc::ClockFormat::DateTimeSeconds }),
+        },
+        ::trustsc::CompiledNode {
+            id: "system-status",
+            bounds: ::trustsc::Rect { x: 1552, y: 8, width: 200, height: 48 },
+            kind: ::trustsc::CompiledNodeKind::StatusIndicator(::trustsc::StatusIndicatorSpec { requirement_id: "REQ-NS-003", source: "MONITOR_STATUS", state_text_keys: &["STR-NS-NOMINAL", "STR-NS-ALERT", "STR-NS-FAULT"], color_tokens: &["Theme.Colors.Nominal", "Theme.Colors.Alert", "Theme.Colors.Fault"] }),
+        },
+        ::trustsc::CompiledNode {
+            id: "acme-logo",
+            bounds: ::trustsc::Rect { x: 1768, y: 8, width: 144, height: 48 },
+            kind: ::trustsc::CompiledNodeKind::Image(::trustsc::ImageSpec { image_id: "LOGO-ACME" }),
+        },
+        ::trustsc::CompiledNode {
+            id: "sedation-index",
+            bounds: ::trustsc::Rect { x: 1392, y: 80, width: 512, height: 512 },
+            kind: ::trustsc::CompiledNodeKind::NumericDisplay(::trustsc::NumericDisplaySpec { requirement_id: "REQ-NS-001", template_id: "TPL-SEDATION-INDEX-160", source: "SEDATION_INDEX", color_token: "Theme.Colors.ScoreDigits" }),
+        },
+        ::trustsc::CompiledNode {
+            id: "patient-id-caption",
+            bounds: ::trustsc::Rect { x: 1392, y: 608, width: 200, height: 24 },
+            kind: ::trustsc::CompiledNodeKind::Label(::trustsc::LabelSpec { text_key: "STR-NS-PATIENT-ID", color_token: "Theme.Colors.Title" }),
+        },
+        ::trustsc::CompiledNode {
+            id: "patient-id-input",
+            bounds: ::trustsc::Rect { x: 1392, y: 640, width: 512, height: 48 },
+            kind: ::trustsc::CompiledNodeKind::TextInput(::trustsc::TextInputSpec { source: "PATIENT_ID", max_length: 16, glyph_set_id: "SET-ASCII-TEXT", color_token: "Theme.Colors.Title", requirement_id: Some("REQ-NS-005") }),
+        },
+        ::trustsc::CompiledNode {
+            id: "ack-button",
+            bounds: ::trustsc::Rect { x: 1392, y: 720, width: 240, height: 64 },
+            kind: ::trustsc::CompiledNodeKind::Button(::trustsc::ButtonSpec { text_key: "STR-NS-ACK", color_token: "Theme.Colors.PrimaryAction", source: "ACK_BUTTON", requirement_id: Some("REQ-NS-004") }),
+        },
+        ::trustsc::CompiledNode {
+            id: "eeg-trace-caption",
+            bounds: ::trustsc::Rect { x: 1392, y: 800, width: 300, height: 20 },
+            kind: ::trustsc::CompiledNodeKind::Label(::trustsc::LabelSpec { text_key: "STR-NS-EEG-TRACE-CAPTION", color_token: "Theme.Colors.Title" }),
+        },
+        ::trustsc::CompiledNode {
+            id: "eeg-trace",
+            bounds: ::trustsc::Rect { x: 1392, y: 824, width: 512, height: 224 },
+            kind: ::trustsc::CompiledNodeKind::SignalTrace(::trustsc::SignalTraceSpec { stream_source: "EEG_TRACE", color_token: "Theme.Colors.Nominal" }),
+        },
+        ::trustsc::CompiledNode {
+            id: "eeg-dsa",
+            bounds: ::trustsc::Rect { x: 16, y: 80, width: 1360, height: 984 },
+            kind: ::trustsc::CompiledNodeKind::VulkanViewport(::trustsc::ViewportReservation { stream_source: "EEG_DSA" }),
+        },
+    ],
+    golden_references: &[
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "device-title",
+            bounds: ::trustsc::Rect { x: 16, y: 8, width: 340, height: 48 },
+            text_key: Some("STR-NS-TITLE"),
+            color_token: Some("Theme.Colors.Title"),
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "wall-clock",
+            bounds: ::trustsc::Rect { x: 372, y: 8, width: 448, height: 48 },
+            text_key: None,
+            color_token: None,
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "system-status",
+            bounds: ::trustsc::Rect { x: 1552, y: 8, width: 200, height: 48 },
+            text_key: None,
+            color_token: None,
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "acme-logo",
+            bounds: ::trustsc::Rect { x: 1768, y: 8, width: 144, height: 48 },
+            text_key: None,
+            color_token: None,
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "sedation-index",
+            bounds: ::trustsc::Rect { x: 1392, y: 80, width: 512, height: 512 },
+            text_key: None,
+            color_token: Some("Theme.Colors.ScoreDigits"),
+            cv_checks: &[::trustsc::CvCheckKind::Bounds, ::trustsc::CvCheckKind::ColorHash],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "patient-id-caption",
+            bounds: ::trustsc::Rect { x: 1392, y: 608, width: 200, height: 24 },
+            text_key: Some("STR-NS-PATIENT-ID"),
+            color_token: Some("Theme.Colors.Title"),
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "patient-id-input",
+            bounds: ::trustsc::Rect { x: 1392, y: 640, width: 512, height: 48 },
+            text_key: None,
+            color_token: Some("Theme.Colors.Title"),
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "ack-button",
+            bounds: ::trustsc::Rect { x: 1392, y: 720, width: 240, height: 64 },
+            text_key: Some("STR-NS-ACK"),
+            color_token: Some("Theme.Colors.PrimaryAction"),
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "eeg-trace-caption",
+            bounds: ::trustsc::Rect { x: 1392, y: 800, width: 300, height: 20 },
+            text_key: Some("STR-NS-EEG-TRACE-CAPTION"),
+            color_token: Some("Theme.Colors.Title"),
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "eeg-trace",
+            bounds: ::trustsc::Rect { x: 1392, y: 824, width: 512, height: 224 },
+            text_key: None,
+            color_token: None,
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+        ::trustsc::GoldenReferenceEntry {
+            node_id: "eeg-dsa",
+            bounds: ::trustsc::Rect { x: 16, y: 80, width: 1360, height: 984 },
+            text_key: None,
+            color_token: None,
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+        },
+    ],
+};
+pub fn screen() -> &'static ::trustsc::CompiledScreenPackage { &GENERATED_MEDUI_PACKAGE }
+pub fn primary_text_node_id() -> &'static str { GENERATED_PRIMARY_TEXT_NODE_ID }

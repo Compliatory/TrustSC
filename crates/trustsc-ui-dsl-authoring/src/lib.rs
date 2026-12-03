@@ -10,7 +10,7 @@ use std::{
 use trustsc_core::TrustScResult;
 use trustsc_image_schema::ImagePackage;
 use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, TextPackage};
-use trustsc_ui::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent, THEME_COLORS, resolve_color_token};
+use trustsc_ui::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent, THEME_COLORS};
 
 /// Glyph set the `Clock` widget renders from (digits, `-`, `:`, space in the standard package).
 /// Kept in sync with `trustsc::DEFAULT_STANDARD_DIGITS_GLYPH_SET_ID`.
@@ -118,6 +118,9 @@ impl<'a> ImagePackages<'a> {
 mod ast;
 mod catalog;
 mod diagnostic;
+mod layout;
+mod safety;
+mod semantic;
 mod serialize;
 mod span;
 
@@ -131,6 +134,9 @@ pub use catalog::{
     WidgetSchema, enumerate_images, enumerate_numeric_templates, enumerate_text_keys,
     widget_catalog,
 };
+pub use layout::{LayoutOutcome, resolve_layout};
+pub use safety::validate_safety;
+pub use semantic::{SemanticInputs, SemanticTextPackage, analyze};
 pub use serialize::serialize_screen;
 pub use diagnostic::{Diagnostic, Severity, code, local_code};
 pub use span::{FieldSpan, SourceSpans, Span};
@@ -193,16 +199,26 @@ pub fn compile_medui_source_to_rust(
                 ),
                 [only] => coded(only.code, only.message.clone())
                     .with_position(only.line, only.column),
-                many => coded(
-                    code::UNEXPECTED_TOKEN,
+                // The first finding's identity and position, with every message.
+                many @ [first, ..] => coded(
+                    first.code,
                     many.iter()
                         .map(|diagnostic| diagnostic.message.as_str())
                         .collect::<Vec<_>>()
                         .join("; "),
-                ),
+                )
+                .with_position(first.line, first.column),
             }
         })?;
     Ok(emit_rust_module(&compiled, options.crate_path))
+}
+
+/// What [`parse`] produces: the screen, or why there is none.
+pub type ParseOutcome = Result<ScreenDefinition, Vec<Diagnostic>>;
+
+/// The syntax phase. The same function as [`parse_medui_bytes`], under the phase's name.
+pub fn parse(source: &[u8]) -> ParseOutcome {
+    parse_medui_bytes(source)
 }
 
 /// Parses source bytes, reporting invalid UTF-8 as `MEDUI-E004` before parsing.
@@ -265,7 +281,6 @@ pub fn compile_screen_definition(
     image_packages: ImagePackages<'_>,
 ) -> Result<CompiledScreenSpec, Vec<Diagnostic>> {
     compile_screen(screen, *options, text_packages, image_packages)
-        .map_err(|error| vec![Diagnostic::from_validation_error(&error)])
 }
 
 fn saturate(value: usize) -> u32 {
@@ -1303,599 +1318,121 @@ fn anchored<T>(result: TrustScResult<T>, span: Option<Span>) -> TrustScResult<T>
     })
 }
 
+/// The composition of the phases: configuration, [`analyze`], [`validate_safety`], then layout
+/// with the content checks that need the baked packages. It stops at the first that reports.
 fn compile_screen(
     screen: ScreenDefinition,
     options: CompileOptions,
     text_packages: TextPackages<'_>,
     image_packages: ImagePackages<'_>,
-) -> TrustScResult<CompiledScreenSpec> {
+) -> Result<CompiledScreenSpec, Vec<Diagnostic>> {
+    let configuration = |error| vec![Diagnostic::from_validation_error(&error)];
     if options.surface_width == 0 || options.surface_height == 0 {
-        return Err(coded(
+        return Err(configuration(coded(
             local_code::SURFACE_CONFIGURATION,
             "compile options surface dimensions must be greater than zero",
-        ));
+        )));
     }
-
     if let Some((declared_width, declared_height)) = screen.declared_surface {
         if (declared_width, declared_height) != (options.surface_width, options.surface_height) {
-            return Err(coded_at(screen.spans.value("surface"), local_code::SURFACE_CONFIGURATION, format!(
+            return Err(configuration(coded_at(screen.spans.value("surface"), local_code::SURFACE_CONFIGURATION, format!(
                 "screen {} declares surface {declared_width}x{declared_height} but the build configured {}x{} — align build.rs .surface(...) with the declaration",
                 screen.id, options.surface_width, options.surface_height
-            )));
+            ))));
         }
     }
 
-    let content_width = options
-        .surface_width
-        .checked_sub(u32::from(screen.layout.padding) * 2)
-        .ok_or_else(|| coded_at(screen.spans.value("layout"), code::SURFACE_EXCEEDED, "layout padding exceeds surface width"))?;
-    let content_height = options
-        .surface_height
-        .checked_sub(u32::from(screen.layout.padding) * 2)
-        .ok_or_else(|| coded_at(screen.spans.value("layout"), code::SURFACE_EXCEEDED, "layout padding exceeds surface height"))?;
+    let stop_on = |diagnostics: Vec<Diagnostic>| {
+        if diagnostics.is_empty() {
+            Ok(())
+        } else {
+            Err(diagnostics)
+        }
+    };
+    stop_on(analyze(
+        &screen,
+        &semantic_inputs(text_packages, image_packages),
+    ))?;
+    stop_on(validate_safety(&screen))?;
 
-    let has_rows = screen
-        .items
+    let surface = (options.surface_width, options.surface_height);
+    let mut placement = layout::place(&screen, surface);
+    let content = placement
+        .nodes
         .iter()
-        .any(|item| matches!(item, ScreenItem::Row(_)));
-    if has_rows && screen.layout.kind != LayoutKind::Vertical {
-        let first_row = screen.items.iter().find_map(|item| match item {
-            ScreenItem::Row(row) => row.spans.keyword,
-            ScreenItem::Component(_) => None,
-        });
-        return Err(coded_at(
-            first_row,
-            code::FORBIDDEN_CONSTRUCT,
-            "Row containers require a Vertical screen layout",
-        ));
-    }
-
-    // Axis resolution over top-level FLOW items only: positioned nodes are out of flow
-    // (ADR-014) — Fill siblings distribute space as if they did not exist. A Row contributes
-    // its own height and spans the content width; a leaf component its declared dimensions.
-    let is_flow = |item: &ScreenItem| match item {
-        ScreenItem::Component(node) => node.position.is_none(),
-        ScreenItem::Row(_) => true,
-    };
-    let layout_span = screen.spans.value("layout");
-    let resolved_widths = anchored(resolve_axis_sizes(
-        screen.items.iter().filter(|item| is_flow(item)).map(|item| match item {
-            ScreenItem::Component(node) => node.width,
-            ScreenItem::Row(_) => Dimension::Fill,
-        }),
-        if screen.layout.kind == LayoutKind::Horizontal {
-            content_width
-        } else {
-            0
-        },
-        usize::from(screen.layout.spacing),
-    ), layout_span)?;
-    let resolved_heights = anchored(resolve_axis_sizes(
-        screen.items.iter().filter(|item| is_flow(item)).map(|item| match item {
-            ScreenItem::Component(node) => node.height,
-            ScreenItem::Row(row) => row.height,
-        }),
-        if screen.layout.kind == LayoutKind::Vertical {
-            content_height
-        } else {
-            0
-        },
-        usize::from(screen.layout.spacing),
-    ), layout_span)?;
-
-    let mut cursor_x = i32::from(screen.layout.padding);
-    let mut cursor_y = i32::from(screen.layout.padding);
-    let mut nodes = Vec::new();
-    let mut golden_references = Vec::new();
-    let screen_id = screen.id.clone();
-    let layout = screen.layout.clone();
-    let spacing = i32::from(layout.spacing);
-    let padding = i32::from(layout.padding);
-
-    let mut context = CompileContext {
-        options,
-        text_packages,
-        image_packages,
-        padding,
-        nodes: &mut nodes,
-        golden_references: &mut golden_references,
-        positioned_indices: Vec::new(),
-        id_spans: Vec::new(),
-    };
-
-    let mut flow_index = 0usize;
-    for item in screen.items.into_iter() {
-        match item {
-            ScreenItem::Component(node) => {
-                if let Some((x, y)) = node.position {
-                    // Positioned top-level node: out of flow, contained by the padded content
-                    // box (compile_leaf's ordinary containment check enforces exactly that).
-                    let bounds = RectSpec {
-                        x: x as i32,
-                        y: y as i32,
-                        width: fixed_dimension(&node, node.width)?,
-                        height: fixed_dimension(&node, node.height)?,
-                    };
-                    context.compile_leaf(node, bounds)?;
-                    continue;
-                }
-
-                let width = match node.width {
-                    Dimension::Fill if layout.kind == LayoutKind::Vertical => content_width,
-                    Dimension::Fill => resolved_widths[flow_index],
-                    Dimension::Px(value) => u32::from(value),
-                };
-                let height = match node.height {
-                    Dimension::Fill if layout.kind == LayoutKind::Horizontal => content_height,
-                    Dimension::Fill => resolved_heights[flow_index],
-                    Dimension::Px(value) => u32::from(value),
-                };
-                let bounds = RectSpec {
-                    x: cursor_x,
-                    y: cursor_y,
-                    width,
-                    height,
-                };
-                context.compile_leaf(node, bounds)?;
-
-                match layout.kind {
-                    LayoutKind::Vertical => cursor_y += bounds.height as i32 + spacing,
-                    LayoutKind::Horizontal => cursor_x += bounds.width as i32 + spacing,
-                }
-                flow_index += 1;
-            }
-            ScreenItem::Row(row) => {
-                let row_height = match row.height {
-                    Dimension::Fill => resolved_heights[flow_index],
-                    Dimension::Px(value) => u32::from(value),
-                };
-                let row_bounds = RectSpec {
-                    x: padding,
-                    y: cursor_y,
-                    width: content_width,
-                    height: row_height,
-                };
-
-                // Row background: a synthetic Panel underlay spanning the whole row, pushed
-                // before the row's children (ADR-014). Panels are overlap-exempt.
-                if let Some(color_token) = &row.background {
-                    anchored(
-                        context.push_panel(&row.id, color_token.clone(), row_bounds),
-                        row.spans.value("background"),
-                    )?;
-                }
-
-                // Horizontal resolution of the row's FLOW children across the content width;
-                // positioned children are out of flow.
-                let child_widths = anchored(resolve_axis_sizes(
-                    row.children
-                        .iter()
-                        .filter(|child| child.position.is_none())
-                        .map(|child| child.width),
-                    content_width,
-                    usize::from(row.spacing),
-                ), row.spans.keyword)?;
-                let row_spacing = i32::from(row.spacing);
-                let mut child_x = i32::from(screen.layout.padding);
-                let mut child_flow_index = 0usize;
-
-                for child in row.children.into_iter() {
-                    if let Some((x, y)) = child.position {
-                        // Positioned row child: must lie entirely inside its declaring Row.
-                        let bounds = RectSpec {
-                            x: x as i32,
-                            y: y as i32,
-                            width: fixed_dimension(&child, child.width)?,
-                            height: fixed_dimension(&child, child.height)?,
-                        };
-                        if !rect_contains(row_bounds, bounds) {
-                            return Err(coded_at(child.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
-                                "component {} (position {},{}, size {}x{}) escapes its Row {} (bounds {},{} {}x{})",
-                                child.id, bounds.x, bounds.y, bounds.width, bounds.height,
-                                row.id, row_bounds.x, row_bounds.y, row_bounds.width,
-                                row_bounds.height
-                            )));
-                        }
-                        context.compile_leaf(child, bounds)?;
-                        continue;
-                    }
-
-                    let child_width = child_widths[child_flow_index];
-                    let child_height = match child.height {
-                        Dimension::Fill => row_height,
-                        Dimension::Px(value) => u32::from(value),
-                    };
-                    if child_height > row_height {
-                        return Err(coded_at(child.spans.value("height"), code::LAYOUT_OVERFLOW, format!(
-                            "component {} is taller than its Row {}",
-                            child.id, row.id
-                        )));
-                    }
-                    let bounds = RectSpec {
-                        x: child_x,
-                        y: cursor_y,
-                        width: child_width,
-                        height: child_height,
-                    };
-                    context.compile_leaf(child, bounds)?;
-                    child_x += child_width as i32 + row_spacing;
-                    child_flow_index += 1;
-                }
-
-                cursor_y += row_height as i32 + spacing;
-                flow_index += 1;
-            }
-        }
-    }
-
-    let positioned_indices = context.positioned_indices.clone();
-    let id_spans = context.id_spans.clone();
-    validate_unique_node_ids(&nodes, &id_spans)?;
-    validate_no_overlap(&nodes, &positioned_indices)?;
-
-    Ok(CompiledScreenSpec {
-        id: screen_id,
-        layout,
-        surface: (options.surface_width, options.surface_height),
-        nodes,
-        golden_references,
-    })
+        .filter(|placed| placed.contained)
+        .filter_map(|placed| {
+            validate_node_content(&placed.node, placed.bounds, text_packages, image_packages).err()
+        })
+        .collect::<Vec<_>>();
+    content.into_iter().for_each(|error| placement.report(error));
+    stop_on(sort_diagnostics(placement.errors))?;
+    Ok(layout::compiled(&screen, surface, &placement.nodes))
 }
 
-/// A positioned component's dimensions are guaranteed `Px` by the parser; this converts them
-/// defensively.
-fn fixed_dimension(node: &NodeDefinition, dimension: Dimension) -> TrustScResult<u32> {
-    match dimension {
-        Dimension::Px(value) => Ok(u32::from(value)),
-        Dimension::Fill => Err(coded_at(node.spans.key("position"), code::POSITION_REQUIRES_FIXED_SIZE, format!(
-            "component {}: `position` requires fixed `width`/`height` — Fill is flow-only",
-            node.id
-        ))),
-    }
-}
-
-/// `inner` lies entirely within `outer` (shared edges allowed).
-fn rect_contains(outer: RectSpec, inner: RectSpec) -> bool {
-    inner.x >= outer.x
-        && inner.y >= outer.y
-        && inner.x + inner.width as i32 <= outer.x + outer.width as i32
-        && inner.y + inner.height as i32 <= outer.y + outer.height as i32
-}
-
-/// Strict AABB intersection: shared edges are legal adjacency, not overlap.
-fn rects_strictly_overlap(a: RectSpec, b: RectSpec) -> bool {
-    a.x < b.x + b.width as i32
-        && b.x < a.x + a.width as i32
-        && a.y < b.y + b.height as i32
-        && b.y < a.y + a.height as i32
-}
-
-/// Every compiled node id must be unique — including the synthesized `{row_id}-background`
-/// Panel ids, so a user id colliding with one is a compile error rather than silent.
-fn validate_unique_node_ids(
-    nodes: &[CompiledNodeSpec],
-    id_spans: &[Option<Span>],
-) -> TrustScResult<()> {
-    let mut seen = std::collections::BTreeSet::new();
-    for (index, node) in nodes.iter().enumerate() {
-        if !seen.insert(node.id.as_str()) {
-            // A collision with a synthetic Panel has only one authored side to point at.
-            let span = id_spans[index].or_else(|| {
-                nodes
+/// What the baked packages offer the semantics phase, and nothing else.
+fn semantic_inputs(
+    text_packages: TextPackages<'_>,
+    image_packages: ImagePackages<'_>,
+) -> SemanticInputs {
+    SemanticInputs {
+        theme_tokens: THEME_COLORS
+            .iter()
+            .map(|(name, _)| (*name).to_string())
+            .collect(),
+        text_packages: text_packages
+            .standard
+            .locales()
+            .into_iter()
+            .map(|locale| SemanticTextPackage {
+                keys: text_packages
+                    .standard
+                    .approved_strings
                     .iter()
-                    .zip(id_spans)
-                    .find_map(|(other, span)| span.filter(|_| other.id == node.id))
-            });
-            return Err(coded_at(span, code::DUPLICATE_NODE_ID, format!(
-                "duplicate node id {} in compiled screen",
-                node.id
-            )));
-        }
+                    .filter(|approved| approved.locale == locale)
+                    .map(|approved| approved.id.clone())
+                    .collect(),
+                locale,
+            })
+            .collect(),
+        templates: text_packages
+            .displays
+            .iter()
+            .flat_map(|package| package.numeric_templates.iter().map(|t| t.id.clone()))
+            .collect(),
+        image_ids: image_packages
+            .images
+            .iter()
+            .map(|package| package.id.clone())
+            .collect(),
     }
-    Ok(())
 }
 
-/// ADR-014 verification rule 2: a positioned node must not overlap ANY other node, flow or
-/// positioned. Panels are exempt on both sides (backgrounds are underlays by definition).
-fn validate_no_overlap(
-    nodes: &[CompiledNodeSpec],
-    positioned_indices: &[(usize, Option<Span>)],
+/// Orders diagnostics by line, column and code.
+fn sort_diagnostics(mut diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    diagnostics.sort_by_key(|diagnostic| (diagnostic.line, diagnostic.column, diagnostic.code));
+    diagnostics
+}
+
+/// The layout checks that need a baked resource: intrinsic image size and text budgets.
+fn validate_node_content(
+    node: &NodeDefinition,
+    bounds: RectSpec,
+    text_packages: TextPackages<'_>,
+    image_packages: ImagePackages<'_>,
 ) -> TrustScResult<()> {
-    for &(positioned, span) in positioned_indices {
-        let a = &nodes[positioned];
-        if matches!(a.kind, NodeKind::Panel { .. }) {
-            continue;
-        }
-        for (index, b) in nodes.iter().enumerate() {
-            if index == positioned || matches!(b.kind, NodeKind::Panel { .. }) {
-                continue;
-            }
-            if rects_strictly_overlap(a.bounds, b.bounds) {
-                return Err(coded_at(span, code::LAYOUT_OVERFLOW, format!(
-                    "component {} (position {},{}, size {}x{}) overlaps component {} (bounds {},{} {}x{}); positioned components must not overlap any other component",
-                    a.id, a.bounds.x, a.bounds.y, a.bounds.width, a.bounds.height,
-                    b.id, b.bounds.x, b.bounds.y, b.bounds.width, b.bounds.height
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Shared leaf-node compilation: surface containment, text budgets, theme-token validation,
-/// golden-reference emission, positioned-node tracking for the overlap pass.
-struct CompileContext<'a, 'p> {
-    options: CompileOptions,
-    text_packages: TextPackages<'p>,
-    image_packages: ImagePackages<'p>,
-    padding: i32,
-    nodes: &'a mut Vec<CompiledNodeSpec>,
-    golden_references: &'a mut Vec<GoldenReferenceSpec>,
-    positioned_indices: Vec<(usize, Option<Span>)>,
-    /// Parallel to `nodes`: where each authored id was declared; `None` for synthetic panels.
-    id_spans: Vec<Option<Span>>,
-}
-
-impl CompileContext<'_, '_> {
-    fn compile_leaf(&mut self, node: NodeDefinition, bounds: RectSpec) -> TrustScResult<()> {
-        let outside = bounds.x < self.padding
-            || bounds.y < self.padding
-            || bounds.x + bounds.width as i32 > self.options.surface_width as i32 - self.padding
-            || bounds.y + bounds.height as i32 > self.options.surface_height as i32 - self.padding;
-        if node.position.is_some() && outside {
-            return Err(coded_at(node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
-                "positioned component {} escapes the padded surface",
-                node.id
-            )));
-        }
-        if bounds.x < self.padding || bounds.y < self.padding {
-            return Err(coded_at(node.spans.key("position"), code::SURFACE_EXCEEDED, format!(
-                "component {} resolved outside the padded surface",
-                node.id
-            )));
-        }
-        if bounds.x + bounds.width as i32 > self.options.surface_width as i32 - self.padding
-            || bounds.y + bounds.height as i32
-                > self.options.surface_height as i32 - self.padding
-        {
-            let too_wide = bounds.x + bounds.width as i32
-                > self.options.surface_width as i32 - self.padding;
-            let dimension = if too_wide { "width" } else { "height" };
-            return Err(coded_at(node.spans.value(dimension), code::SURFACE_EXCEEDED, format!(
-                "component {} exceeds the available surface",
-                node.id
-            )));
-        }
-
-        validate_node_text_budget(&node, bounds, self.text_packages)?;
-        validate_color_tokens(&node.id, &node.kind, &node.spans)?;
-
-        // The parser already rejects `@safety_critical(cv_check: [])`, but a directly-built AST
-        // (the studio's compile API) can carry an empty list — and would then serialize to a
-        // `.medui` file that fails to re-parse. Enforce the same invariant here so an AST that
-        // compiles always round-trips.
-        if let Some(safety) = &node.safety_critical {
-            if safety.cv_checks.is_empty() {
-                return Err(coded_at(node.spans.annotation, code::MISSING_FIELD, format!(
-                    "component {} safety-critical annotation must declare at least one CV check",
-                    node.id
-                )));
-            }
-        }
-
-        if let NodeKind::Image { image_id } = &node.kind {
-            let package = self.image_packages.find(image_id).ok_or_else(|| {
-                coded_at(node.spans.value("source"), code::UNKNOWN_RESOURCE_ID, format!(
-                    "Image {} references unknown image package {image_id}",
-                    node.id
-                ))
-            })?;
-            // ADR-014: images render at intrinsic size only — no runtime scaling.
+    if let NodeKind::Image { image_id } = &node.kind {
+        // ADR-014: images render at intrinsic size only — no runtime scaling.
+        if let Some(package) = image_packages.find(image_id) {
             if (bounds.width, bounds.height) != (package.width, package.height) {
                 return Err(coded_at(node.spans.value("width"), local_code::IMAGE_SIZE_MISMATCH, format!(
                     "Image {} declares {}x{} but image package {image_id} is {}x{}; images render at intrinsic size only (no scaling)",
                     node.id, bounds.width, bounds.height, package.width, package.height
                 )));
             }
-            if let Some(safety) = &node.safety_critical {
-                if let Some(index) = safety
-                    .cv_checks
-                    .iter()
-                    .position(|check| *check == CvCheckKind::ColorHash)
-                {
-                    let span = node.spans.cv_checks.get(index).copied();
-                    return Err(coded_at(span, code::UNKNOWN_CV_CHECK, format!(
-                        "Image {} cannot use the ColorHash CV check (image-content hashing is not a supported golden check); use Bounds",
-                        node.id
-                    )));
-                }
-            }
-        }
-
-        validate_requirement_promotion(&node)?;
-
-        // ADR-014 rule 4: a positioned node's declared placement is golden evidence — it gets
-        // an automatic Bounds reference even without @safety_critical. When both apply, ONE
-        // merged entry is emitted (deduplicated cv_check union), never two per node id.
-        let is_positioned = node.position.is_some();
-        if is_positioned || node.safety_critical.is_some() {
-            let mut cv_checks = node
-                .safety_critical
-                .as_ref()
-                .map(|safety| safety.cv_checks.clone())
-                .unwrap_or_default();
-            if is_positioned && !cv_checks.contains(&CvCheckKind::Bounds) {
-                cv_checks.insert(0, CvCheckKind::Bounds);
-            }
-
-            let (text_key, color_token) = match &node.kind {
-                NodeKind::CriticalButton {
-                    label_text_key,
-                    color_token,
-                    ..
-                } => (Some(label_text_key.clone()), Some(color_token.clone())),
-                NodeKind::Label {
-                    text_key,
-                    color_token,
-                } => (Some(text_key.clone()), Some(color_token.clone())),
-                NodeKind::Button {
-                    label_text_key,
-                    color_token,
-                    ..
-                } => (Some(label_text_key.clone()), Some(color_token.clone())),
-                // Dynamic content: the golden reference pins bounds (and color for the numeric
-                // display and text input); the rendered text varies at runtime by design.
-                NodeKind::NumericDisplay { color_token, .. }
-                | NodeKind::TextInput { color_token, .. } => {
-                    (None, Some(color_token.clone()))
-                }
-                NodeKind::StatusIndicator { .. }
-                | NodeKind::Clock { .. }
-                | NodeKind::VulkanViewport { .. }
-                | NodeKind::SignalTrace { .. }
-                | NodeKind::Panel { .. }
-                | NodeKind::Image { .. } => (None, None),
-            };
-            golden_references_push(
-                self.golden_references,
-                &node,
-                bounds,
-                text_key,
-                color_token,
-                cv_checks,
-            );
-        }
-
-        if is_positioned {
-            self.positioned_indices
-                .push((self.nodes.len(), node.spans.key("position")));
-        }
-        self.id_spans
-            .push(node.spans.field("id").map(|field| field.value));
-        self.nodes.push(CompiledNodeSpec {
-            id: node.id,
-            bounds,
-            kind: node.kind,
-        });
-
-        Ok(())
-    }
-
-    /// Pushes the synthetic `{row_id}-background` Panel underlay for a Row's `background:`.
-    fn push_panel(
-        &mut self,
-        row_id: &str,
-        color_token: String,
-        bounds: RectSpec,
-    ) -> TrustScResult<()> {
-        let id = format!("{row_id}-background");
-        validate_color_tokens(
-            &id,
-            &NodeKind::Panel { color_token: color_token.clone() },
-            &SourceSpans::default(),
-        )?;
-        self.id_spans.push(None);
-        self.nodes.push(CompiledNodeSpec {
-            id,
-            bounds,
-            kind: NodeKind::Panel { color_token },
-        });
-        Ok(())
-    }
-}
-
-/// `@safety_critical` promotes an otherwise optional `requirement` to mandatory. Kinds whose
-/// `requirement` is always mandatory report `MEDUI-E012`; the parser guarantees that for source
-/// text, and this does for a directly built AST.
-fn validate_requirement_promotion(node: &NodeDefinition) -> TrustScResult<()> {
-    let requirement_id = match &node.kind {
-        NodeKind::Button { requirement_id, .. } | NodeKind::TextInput { requirement_id, .. } => {
-            requirement_id
-        }
-        NodeKind::CriticalButton { requirement_id, .. }
-        | NodeKind::NumericDisplay { requirement_id, .. }
-        | NodeKind::StatusIndicator { requirement_id, .. }
-            if requirement_id.trim().is_empty() =>
-        {
-            return Err(coded_at(
-                node.spans.value("requirement"),
-                code::MISSING_FIELD,
-                format!("component {} must declare `requirement`", node.id),
-            ));
-        }
-        _ => return Ok(()),
-    };
-    let traced = requirement_id
-        .as_deref()
-        .is_some_and(|requirement| !requirement.trim().is_empty());
-    if node.safety_critical.is_some() && !traced {
-        return Err(coded_at(
-            node.spans.annotation,
-            code::SAFETY_CRITICAL_WITHOUT_REQUIREMENT,
-            format!(
-                "component {} is annotated @safety_critical but declares no `requirement`",
-                node.id
-            ),
-        ));
-    }
-    Ok(())
-}
-
-/// ADR-014: every color-bearing property must name a token from the governed theme table.
-fn validate_color_tokens(
-    node_id: &str,
-    kind: &NodeKind,
-    spans: &SourceSpans,
-) -> TrustScResult<()> {
-    let check = |token: &str, span: Option<Span>| -> TrustScResult<()> {
-        if resolve_color_token(token).is_none() {
-            let approved = THEME_COLORS
-                .iter()
-                .map(|(name, _)| *name)
-                .collect::<Vec<_>>()
-                .join(", ");
-            return Err(coded_at(span, code::UNKNOWN_COLOR_TOKEN, format!(
-                "component {node_id} references unknown theme color token `{token}`; approved tokens are: {approved}"
-            )));
-        }
-        Ok(())
-    };
-
-    match kind {
-        NodeKind::CriticalButton { color_token, .. }
-        | NodeKind::Label { color_token, .. }
-        | NodeKind::NumericDisplay { color_token, .. }
-        | NodeKind::Panel { color_token }
-        | NodeKind::Button { color_token, .. }
-        | NodeKind::SignalTrace { color_token, .. }
-        | NodeKind::TextInput { color_token, .. } => check(color_token, spans.value("color")),
-        NodeKind::StatusIndicator { color_tokens, .. } => {
-            for (index, token) in color_tokens.iter().enumerate() {
-                check(token, spans.element("colors", index))?;
-            }
-            Ok(())
-        }
-        NodeKind::Clock { .. } | NodeKind::VulkanViewport { .. } | NodeKind::Image { .. } => {
-            Ok(())
         }
     }
-}
-
-fn golden_references_push(
-    golden_references: &mut Vec<GoldenReferenceSpec>,
-    node: &NodeDefinition,
-    bounds: RectSpec,
-    text_key: Option<String>,
-    color_token: Option<String>,
-    cv_checks: Vec<CvCheckKind>,
-) {
-    golden_references.push(GoldenReferenceSpec {
-        node_id: node.id.clone(),
-        bounds,
-        text_key,
-        color_token,
-        cv_checks,
-    });
+    validate_node_text_budget(node, bounds, text_packages)
 }
 
 fn validate_node_text_budget(
@@ -2237,55 +1774,6 @@ fn measure_text_run_bounds(
     run: &CompiledTextRun,
 ) -> TrustScResult<trustsc_text_schema::TextRunBounds> {
     text_package.measure_run_bounds(run)
-}
-
-fn resolve_axis_sizes(
-    dimensions: impl Iterator<Item = Dimension>,
-    total_fill_space: u32,
-    spacing: usize,
-) -> TrustScResult<Vec<u32>> {
-    let dimensions = dimensions.collect::<Vec<_>>();
-    if total_fill_space == 0 {
-        return Ok(dimensions
-            .into_iter()
-            .map(|dimension| match dimension {
-                Dimension::Px(value) => u32::from(value),
-                Dimension::Fill => 0,
-            })
-            .collect());
-    }
-
-    let fixed_total = dimensions
-        .iter()
-        .map(|dimension| match dimension {
-            Dimension::Px(value) => u32::from(*value),
-            Dimension::Fill => 0,
-        })
-        .sum::<u32>();
-    let fill_count = dimensions
-        .iter()
-        .filter(|dimension| matches!(dimension, Dimension::Fill))
-        .count() as u32;
-    let total_spacing = spacing as u32 * dimensions.len().saturating_sub(1) as u32;
-    let available = total_fill_space
-        .checked_sub(fixed_total + total_spacing)
-        .ok_or_else(|| coded(code::SURFACE_EXCEEDED, "layout exceeds available surface"))?;
-
-    let fill_size = if fill_count == 0 { 0 } else { available / fill_count };
-    if fill_count > 0 && fill_size == 0 {
-        return Err(coded(
-            code::LAYOUT_OVERFLOW,
-            "Fill layout items do not have enough remaining space",
-        ));
-    }
-
-    Ok(dimensions
-        .into_iter()
-        .map(|dimension| match dimension {
-            Dimension::Px(value) => u32::from(value),
-            Dimension::Fill => fill_size,
-        })
-        .collect())
 }
 
 fn emit_rust_module(compiled: &CompiledScreenSpec, crate_path: &str) -> String {
@@ -2784,12 +2272,7 @@ Screen NeuroSense500 {
         )
         .expect_err("numeric display requires the display package");
 
-        assert!(
-            error
-                .to_string()
-                .contains("requires a display text package"),
-            "{error}"
-        );
+        assert_eq!(error.code(), Some(code::UNKNOWN_RESOURCE_ID), "{error}");
     }
 
     #[test]
@@ -4318,6 +3801,86 @@ Screen InteractivePanel {
         )
         .expect_err("a blank requirement is no traceability identifier");
         assert_eq!(diagnostics[0].code, code::MISSING_FIELD);
+    }
+
+    /// `tests/golden/*.rs.txt` was captured from the compiler before it was split into phases.
+    #[test]
+    fn splitting_into_phases_left_the_example_output_byte_identical() {
+        let standard = trustsc::default_standard_text_package().expect("standard package");
+        let displays = trustsc::default_display_text_packages().expect("display packages");
+        let displays = displays.iter().collect::<Vec<_>>();
+        let images = trustsc::default_image_packages().expect("image packages");
+        for (source, (width, height), golden) in [
+            (
+                HELLO_WORLD_MEDUI,
+                (800, 480),
+                include_str!("../tests/golden/hello_world.rs.txt"),
+            ),
+            (
+                NEUROSENSE_MEDUI,
+                (1920, 1080),
+                include_str!("../tests/golden/neurosense.rs.txt"),
+            ),
+        ] {
+            let generated = compile_medui_source_to_rust(
+                source,
+                CompileOptions::new(width, height),
+                TextPackages::with_displays(&standard, &displays),
+                ImagePackages::new(&images),
+            )
+            .expect("example screen should compile");
+            assert_eq!(generated, golden);
+        }
+    }
+
+    #[test]
+    fn two_independent_semantic_errors_are_both_reported_in_source_order() {
+        let source = screen_with(
+            "Label {\nid: a;\nwidth: 10px;\nheight: 10px;\ntext: t(\"STR-NOPE\");\ncolor: Theme.Colors.Nope;\n}\n",
+        );
+        let diagnostics = compile_medui_source(
+            &source,
+            &CompileOptions::new(800, 480),
+            TextPackages::standard_only(&sample_text_package()),
+            ImagePackages::none(),
+        )
+        .expect_err("two unresolved names");
+        assert_eq!(
+            diagnostics.iter().map(|d| d.code).collect::<Vec<_>>(),
+            [code::UNKNOWN_TEXT_KEY, code::UNKNOWN_COLOR_TOKEN]
+        );
+    }
+
+    #[test]
+    fn safety_runs_on_a_screen_whose_names_do_not_resolve() {
+        let screen = parse(
+            screen_with(
+                "@safety_critical(cv_check: [Bounds])\nButton {\nid: a;\nwidth: 10px;\nheight: 10px;\nlabel: t(\"NOPE\");\ncolor: Theme.Colors.Nope;\nsource: \"S\";\n}\n",
+            )
+            .as_bytes(),
+        )
+        .expect("source should parse");
+        assert!(!analyze(&screen, &SemanticInputs::default()).is_empty());
+        let safety = validate_safety(&screen);
+        assert_eq!(safety.len(), 1);
+        assert_eq!(safety[0].code, code::SAFETY_CRITICAL_WITHOUT_REQUIREMENT);
+    }
+
+    #[test]
+    fn layout_without_a_surface_reports_only_what_needs_none() {
+        let screen = |body: &str| parse_medui_source(&screen_with(body)).expect("should parse");
+        let wide = screen("Label {\nid: a;\nwidth: 900px;\nheight: 10px;\ntext: t(\"K\");\ncolor: Theme.Colors.Title;\n}\n");
+        let outcome = resolve_layout(&wide, None);
+        assert!(outcome.diagnostics.is_empty() && outcome.screen.is_none());
+        assert_eq!(
+            resolve_layout(&wide, Some((100, 100))).diagnostics[0].code,
+            code::SURFACE_EXCEEDED
+        );
+        let fill = screen("Label {\nid: a;\nwidth: Fill;\nheight: 10px;\nposition: 0px, 0px;\ntext: t(\"K\");\ncolor: Theme.Colors.Title;\n}\n");
+        assert_eq!(
+            resolve_layout(&fill, None).diagnostics[0].code,
+            code::POSITION_REQUIRES_FIXED_SIZE
+        );
     }
 
     #[test]
