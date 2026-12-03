@@ -711,10 +711,33 @@ fn parse_number(bytes: &[u8], at: &mut usize, path: &Path) -> Json {
         Json::Int(text.parse().unwrap_or_else(|_| invalid()))
     } else {
         match text.parse::<f64>() {
-            Ok(value) if value.is_finite() => Json::Float(value),
+            // Rounding must not turn the written number into another one.
+            Ok(value) if value.is_finite() && decimal(text) == decimal(&format!("{value:e}")) => {
+                Json::Float(value)
+            }
             _ => invalid(),
         }
     }
+}
+
+/// The value a JSON number spells, as `(negative, significant digits, power of ten)`, so that two
+/// spellings compare exactly; `None` when the exponent does not fit.
+fn decimal(text: &str) -> Option<(bool, String, i64)> {
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let (mantissa, exponent) = unsigned.split_once(['e', 'E']).unwrap_or((unsigned, "0"));
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{whole}{fraction}");
+    let significant = digits.trim_matches('0');
+    if significant.is_empty() {
+        return Some((false, String::new(), 0));
+    }
+    let trailing_zeroes = digits.len() - digits.trim_end_matches('0').len();
+    let power = exponent
+        .parse::<i64>()
+        .ok()?
+        .checked_sub(i64::try_from(fraction.len()).ok()?)?
+        .checked_add(i64::try_from(trailing_zeroes).ok()?)?;
+    Some((text.starts_with('-'), significant.to_string(), power))
 }
 
 #[cfg(test)]
@@ -798,6 +821,7 @@ mod tests {
             ("-0", "0.0"),
             ("100", "1e2"),
             ("[1]", "[1.0]"),
+            ("0.1", "10E-2"),
         ] {
             assert!(json_equal(&parse(a), &parse(b)), "{a} == {b}");
         }
@@ -809,7 +833,7 @@ mod tests {
             ("1", "\"1\""),
             // 2^53 + 1 is not an f64: rounding the integer would make these equal.
             ("9007199254740993", "9007199254740992.0"),
-            ("9223372036854775807", "9223372036854775808.0"),
+            ("9223372036854775807", "9.223372036854776e18"),
         ] {
             assert!(!json_equal(&parse(a), &parse(b)), "{a} != {b}");
         }
@@ -834,6 +858,10 @@ mod tests {
             ".5",
             "1e",
             "1e999",
+            // Each would read as a different number.
+            "1.0000000000000001",
+            "9007199254740993.0",
+            "1e-400",
         ] {
             assert!(panics(|| parse(text)), "{text:?} should be refused");
         }
