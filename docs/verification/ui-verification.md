@@ -75,6 +75,7 @@ driver-level antialiasing/rounding differences between backends.
 | `chrome_color` | A node's own solid, glyph-free fill matches its resolved theme color. Sampled from edge-inset bands that stay clear of any centered label/caret (`Panel`, `Button`/`CriticalButton` face, `TextInput` field — the latter checked against `Theme.Colors.Neutral` scaled by 0.35, the adapter's actual unfocused-field tint, not the node's own `color_token`, which tints the caret). Not run for kinds with no solid glyph-free region to sample (`Label`, `Clock`, `NumericDisplay`, `Image`, `VulkanViewport`, `SignalTrace`) or whose active color depends on runtime state this pure engine doesn't carry (`StatusIndicator`). | `Panel`, `Button`, `CriticalButton`, `TextInput` | ≤1 UNORM step per channel; zero samples is always a fail, never a vacuous pass |
 | `text_presence` | Ink coverage (parts-per-million of the node's own bounds area) falls inside a generous heuristic band derived from the compiled glyph count — wide enough to span condensed/bold fonts and dense punctuation without false-failing on any real glyph set, while still catching a blank region or garbled/overflowing text. Only checked for statically-known text (`Label`/`Button`/`CriticalButton`) — dynamic content (`Clock`, `NumericDisplay`, `StatusIndicator`, `TextInput`) has no compile-time glyph count to derive a band from. | Static text-bearing nodes | see `coverage_band_for_glyphs` in `crates/trustsc-ui-verify/src/lib.rs` |
 | `ink_containment` | Zero ink pixels found outside a node's own bounds within an 8px margin, excluding pixels that fall inside an adjacent node's own (ADR-014-disjoint) bounds. | Every compiled node | 8px search margin |
+| `text_contrast` | The best tenth of a text node's drawn pixels, and at least eight, reaches 4.5:1 (WCAG 2 ratio, provisional) against its local background. An empty text input is skipped. | Every node that draws text | ratio ≥ 4.5 |
 
 ### Tier 2: `color_hash` (exact, lavapipe-only)
 
@@ -143,7 +144,7 @@ Each entry in `checks[]`:
 |---|---|
 | `check_id` | `"<node-id>::<check-kind>"`, or `"<scenario-id>::<step-label>::<node-id>::<check-kind>"` for a scenario-step check |
 | `node_id` | the compiled node this check ran against |
-| `kind` | one of `golden_bounds`, `chrome_color`, `text_presence`, `ink_containment`, `color_hash` |
+| `kind` | one of `golden_bounds`, `chrome_color`, `text_presence`, `ink_containment`, `text_contrast`, `color_hash` |
 | `requirement_id` | the node's `requirement:` property, or `null` for kinds that don't declare one (e.g. `VulkanViewport`) |
 | `outcome` | `pass`, `fail`, or `no_baseline` (`color_hash` only) |
 | `payload` | outcome-specific measured/expected values — shape varies by `kind`, see the worked example below |

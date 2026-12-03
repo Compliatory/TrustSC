@@ -50,9 +50,9 @@ impl FrameBuilder {
 
 const BACKGROUND: [u8; 4] = [10, 10, 10, 255];
 
-// Theme.Colors.PrimaryAction = [0.16, 0.44, 0.86, 1.0] -> round(255 * component):
-// 0.16*255=40.8 -> 41, 0.44*255=112.2 -> 112, 0.86*255=219.3 -> 219, alpha -> 255.
-const PRIMARY_ACTION_RGBA: [u8; 4] = [41, 112, 219, 255];
+// Theme.Colors.PrimaryAction = [0.14, 0.40, 0.80, 1.0] -> round(255 * component):
+// 0.14*255=35.7 -> 36, 0.40*255=102 -> 102, 0.80*255=204 -> 204, alpha -> 255.
+const PRIMARY_ACTION_RGBA: [u8; 4] = [36, 102, 204, 255];
 
 // Theme.Colors.Neutral = [0.62, 0.66, 0.70, 1.0], scaled by 0.35 (unfocused TextInput field,
 // adapters/trustsc-vulkan-winit/src/renderer.rs `create_interactive_rect_resources`):
@@ -508,9 +508,9 @@ fn color_hash_check_reports_no_baseline_and_it_is_never_a_pass() {
 
 #[test]
 fn golden_bounds_and_text_presence_use_the_panel_fill_as_local_background() {
-    // Theme.Colors.TopbarBackground = [0.82, 0.84, 0.86, 1.0] -> round(255 * component):
-    // 0.82*255=209.1 -> 209, 0.84*255=214.2 -> 214, 0.86*255=219.3 -> 219.
-    const PANEL_FILL: [u8; 4] = [209, 214, 219, 255];
+    // Theme.Colors.TopbarBackground = [0.06, 0.09, 0.16, 1.0] -> round(255 * component):
+    // 0.06*255=15.3 -> 15, 0.09*255=22.95 -> 23, 0.16*255=40.8 -> 41.
+    const PANEL_FILL: [u8; 4] = [15, 23, 41, 255];
     let panel = CompiledNode {
         id: "topbar-background",
         bounds: Rect { x: 0, y: 0, width: 300, height: 200 },
@@ -641,12 +641,12 @@ const INTEGRATION_SCREEN: CompiledScreenPackage = CompiledScreenPackage {
 
 #[test]
 fn verify_frame_skips_ink_containment_for_panels_and_runs_every_other_check() {
-    // Theme.Colors.TopbarBackground = [0.82, 0.84, 0.86, 1.0] -> round(255 * component):
-    // 0.82*255=209.1 -> 209, 0.84*255=214.2 -> 214, 0.86*255=219.3 -> 219.
-    let mut builder = FrameBuilder::new(300, 200, [209, 214, 219, 255]);
+    // Theme.Colors.TopbarBackground = [0.06, 0.09, 0.16, 1.0] -> round(255 * component):
+    // 0.06*255=15.3 -> 15, 0.09*255=22.95 -> 23, 0.16*255=40.8 -> 41.
+    let mut builder = FrameBuilder::new(300, 200, [15, 23, 41, 255]);
     builder.fill_rect(BUTTON_BOUNDS, PRIMARY_ACTION_RGBA);
 
-    let expectations = FrameExpectations::new([209, 214, 219, 255])
+    let expectations = FrameExpectations::new([15, 23, 41, 255])
         .with_color_hash_baseline("ack-button", color_hash(builder.frame(), BUTTON_BOUNDS));
 
     let results = verify_frame(&INTEGRATION_SCREEN, builder.frame(), &expectations);
@@ -680,4 +680,184 @@ fn verify_frame_skips_ink_containment_for_panels_and_runs_every_other_check() {
         .find(|result| result.node_id == "ack-button" && result.kind == crate::CheckKind::ColorHash)
         .expect("golden reference declares ColorHash");
     assert_eq!(hash_check.outcome, CheckOutcome::Pass);
+}
+
+// ---- TextContrast -------------------------------------------------------------------------------
+
+fn title_label() -> CompiledNode {
+    CompiledNode {
+        id: "device-title",
+        bounds: Rect { x: 10, y: 10, width: 100, height: 20 },
+        kind: CompiledNodeKind::Label(LabelSpec {
+            text_key: "STR-TITLE",
+            color_token: "Theme.Colors.Title",
+        }),
+    }
+}
+
+fn contrast_of(background: [u8; 4], glyph: Option<[u8; 4]>, node: &CompiledNode) -> Option<(CheckOutcome, u32)> {
+    let mut builder = FrameBuilder::new(200, 100, background);
+    if let Some(glyph) = glyph {
+        builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
+    }
+    let expectations = FrameExpectations::new(background);
+    let result = crate::checks::text_contrast_check(node, std::slice::from_ref(node), &builder.frame(), &expectations, None)?;
+    match result.payload {
+        CheckPayload::TextContrast { ratio_x100, .. } => Some((result.outcome, ratio_x100)),
+        other => panic!("expected TextContrast payload, got {other:?}"),
+    }
+}
+
+#[test]
+fn text_contrast_judges_what_was_drawn_against_what_is_behind_it() {
+    let (light_bar, white) = ([209, 214, 219, 255], [247, 250, 255, 255]);
+    let label = title_label();
+
+    // Near-white on the former light top bar, the defect this check exists to catch.
+    let (outcome, ratio) = contrast_of(light_bar, Some(white), &label).expect("a text node");
+    assert_eq!((outcome, ratio), (CheckOutcome::Fail, 139));
+
+    let (outcome, _) = contrast_of([15, 23, 41, 255], Some(white), &label).expect("a text node");
+    assert_eq!(outcome, CheckOutcome::Pass);
+
+    // Mandatory text that is missing altogether is a failure, not a vacuous pass.
+    let (outcome, ratio) = contrast_of(light_bar, None, &label).expect("a text node");
+    assert_eq!((outcome, ratio), (CheckOutcome::Fail, 100));
+
+}
+
+#[test]
+fn one_bright_pixel_cannot_vouch_for_faint_text() {
+    let background = [15, 23, 41, 255];
+    let label = title_label();
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, [40, 50, 70, 255]);
+    builder.fill_rect(Rect { x: 60, y: 15, width: 1, height: 1 }, [255, 255, 255, 255]);
+    // Fainter than the ink threshold, plus eight bright strays: still not legible.
+    builder.fill_rect(Rect { x: 20, y: 12, width: 30, height: 12 }, [20, 28, 46, 255]);
+    builder.fill_rect(Rect { x: 70, y: 15, width: 8, height: 1 }, [255, 255, 255, 255]);
+    let expectations = FrameExpectations::new(background);
+
+    let result =
+        crate::checks::text_contrast_check(&label, std::slice::from_ref(&label), &builder.frame(), &expectations, None)
+            .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Fail);
+}
+
+#[test]
+fn a_pressed_button_is_judged_against_the_face_it_shows() {
+    let bounds = Rect { x: 10, y: 10, width: 100, height: 40 };
+    let button = CompiledNode {
+        id: "ack",
+        bounds,
+        kind: CompiledNodeKind::Button(ButtonSpec {
+            text_key: "STR-ACK",
+            color_token: "Theme.Colors.PrimaryAction",
+            source: "ACK",
+            requirement_id: None,
+        }),
+    };
+    let background = [15, 23, 41, 255];
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(bounds, [29, 78, 153, 255]);
+    builder.fill_rect(Rect { x: 40, y: 20, width: 5, height: 10 }, [247, 250, 255, 255]);
+    let expectations = FrameExpectations::new(background);
+
+    let result =
+        crate::checks::text_contrast_check(&button, std::slice::from_ref(&button), &builder.frame(), &expectations, None)
+            .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Pass);
+    match result.payload {
+        CheckPayload::TextContrast { background_rgba, .. } => {
+            assert_eq!(background_rgba, [29, 78, 153, 255]);
+        }
+        other => panic!("expected TextContrast payload, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_small_button_is_still_judged_against_its_own_face() {
+    // Too short for chrome sampling bands, drawn with a caption as light as its face.
+    let bounds = Rect { x: 10, y: 10, width: 60, height: 14 };
+    let button = CompiledNode {
+        id: "small",
+        bounds,
+        kind: CompiledNodeKind::Button(ButtonSpec {
+            text_key: "STR-OK",
+            color_token: "Theme.Colors.Title",
+            source: "OK",
+            requirement_id: None,
+        }),
+    };
+    let background = [15, 23, 41, 255];
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(bounds, [240, 245, 255, 255]);
+    builder.fill_rect(Rect { x: 20, y: 12, width: 5, height: 10 }, [255, 255, 255, 255]);
+    let expectations = FrameExpectations::new(background);
+
+    let result =
+        crate::checks::text_contrast_check(&button, std::slice::from_ref(&button), &builder.frame(), &expectations, None)
+            .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Fail);
+}
+
+#[test]
+fn text_contrast_of_an_input_ignores_the_caret_and_follows_the_focused_fill() {
+    let bounds = Rect { x: 10, y: 10, width: 100, height: 20 };
+    let input = CompiledNode {
+        id: "patient-id-input",
+        bounds,
+        kind: CompiledNodeKind::TextInput(TextInputSpec {
+            source: "PATIENT_ID",
+            max_length: 16,
+            glyph_set_id: "SET-ASCII-TEXT",
+            color_token: "Theme.Colors.Title",
+            requirement_id: None,
+        }),
+    };
+    // A focused fill, a caret in Theme.Colors.Title, and optionally one echoed glyph.
+    let (fill, caret) = ([87, 93, 98, 255], [240, 245, 255, 255]);
+    let judge = |glyph: Option<[u8; 4]>| {
+        let mut builder = FrameBuilder::new(200, 100, [31, 46, 89, 255]);
+        builder.fill_rect(bounds, fill);
+        builder.fill_rect(Rect { x: 40, y: 12, width: 2, height: 16 }, caret);
+        if let Some(glyph) = glyph {
+            builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
+        }
+            let expectations = FrameExpectations::new([31, 46, 89, 255])
+            .with_excluded_region("patient-id-input", Rect { x: 40, y: 12, width: 2, height: 16 });
+        crate::checks::text_contrast_check(&input, std::slice::from_ref(&input), &builder.frame(), &expectations, None)
+            .map(|result| result.outcome)
+    };
+
+    assert_eq!(judge(None), None, "a caret alone is not text");
+    // Barely different, but still something other than an empty field.
+    assert_eq!(judge(Some([88, 94, 99, 255])), Some(CheckOutcome::Fail));
+    // Text in the caret's own color is text: only the caret's place is left out.
+    assert_eq!(judge(Some(caret)), Some(CheckOutcome::Pass));
+    assert_eq!(judge(Some([100, 106, 112, 255])), Some(CheckOutcome::Fail));
+    assert_eq!(judge(Some([247, 250, 255, 255])), Some(CheckOutcome::Pass));
+}
+
+#[test]
+fn a_label_spanning_two_backgrounds_is_not_vouched_for_by_their_boundary() {
+    let label = title_label();
+    let panel = CompiledNode {
+        id: "half",
+        bounds: Rect { x: 80, y: 0, width: 120, height: 100 },
+        kind: CompiledNodeKind::Panel(PanelSpec { color_token: "Theme.Colors.TopbarBackground" }),
+    };
+    let nodes = [panel.clone(), label.clone()];
+    let background = [15, 23, 41, 255];
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(panel.bounds, [255, 255, 255, 255]);
+    let expectations = FrameExpectations::new(background);
+
+    let result = crate::checks::text_contrast_check(&label, &nodes, &builder.frame(), &expectations, None)
+        .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Fail, "no text was drawn at all");
 }

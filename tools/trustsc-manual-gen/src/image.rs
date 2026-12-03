@@ -18,6 +18,19 @@ pub struct Region {
     pub height: i64,
 }
 
+impl Region {
+    fn contains(self, x: i64, y: i64) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
+
+    fn encloses(self, other: Region) -> bool {
+        other.x >= self.x
+            && other.y >= self.y
+            && other.x + other.width <= self.x + self.width
+            && other.y + other.height <= self.y + self.height
+    }
+}
+
 const ACCENT: [u8; 3] = [214, 0, 143];
 const INK: [u8; 3] = [255, 255, 255];
 const MARKER_RADIUS: i64 = 11;
@@ -116,15 +129,19 @@ impl Image {
         self.rgb[offset..offset + 3].copy_from_slice(&color);
     }
 
-    /// Outlines `region` just inside its bounds.
-    pub fn outline(&mut self, region: Region) {
-        for y in region.y..region.y + region.height {
-            for x in region.x..region.x + region.width {
-                if x < region.x + OUTLINE
-                    || x >= region.x + region.width - OUTLINE
-                    || y < region.y + OUTLINE
-                    || y >= region.y + region.height - OUTLINE
-                {
+    /// Outlines `region` just outside its bounds, so no pixel of the element itself is hidden. A
+    /// side lying on the image border is left out, as is any pixel belonging to one of `others`:
+    /// a neighbor must not be painted over either. An element enclosing `region` (its panel) is
+    /// not a neighbor.
+    pub fn outline(&mut self, region: Region, others: &[Region]) {
+        let neighbors: Vec<Region> = others
+            .iter()
+            .copied()
+            .filter(|other| !other.encloses(region))
+            .collect();
+        for y in region.y - OUTLINE..region.y + region.height + OUTLINE {
+            for x in region.x - OUTLINE..region.x + region.width + OUTLINE {
+                if !region.contains(x, y) && !neighbors.iter().any(|other| other.contains(x, y)) {
                     self.put(x, y, ACCENT);
                 }
             }
@@ -140,7 +157,7 @@ impl Image {
                 (i64::from(limit) - 1 - MARKER_RADIUS).max(MARKER_RADIUS),
             )
         };
-        let center_x = clamp(region.x - MARKER_RADIUS, self.width);
+        let center_x = clamp(region.x - OUTLINE - MARKER_RADIUS, self.width);
         let center_y = clamp(region.y + MARKER_RADIUS, self.height);
         for dy in -MARKER_RADIUS..=MARKER_RADIUS {
             for dx in -MARKER_RADIUS..=MARKER_RADIUS {
@@ -208,6 +225,27 @@ mod tests {
         assert_eq!(image.downscale(2).expect("downscales").rgb, vec![15, 15, 15]);
         assert!(image.downscale(0).is_err());
         assert!(image.downscale(3).is_err());
+    }
+
+    #[test]
+    fn outline_leaves_the_element_untouched() {
+        let mut image = Image {
+            width: 16,
+            height: 16,
+            rgb: vec![0; 16 * 16 * 3],
+        };
+        let panel = Region { x: 0, y: 0, width: 16, height: 16 };
+        let neighbor = Region { x: 12, y: 4, width: 4, height: 8 };
+        image.outline(Region { x: 4, y: 4, width: 8, height: 8 }, &[panel, neighbor]);
+        let pixel = |x: usize, y: usize| image.rgb[(y * 16 + x) * 3..][..3].to_vec();
+        for y in 4..12 {
+            for x in 4..12 {
+                assert_eq!(pixel(x, y), [0, 0, 0], "({x}, {y})");
+            }
+        }
+        assert_eq!(pixel(3, 3), ACCENT);
+        assert_eq!(pixel(12, 12), ACCENT);
+        assert_eq!(pixel(12, 6), [0, 0, 0], "the touching neighbor is left alone");
     }
 
     #[test]

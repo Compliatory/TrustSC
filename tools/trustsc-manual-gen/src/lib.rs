@@ -302,6 +302,13 @@ fn render_locale(
         let mut picture = frame.downscale(divisor)?;
 
         let mut legend = String::new();
+        let scale = i64::from(divisor);
+        let region_of = |bounds: &Bounds| scaled_region(bounds, scale);
+        let node_regions: Vec<Region> = index
+            .nodes
+            .iter()
+            .map(|node| region_of(&node.bounds))
+            .collect();
         let mut markers = Vec::with_capacity(section.callouts.len());
         for (position, node_id) in section.callouts.iter().enumerate() {
             let node = index
@@ -314,13 +321,7 @@ fn render_locale(
                         section.id
                     )
                 })?;
-            let scale = i64::from(divisor);
-            markers.push(Region {
-                x: i64::from(node.bounds.x) / scale,
-                y: i64::from(node.bounds.y) / scale,
-                width: i64::from(node.bounds.width) / scale,
-                height: i64::from(node.bounds.height) / scale,
-            });
+            markers.push(region_of(&node.bounds));
 
             let number = position + 1;
             legend.push_str(&format!("{number}. "));
@@ -345,7 +346,7 @@ fn render_locale(
 
         // Outlines first so that no outline ever crosses a number.
         for region in &markers {
-            picture.outline(*region);
+            picture.outline(*region, &node_regions);
         }
         for (position, region) in markers.iter().enumerate() {
             picture.marker(*region, position + 1);
@@ -411,6 +412,18 @@ fn remove_undeclared_locales(manual: &Manual, out_dir: &Path) -> Result<(), Stri
         let _ = fs::remove_dir(&locale_dir);
     }
     Ok(())
+}
+
+/// The output pixels a node touches after downscaling: the near edge rounds down and the far edge
+/// up, so an outline drawn around the region never lands on the node itself.
+fn scaled_region(bounds: &Bounds, scale: i64) -> Region {
+    let span = |start: i64, length: i64| {
+        let near = start.div_euclid(scale);
+        (near, (start + length + scale - 1).div_euclid(scale) - near)
+    };
+    let (x, width) = span(i64::from(bounds.x), i64::from(bounds.width));
+    let (y, height) = span(i64::from(bounds.y), i64::from(bounds.height));
+    Region { x, y, width, height }
 }
 
 /// Removes exactly the images the previous run's `manual.md` embeds, so a renamed section leaves

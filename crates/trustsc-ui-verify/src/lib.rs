@@ -14,6 +14,7 @@
 
 mod capture_index;
 mod checks;
+mod contrast;
 mod report;
 mod sha256;
 
@@ -23,6 +24,7 @@ use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
 
 pub use capture_index::{CaptureEntry, CaptureIndex, CaptureNode, emit_capture_index_json};
 pub use report::{ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
+pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
 pub use sha256::sha256_hex;
 
 /// This crate's identity as recorded in every [`VerificationReport`] it produces — `tool_version`
@@ -64,6 +66,7 @@ pub enum CheckKind {
     ChromeColor,
     TextPresence,
     InkContainment,
+    TextContrast,
     ColorHash,
 }
 
@@ -74,6 +77,7 @@ impl CheckKind {
             CheckKind::ChromeColor => "chrome_color",
             CheckKind::TextPresence => "text_presence",
             CheckKind::InkContainment => "ink_containment",
+            CheckKind::TextContrast => "text_contrast",
             CheckKind::ColorHash => "color_hash",
         }
     }
@@ -132,6 +136,15 @@ pub enum CheckPayload {
     InkContainment {
         outside_ink_pixels: u32,
     },
+    TextContrast {
+        /// The local background of the measured pixel.
+        background_rgba: [u8; 4],
+        /// The pixel ranked at the best tenth of the ink: for solid text, the glyph color.
+        foreground_rgba: [u8; 4],
+        /// WCAG 2 contrast ratio times 100, rounded down.
+        ratio_x100: u32,
+        minimum_x100: u32,
+    },
     ColorHash {
         /// `None` exactly when the outcome is [`CheckOutcome::NoBaseline`].
         expected_hex: Option<String>,
@@ -160,6 +173,7 @@ pub struct FrameExpectations {
     background_rgba: [u8; 4],
     glyph_counts: HashMap<String, u32>,
     color_hash_baselines: HashMap<String, String>,
+    excluded_regions: HashMap<String, Rect>,
 }
 
 impl FrameExpectations {
@@ -168,6 +182,7 @@ impl FrameExpectations {
             background_rgba,
             glyph_counts: HashMap::new(),
             color_hash_baselines: HashMap::new(),
+            excluded_regions: HashMap::new(),
         }
     }
 
@@ -179,6 +194,18 @@ impl FrameExpectations {
     pub fn with_color_hash_baseline(mut self, node_id: impl Into<String>, baseline_hex: impl Into<String>) -> Self {
         self.color_hash_baselines.insert(node_id.into(), baseline_hex.into());
         self
+    }
+
+    /// Leaves one region of a node out of its `TextContrast` measurement. A caller capturing a
+    /// focused text input passes the caret here. `--verify-ui` renders without focus, so it draws
+    /// no caret and passes nothing.
+    pub fn with_excluded_region(mut self, node_id: impl Into<String>, region: Rect) -> Self {
+        self.excluded_regions.insert(node_id.into(), region);
+        self
+    }
+
+    pub fn excluded_region(&self, node_id: &str) -> Option<Rect> {
+        self.excluded_regions.get(node_id).copied()
     }
 
     pub fn background_rgba(&self) -> [u8; 4] {
@@ -263,6 +290,16 @@ pub fn verify_frame(
                 expectations,
                 requirement_id.clone(),
             ));
+        }
+
+        if let Some(result) = checks::text_contrast_check(
+            node,
+            screen.nodes,
+            &frame,
+            expectations,
+            requirement_id.clone(),
+        ) {
+            results.push(result);
         }
 
         if let Some(glyph_count) = expectations.glyph_count(node.id) {

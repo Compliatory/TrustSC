@@ -85,6 +85,10 @@ no requirement and no text, and are exempt from the overlap rule.
 
 ### 4. Governed theme colors
 
+> Update (Compliatory/TrustSC#60): the text tint deferred below now applies to `Label` and
+> `NumericDisplay` nodes. `Clock` has no `color` property and button captions sit on their declared
+> color, so both keep the overlay color, as does text-input echo (its `color` tints the caret).
+
 > [ADR-023](ADR-023-themes-and-token-families.md) supersedes this section as each of its parts is
 > implemented. Until then the text below describes the current behaviour.
 

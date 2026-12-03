@@ -324,14 +324,14 @@ impl CompiledNodeKind {
 /// color-bearing property against this table (an unknown token becomes a compile error) and the
 /// adapter resolves Panel colors through it at binding time. Linear RGBA, straight alpha.
 pub const THEME_COLORS: &[(&str, [f32; 4])] = &[
-    ("Theme.Colors.TopbarBackground", [0.82, 0.84, 0.86, 1.0]),
-    ("Theme.Colors.Title", [0.10, 0.12, 0.16, 1.0]),
+    ("Theme.Colors.TopbarBackground", [0.06, 0.09, 0.16, 1.0]),
+    ("Theme.Colors.Title", [0.94, 0.96, 1.0, 1.0]),
     ("Theme.Colors.ScoreDigits", [0.13, 0.72, 0.42, 1.0]),
     ("Theme.Colors.Nominal", [0.13, 0.72, 0.42, 1.0]),
     ("Theme.Colors.Alert", [0.95, 0.65, 0.15, 1.0]),
-    ("Theme.Colors.Fault", [0.86, 0.20, 0.18, 1.0]),
+    ("Theme.Colors.Fault", [1.0, 0.42, 0.38, 1.0]),
     ("Theme.Colors.Neutral", [0.62, 0.66, 0.70, 1.0]),
-    ("Theme.Colors.PrimaryAction", [0.16, 0.44, 0.86, 1.0]),
+    ("Theme.Colors.PrimaryAction", [0.14, 0.40, 0.80, 1.0]),
 ];
 
 /// Looks a theme color token up in [`THEME_COLORS`]; `None` for unknown tokens.
@@ -588,7 +588,7 @@ mod tests {
         assert_eq!(resolve_color_token("Theme.Colors.DoesNotExist"), None);
         assert_eq!(
             resolve_color_token("Theme.Colors.TopbarBackground"),
-            Some([0.82, 0.84, 0.86, 1.0])
+            Some([0.06, 0.09, 0.16, 1.0])
         );
     }
 

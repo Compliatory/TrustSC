@@ -5,7 +5,10 @@
 
 use trustsc_ui::{CompiledNode, CompiledNodeKind, CvCheckKind, GoldenReferenceEntry, Rect, resolve_color_token};
 
-use crate::{CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, color_hash};
+use crate::{
+    CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels,
+    MIN_TEXT_CONTRAST_X100, color_hash, contrast_ratio_x100,
+};
 
 /// Per-channel background-differencing threshold used by [`GoldenBounds`](CheckKind::GoldenBounds)
 /// and [`InkContainment`](CheckKind::InkContainment) to decide whether a pixel is "ink" (part of
@@ -186,7 +189,7 @@ fn local_background_at(x: i32, y: i32, all_nodes: &[CompiledNode], fallback: [u8
             continue;
         }
         if point_in_rect(x, y, other.bounds) {
-            if let Some((_, rgba, _)) = chrome_sampling(other) {
+            if let Some(rgba) = face_color(other) {
                 return rgba;
             }
         }
@@ -201,6 +204,20 @@ fn local_background_at(x: i32, y: i32, all_nodes: &[CompiledNode], fallback: [u8
         }
     }
     fallback
+}
+
+/// The solid color a control paints behind its own text, whatever its size: unlike
+/// [`chrome_sampling`], this needs no room for glyph-free bands.
+fn face_color(node: &CompiledNode) -> Option<[u8; 4]> {
+    match node.kind {
+        CompiledNodeKind::Button(spec) => resolve_color_token(spec.color_token).map(theme_bytes),
+        CompiledNodeKind::CriticalButton(spec) => {
+            resolve_color_token(spec.color_token).map(theme_bytes)
+        }
+        CompiledNodeKind::TextInput(_) => resolve_color_token("Theme.Colors.Neutral")
+            .map(|[r, g, b, a]| theme_bytes([r * 0.35, g * 0.35, b * 0.35, a])),
+        _ => None,
+    }
 }
 
 /// Resolves the glyph-free chrome sampling regions for one node, per ADR-016 §2: derived from
@@ -425,6 +442,146 @@ pub(crate) fn text_presence_check(
             coverage_ppm,
             expected_min_ppm,
             expected_max_ppm,
+        },
+    }
+}
+
+/// Fewer drawn pixels than this are not legible text: about one stroke of a 16 px glyph.
+const MIN_CONTRASTING_PIXELS: usize = 8;
+
+/// For each group, the color covering the most of its pixels; ties go to the greatest byte value,
+/// so the answer does not depend on iteration order.
+fn most_frequent_colors(
+    pixels: &[(Option<usize>, [u8; 4])],
+) -> std::collections::BTreeMap<Option<usize>, [u8; 4]> {
+    let mut counts = std::collections::BTreeMap::new();
+    for entry in pixels {
+        *counts.entry(*entry).or_insert(0u64) += 1;
+    }
+    let mut best = std::collections::BTreeMap::new();
+    for ((group, color), count) in counts {
+        let current = best.entry(group).or_insert((count, color));
+        if count >= current.0 {
+            *current = (count, color);
+        }
+    }
+    best.into_iter().map(|(group, (_, color))| (group, color)).collect()
+}
+
+/// The contrast a text node's glyphs reach against their local background must meet
+/// [`MIN_TEXT_CONTRAST_X100`]. Antialiased edge pixels fall short of the glyph color and glyph cores
+/// reach it, so the measure is the ratio reached by the best tenth of the drawn pixels, and by no
+/// fewer than [`MIN_CONTRASTING_PIXELS`]: it reports what was actually drawn, whatever the screen
+/// declared, and stray bright pixels cannot vouch for faint text. It is a heuristic over pixels, not
+/// glyph recognition: strays amounting to a tenth of what is drawn would still pass.
+///
+/// `None` for nodes that draw no text, and for a `TextInput` showing nothing. Any other text node
+/// with no pixel standing out fails.
+///
+/// Backgrounds are measured, never derived from tokens: a pressed button, a focused field or a
+/// wrongly filled panel is judged as displayed. Compiled geometry only says which pixels share a
+/// background (those over the same topmost panel); the most frequent color of each such group is it.
+/// A `TextInput` is empty only if every pixel equals its background, apart from the regions the
+/// caller excludes ([`FrameExpectations::with_excluded_region`], for a caret): those are not text
+/// and must not vouch for it, whatever their color.
+pub(crate) fn text_contrast_check(
+    node: &CompiledNode,
+    all_nodes: &[CompiledNode],
+    frame: &FramePixels,
+    expectations: &FrameExpectations,
+    requirement_id: Option<String>,
+) -> Option<CheckResult> {
+    let may_be_empty = match node.kind {
+        CompiledNodeKind::TextInput(_) => true,
+        CompiledNodeKind::Label(_)
+        | CompiledNodeKind::Button(_)
+        | CompiledNodeKind::CriticalButton(_)
+        | CompiledNodeKind::Clock(_)
+        | CompiledNodeKind::NumericDisplay(_)
+        | CompiledNodeKind::StatusIndicator(_) => false,
+        CompiledNodeKind::Panel(_)
+        | CompiledNodeKind::Image(_)
+        | CompiledNodeKind::VulkanViewport(_)
+        | CompiledNodeKind::SignalTrace(_) => return None,
+    };
+
+    let bounds = node.bounds;
+    let fallback = expectations.background_rgba();
+    let excluded = expectations.excluded_region(node.id);
+    // The topmost panel under a pixel: pixels sharing it share a background.
+    let underlay = |x: i32, y: i32| {
+        all_nodes.iter().rposition(|other| {
+            matches!(other.kind, CompiledNodeKind::Panel(_)) && point_in_rect(x, y, other.bounds)
+        })
+    };
+    let mut pixels = Vec::new();
+    for y in bounds.y..(bounds.y + bounds.height as i32) {
+        for x in bounds.x..(bounds.x + bounds.width as i32) {
+            if excluded.is_some_and(|region| point_in_rect(x, y, region)) {
+                continue;
+            }
+            if let Some(pixel) = frame.pixel(x, y) {
+                pixels.push((underlay(x, y), pixel));
+            }
+        }
+    }
+    if pixels.is_empty() {
+        // Entirely outside the frame: nothing was drawn where this text belongs.
+        return Some(text_contrast_result(node, requirement_id, 100, fallback, fallback));
+    }
+    let backgrounds = most_frequent_colors(&pixels);
+
+    // (ratio, pixel, background) of every drawn pixel, however faint: ranking only those past the
+    // ink threshold would leave a few bright strays as the whole sample of otherwise faint text.
+    let mut ink: Vec<(u32, [u8; 4], [u8; 4])> = Vec::new();
+    for (group, pixel) in pixels {
+        let background = backgrounds[&group];
+        if pixel != background {
+            ink.push((contrast_ratio_x100(pixel, background), pixel, background));
+        }
+    }
+    if may_be_empty && ink.is_empty() {
+        return None;
+    }
+
+    ink.sort_unstable_by(|left, right| right.cmp(left));
+    let rank = (ink.len() / 10).max(MIN_CONTRASTING_PIXELS);
+    let (ratio_x100, foreground_rgba, background_rgba) = ink
+        .get(rank - 1)
+        .copied()
+        .unwrap_or((100, fallback, fallback));
+
+    Some(text_contrast_result(
+        node,
+        requirement_id,
+        ratio_x100,
+        foreground_rgba,
+        background_rgba,
+    ))
+}
+
+fn text_contrast_result(
+    node: &CompiledNode,
+    requirement_id: Option<String>,
+    ratio_x100: u32,
+    foreground_rgba: [u8; 4],
+    background_rgba: [u8; 4],
+) -> CheckResult {
+    CheckResult {
+        check_id: format!("{}::text_contrast", node.id),
+        node_id: node.id.to_string(),
+        kind: CheckKind::TextContrast,
+        requirement_id,
+        outcome: if ratio_x100 >= MIN_TEXT_CONTRAST_X100 {
+            CheckOutcome::Pass
+        } else {
+            CheckOutcome::Fail
+        },
+        payload: CheckPayload::TextContrast {
+            background_rgba,
+            foreground_rgba,
+            ratio_x100,
+            minimum_x100: MIN_TEXT_CONTRAST_X100,
         },
     }
 }

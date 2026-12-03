@@ -24,6 +24,9 @@ pub const MAX_GLYPH_COMMANDS_PER_RUN: usize = 256;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScreenTextRun {
     pub node_id: &'static str,
+    /// The `color:` a `Label` declares. `None` for button captions, whose declared color is the
+    /// face they sit on: those keep the overlay text color.
+    pub color_token: Option<&'static str>,
     pub run_id: String,
     pub origin_x: i32,
     pub origin_y: i32,
@@ -57,6 +60,7 @@ impl ScreenTextLayout {
             };
             runs.push(ScreenTextRun {
                 node_id: run.node_id,
+                color_token: run.color_token,
                 run_id: run.run_id.to_string(),
                 origin_x: run.origin_x,
                 origin_y: run.origin_y,
@@ -91,6 +95,8 @@ impl ScreenTextLayout {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoundedScreenTextRun<'package, const MAX_COMMANDS: usize> {
     pub node_id: &'static str,
+    /// As [`ScreenTextRun::color_token`].
+    pub color_token: Option<&'static str>,
     pub run_id: &'package str,
     pub origin_x: i32,
     pub origin_y: i32,
@@ -200,8 +206,14 @@ fn resolve_node_run<'package, const MAX_COMMANDS: usize>(
         origin_y += (node.bounds.height.saturating_sub(run_bounds.height()) / 2) as i32;
     }
 
+    let color_token = match node.kind {
+        CompiledNodeKind::Label(specification) => Some(specification.color_token),
+        _ => None,
+    };
+
     Ok(Some(BoundedScreenTextRun {
         node_id: node.id,
+        color_token,
         run_id,
         origin_x,
         origin_y,

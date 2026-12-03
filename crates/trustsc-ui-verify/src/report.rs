@@ -204,6 +204,20 @@ fn render_payload(level: usize, payload: &CheckPayload) -> String {
             level,
             vec![field(level + 1, "outside_ink_pixels", int_value(*outside_ink_pixels))],
         ),
+        CheckPayload::TextContrast {
+            background_rgba,
+            foreground_rgba,
+            ratio_x100,
+            minimum_x100,
+        } => render_object(
+            level,
+            vec![
+                field(level + 1, "background_rgba", rgba_value(*background_rgba)),
+                field(level + 1, "foreground_rgba", rgba_value(*foreground_rgba)),
+                field(level + 1, "ratio_x100", int_value(*ratio_x100)),
+                field(level + 1, "minimum_x100", int_value(*minimum_x100)),
+            ],
+        ),
         CheckPayload::ColorHash {
             expected_hex,
             measured_hex,

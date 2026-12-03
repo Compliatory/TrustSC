@@ -9,3 +9,6 @@ trustsc-vulkan-winit = { path = "../../adapters/trustsc-vulkan-winit" }
 
 [build-dependencies]
 trustsc-build = { path = "../../crates/trustsc-build" }
+
+[dev-dependencies]
+trustsc-ui-verify = { path = "../../crates/trustsc-ui-verify" }

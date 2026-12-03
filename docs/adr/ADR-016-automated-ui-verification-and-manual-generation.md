@@ -97,6 +97,15 @@ vocabulary:
   Because compiled bounds are statically disjoint (ADR-014), simultaneous containment of every
   node's ink proves **no rendered overflow and no rendered overlap in every supported
   translation** — the rendered-truth counterpart of the compile-time budget rules.
+- **TextContrast** (added for Compliatory/TrustSC#60) — for every node that draws text, the best
+  tenth of its drawn pixels (and at least eight) reaches a WCAG 2 ratio of **4.5:1** against its
+  local background. It judges the
+  rendered bytes, so a color the renderer ignores is caught as surely as a badly chosen one. The
+  threshold is provisional pending domain review; it is not a conformance claim. An empty text
+  input is skipped; any other text node showing nothing fails. Backgrounds
+  are measured from the frame (the most frequent color over each underlying panel), not derived
+  from tokens, and a caller capturing a caret excludes its region. This is a pixel heuristic, not
+  glyph recognition.
 - **ColorHash** — defined for the first time (§3).
 
 The crate also owns `emit_report_json(&VerificationReport) -> String`: a hand-rolled,
@@ -109,7 +118,7 @@ so reports are byte-reproducible and no serde enters governed or adapter code.
 > tightly packed, rendered at the authored surface extent on R8G8B8A8_UNORM)`
 
 - **Tier 1 — the certified gate is backend-independent.** GoldenBounds, ChromeColor,
-  TextPresence and InkContainment pass identically on every conformant implementation, because
+  TextPresence, InkContainment and TextContrast pass identically on every conformant implementation, because
   no Tier-1 check compares antialiased pixels byte-wise.
 - **Tier 2 — ColorHash is exact and backend-scoped.** Glyph antialiasing legitimately differs
   across rasterizers, so hashes are pinned per `backend_id` — a normalized device name. The

@@ -112,6 +112,52 @@ impl TextPushConstants {
     }
 }
 
+/// One numeric display's glyphs within its package's range of the dynamic buffer.
+#[derive(Clone, Copy, Debug)]
+struct NumberDraw {
+    display_index: usize,
+    first_vertex: u32,
+    vertex_count: u32,
+    rgba: [f32; 4],
+}
+
+/// The vertex range of one static run within the static text buffer, and the color to draw it in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct StaticTextDraw {
+    first_vertex: u32,
+    vertex_count: u32,
+    rgba: [f32; 4],
+}
+
+/// Splits the static text buffer back into runs, in [`build_text_vertices`] order (six vertices per
+/// glyph command). A run that declares a color token is drawn in it; the others keep the overlay.
+fn static_text_draws(text_layout: &ScreenTextLayout) -> Result<Vec<StaticTextDraw>, BoxError> {
+    let mut first_vertex = 0u32;
+    let mut draws = Vec::with_capacity(text_layout.runs.len());
+    for run in &text_layout.runs {
+        let vertex_count = u32::try_from(run.commands.len() * 6)?;
+        let rgba = match run.color_token {
+            Some(token) => theme_text_color(run.node_id, token)?,
+            None => TextPushConstants::overlay().text_color,
+        };
+        if vertex_count > 0 {
+            draws.push(StaticTextDraw {
+                first_vertex,
+                vertex_count,
+                rgba,
+            });
+        }
+        first_vertex += vertex_count;
+    }
+    Ok(draws)
+}
+
+fn theme_text_color(node_id: &str, token: &str) -> Result<[f32; 4], BoxError> {
+    trustsc::resolve_color_token(token).ok_or_else(|| {
+        box_error(format!("node {node_id} references unknown theme color token {token}"))
+    })
+}
+
 /// Must match the push-constant block of `heightfield.vert` (80 bytes: column-major MVP then
 /// four floats).
 #[repr(C)]
@@ -310,6 +356,8 @@ pub struct VulkanRenderer {
     text_vertex_buffer: vk::Buffer,
     text_vertex_buffer_memory: vk::DeviceMemory,
     text_vertex_count: u32,
+    /// One draw per static run, each in its own text color.
+    static_text_draws: Vec<StaticTextDraw>,
     // Realtime bindings (ADR-013): capacities fixed at construction, per-frame work limited to
     // rewriting the persistently mapped dynamic buffer and re-recording command buffers.
     bindings: ScreenBindings,
@@ -327,6 +375,9 @@ pub struct VulkanRenderer {
     // carries its own glyph atlas + descriptor set (the pipeline layout is shared — identically
     // defined set layouts are compatible) and its fixed range of the dynamic buffer.
     display_resources: Vec<DisplayTextResources>,
+    /// One entry per numeric display binding: displays sharing a package differ in color, so each
+    /// is drawn on its own. Sized once; rewritten every frame.
+    number_draws: Vec<NumberDraw>,
     // Depth attachment (recreated with the swapchain), required by the 3D waterfall pipeline.
     depth_image: vk::Image,
     depth_image_memory: vk::DeviceMemory,
@@ -593,6 +644,7 @@ impl VulkanRenderer {
             text_vertex_buffer: vk::Buffer::null(),
             text_vertex_buffer_memory: vk::DeviceMemory::null(),
             text_vertex_count: 0,
+            static_text_draws: Vec::new(),
             bindings: built.bindings,
             dynamic_vertex_buffer: vk::Buffer::null(),
             dynamic_vertex_buffer_memory: vk::DeviceMemory::null(),
@@ -600,6 +652,7 @@ impl VulkanRenderer {
             dynamic_standard_capacity_vertices: 0,
             status_resources: Vec::new(),
             display_resources: Vec::new(),
+            number_draws: Vec::new(),
             depth_image: vk::Image::null(),
             depth_image_memory: vk::DeviceMemory::null(),
             depth_image_view: vk::ImageView::null(),
@@ -1105,6 +1158,16 @@ impl VulkanRenderer {
         self.dynamic_vertex_buffer_memory = memory;
         self.dynamic_vertex_ptr = std::ptr::NonNull::new(mapped.cast::<TextVertex>());
 
+        self.number_draws.clear();
+        for binding in &self.bindings.numbers {
+            self.number_draws.push(NumberDraw {
+                display_index: binding.display_index,
+                first_vertex: 0,
+                vertex_count: 0,
+                rgba: theme_text_color(binding.node_id, binding.color_token)?,
+            });
+        }
+
         for &(vertex_offset, capacity_vertices) in &status_ranges {
             self.status_resources.push(StatusTextResources {
                 vertex_offset,
@@ -1311,7 +1374,7 @@ impl VulkanRenderer {
         for resources in &mut self.display_resources {
             resources.written_vertices = 0;
         }
-        for binding in &self.bindings.numbers {
+        for (index, binding) in self.bindings.numbers.iter().enumerate() {
             let display = &self.bindings.displays[binding.display_index];
             let display_runtime =
                 TextRuntime::<DYNAMIC_RUN_CAPACITY>::from_validated_package(display);
@@ -1343,6 +1406,9 @@ impl VulkanRenderer {
             )?;
             self.display_resources[binding.display_index].written_vertices =
                 (cursor - range_offset) as u32;
+            let first_vertex = range_offset + written_so_far;
+            self.number_draws[index].first_vertex = first_vertex as u32;
+            self.number_draws[index].vertex_count = (cursor - first_vertex) as u32;
         }
 
         Ok(standard_cursor as u32)
@@ -1841,6 +1907,25 @@ impl VulkanRenderer {
         Ok(())
     }
 
+    /// Sets the color of the text draws that follow in this command buffer.
+    fn push_text_color(&self, command_buffer: vk::CommandBuffer, text_color: [f32; 4]) {
+        let push_constants = TextPushConstants {
+            text_color,
+            ..TextPushConstants::overlay()
+        };
+        // SAFETY: only called while recording `command_buffer` inside the render pass, with the
+        // pipeline layout that declares this push-constant range.
+        unsafe {
+            self.device.cmd_push_constants(
+                command_buffer,
+                self.text_pipeline_layout,
+                vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                0,
+                bytes_of(&push_constants),
+            );
+        }
+    }
+
     fn create_text_swapchain_resources(&mut self, extent: vk::Extent2D) -> Result<(), BoxError> {
         let (vertex_buffer, vertex_buffer_memory, vertex_count) = create_text_vertex_buffer(
             &self.instance,
@@ -1852,6 +1937,7 @@ impl VulkanRenderer {
         self.text_vertex_buffer = vertex_buffer;
         self.text_vertex_buffer_memory = vertex_buffer_memory;
         self.text_vertex_count = vertex_count;
+        self.static_text_draws = static_text_draws(&self.text_layout)?;
         self.text_pipeline = create_text_pipeline(
             &self.device,
             self.render_pass,
@@ -2179,8 +2265,18 @@ impl VulkanRenderer {
                         &vertex_buffers,
                         &offsets,
                     );
-                    self.device
-                        .cmd_draw(command_buffer, self.text_vertex_count, 1, 0, 0);
+                    for draw in &self.static_text_draws {
+                        self.push_text_color(command_buffer, draw.rgba);
+                        self.device.cmd_draw(
+                            command_buffer,
+                            draw.vertex_count,
+                            1,
+                            draw.first_vertex,
+                            0,
+                        );
+                    }
+                    // Dynamic standard text (clock, input echo) keeps the overlay color.
+                    self.push_text_color(command_buffer, push_constants.text_color);
                 }
 
                 if has_dynamic {
@@ -2207,10 +2303,11 @@ impl VulkanRenderer {
                             .cmd_draw(command_buffer, dynamic_standard_vertices, 1, 0, 0);
                     }
 
-                    for resources in &self.display_resources {
-                        if resources.written_vertices == 0 {
+                    for draw in &self.number_draws {
+                        if draw.vertex_count == 0 {
                             continue;
                         }
+                        let resources = &self.display_resources[draw.display_index];
                         let descriptor_sets = [resources.descriptor_set];
                         self.device.cmd_bind_descriptor_sets(
                             command_buffer,
@@ -2220,18 +2317,19 @@ impl VulkanRenderer {
                             &descriptor_sets,
                             &[],
                         );
+                        self.push_text_color(command_buffer, draw.rgba);
                         self.device.cmd_draw(
                             command_buffer,
-                            resources.written_vertices,
+                            draw.vertex_count,
                             1,
-                            resources.vertex_offset as u32,
+                            draw.first_vertex,
                             0,
                         );
                     }
 
                     // Each status draws in its own dedicated range with its own push-constant
                     // color (ADR-018 per-state color fix) — recorded last in this block so no
-                    // later draw call inherits its color instead of the default white overlay.
+                    // later draw call inherits its color.
                     for resources in &self.status_resources {
                         if resources.written_vertices == 0 {
                             continue;
@@ -2245,17 +2343,7 @@ impl VulkanRenderer {
                             &descriptor_sets,
                             &[],
                         );
-                        let status_push_constants = TextPushConstants {
-                            text_color: resources.active_rgba,
-                            ..TextPushConstants::overlay()
-                        };
-                        self.device.cmd_push_constants(
-                            command_buffer,
-                            self.text_pipeline_layout,
-                            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
-                            0,
-                            bytes_of(&status_push_constants),
-                        );
+                        self.push_text_color(command_buffer, resources.active_rgba);
                         self.device.cmd_draw(
                             command_buffer,
                             resources.written_vertices,
@@ -2305,6 +2393,7 @@ impl VulkanRenderer {
                 self.text_vertex_buffer_memory = vk::DeviceMemory::null();
             }
             self.text_vertex_count = 0;
+            self.static_text_draws.clear();
 
             if self.text_pipeline != vk::Pipeline::null() {
                 self.device.destroy_pipeline(self.text_pipeline, None);
@@ -4551,6 +4640,27 @@ mod tests {
                 last_glyph.x as f32 / atlas.width as f32,
                 (last_glyph.y + last_glyph.height) as f32 / atlas.height as f32,
             ],
+        );
+    }
+
+    #[test]
+    fn static_runs_are_drawn_in_their_declared_color() {
+        let mut layout = test_layout();
+        let glyphs = layout.runs[0].commands.len() as u32;
+        let mut tinted = layout.runs[0].clone();
+        layout.runs[0].color_token = None;
+        tinted.color_token = Some("Theme.Colors.Alert");
+        layout.runs.push(tinted);
+
+        let draws = static_text_draws(&layout).expect("draws");
+
+        assert_eq!(draws.len(), 2);
+        assert_eq!(draws[0].rgba, TextPushConstants::overlay().text_color);
+        assert_eq!(draws[1].first_vertex, glyphs * 6);
+        assert_eq!(draws[1].vertex_count, glyphs * 6);
+        assert_eq!(
+            Some(draws[1].rgba),
+            trustsc::resolve_color_token("Theme.Colors.Alert")
         );
     }
 

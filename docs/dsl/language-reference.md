@@ -147,6 +147,9 @@ Screen NeuroSense500 {
 - a screen may pin its surface with `surface: <W>px, <H>px;` after the `layout:` line — a
   build configured for another surface fails the compile
 - `Row` accepts `background: <token>;`, emitting a synthetic full-width `Panel` underlay
+- `color` is the text color of a `Label` and a `NumericDisplay`, the face color of a `Button` or
+  `CriticalButton` (whose caption stays light), and the caret color of a `TextInput`; without
+  `colors`, every `StatusIndicator` state is drawn in the neutral token
 - every color token (`color`, `colors`, `background`) must exist in the governed
   `THEME_COLORS` table — unknown tokens fail the compile
 - `0px` is legal for layout `spacing`/`padding` and `position` coordinates, never for component
