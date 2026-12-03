@@ -25,7 +25,8 @@ use trustsc_ui_verify::{
 const PROFILE: &str = "MEDUI-PROFILE-RENDERED";
 
 /// The profiles with an adapter. Anything else claimed in the manifest is unsupported.
-const RUNNABLE_PROFILES: &[&str] = &[PROFILE];
+// EVIDENCE has its adapter in `shared_evidence_profile.rs`.
+const RUNNABLE_PROFILES: &[&str] = &[PROFILE, "MEDUI-PROFILE-EVIDENCE"];
 
 /// The number of `rendered-check` vectors at the pinned commit; a new pin must restate it.
 const PINNED_VECTORS: usize = 33;

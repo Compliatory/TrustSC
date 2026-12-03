@@ -16,6 +16,7 @@ pub mod arithmetic;
 mod capture_index;
 mod checks;
 mod contrast;
+pub mod evidence;
 mod report;
 mod sha256;
 

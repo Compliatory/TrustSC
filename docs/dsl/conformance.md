@@ -14,7 +14,7 @@ harness. This adoption is tracked by [MduX #335](https://github.com/Compliatory/
 | Layout | All 3, through `parse`, `analyze` over the source's own names, then `resolve_layout` on the declared surface | The corpus has no text-budget or image case. |
 | Safety | All 2, through `parse` then `validate_safety` | |
 | Diagnostic positions | `full` | 1-based line and UTF-8 byte column are checked against every case. Conditions with no source anchor (build options, an edited AST) report neither. |
-| Observation profiles | RENDERED claimed; the others not | See [Profiles](#profiles). No profile or pixel-equivalence claim follows from the compiler cases. |
+| Observation profiles | RENDERED and EVIDENCE claimed; the others not | See [Profiles](#profiles). No profile or pixel-equivalence claim follows from the compiler cases. |
 
 The new pin adds three syntax cases to the two previously checked. Duplicate authored IDs now fail
 while parsing, across root components, Rows and their children; the compiled-node check remains
@@ -37,7 +37,8 @@ vector of that profile.
 | Profile | Claim | Gate |
 |---|---|---|
 | `MEDUI-PROFILE-RENDERED` version 1 | Claimed | All 33 pinned vectors, rules R01 to R04, in `crates/trustsc-ui-verify/tests/shared_rendered_profile.rs` |
-| EVIDENCE, INTERACTION, BINDING, PRESENTATION, PIXELS | Unclaimed | No adapter; a claim fails the suite |
+| `MEDUI-PROFILE-EVIDENCE` version 1 | Claimed | All 31 pinned vectors, rules E01 to E03, and the 29 pinned evidence contract documents, in `crates/trustsc-ui-verify/tests/shared_evidence_profile.rs` |
+| INTERACTION, BINDING, PRESENTATION, PIXELS | Unclaimed | No adapter; a claim fails the suite |
 
 What the RENDERED claim covers: the vectors' public observations judged through
 `trustsc_ui_verify::arithmetic` (`rect_contained_by`, `inflate`, `could_be_blend`, `roi_digest`).
@@ -55,6 +56,21 @@ disagrees. The committed fixtures under
 `crates/trustsc-ui-verify/tests/fixtures/rendered-wrong-outcome/` state wrong outcomes that it must
 report. Both harnesses read the manifest and the corpus through the development-only crate
 `tools/trustsc-conformance-support`.
+
+What the EVIDENCE claim covers: `trustsc_ui_verify::evidence::aggregate_evidence` over typed
+identities and rows. The test adapter reads them from the vectors' JSON; an identity with a missing,
+extra or mistyped member cannot be held by the types and is failed there. For every identity in a
+vector the adapter also requires the typed check and the pinned `$defs/identity` (plus the asset
+order) to agree. The 29 contract documents are judged by the schema validator below, not by the
+product function.
+
+What it does not cover: `--verify-ui` does not derive obligations or emit evidence rows yet, and no
+report is aggregated by this function (#79).
+
+The adapter fails if the corpus is absent in CI, its revision differs from the manifest, either
+count differs, a rule listed in `profiles/registry.json` has no vector, or an outcome disagrees.
+The committed fixtures under `crates/trustsc-ui-verify/tests/fixtures/evidence-invalid/` must be
+rejected and those under `evidence-wrong-outcome/` state outcomes that it must report.
 
 ## Schema validation
 
@@ -153,6 +169,7 @@ Check out the exact MedUI commit above, then run from TrustSC:
 export MEDUI_CONFORMANCE_DIR=/path/to/pinned/MedUI
 CI=1 cargo test --locked -p trustsc-ui-dsl-authoring --test shared_conformance -- --nocapture
 CI=1 cargo test --locked -p trustsc-ui-verify --test shared_rendered_profile -- --nocapture
+CI=1 cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile -- --nocapture
 CI=1 cargo test --locked -p trustsc-conformance-support --test manifest_contract -- --nocapture
 cargo test --locked -p trustsc-ui-dsl-authoring -p trustsc-medui-check
 ```
@@ -160,8 +177,7 @@ cargo test --locked -p trustsc-ui-dsl-authoring -p trustsc-medui-check
 Paired consumer heads and results belong in
 [MduX's results table](https://github.com/Compliatory/MduX/blob/develop/docs/roadmap.md#314-per-capability-conformance-results).
 A shared pin permits a shared baseline for the four compiler phases at full position precision and
-for the RENDERED profile, which both claim. MduX additionally claims EVIDENCE, which TrustSC does
-not.
+for the RENDERED and EVIDENCE profiles, which both claim.
 Joint maintainer review of the paired results is still required before MduX #335 is signed off.
 
 Impact is potentially safety-relevant: the compiler now refuses a `@safety_critical` `Button` or

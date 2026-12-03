@@ -1,0 +1,18 @@
+{
+  "id": "TRUSTSC-FIXTURE-EVIDENCE-EMPTY-SHOULD-BE-NOT-RUN",
+  "profile": {
+    "id": "MEDUI-PROFILE-EVIDENCE",
+    "version": 1
+  },
+  "rules": [
+    "E03"
+  ],
+  "inputs": {
+    "operation": "aggregate-evidence",
+    "obligations": [],
+    "rows": []
+  },
+  "expected": {
+    "outcome": "pass"
+  }
+}
