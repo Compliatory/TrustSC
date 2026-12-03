@@ -24,6 +24,7 @@ mod painted;
 mod profile;
 mod report;
 mod sha256;
+mod verification_file;
 
 /// The deterministic JSON building blocks of the report, for other governed emitters.
 pub mod json {
@@ -47,6 +48,7 @@ pub use profile::{CandidateProfile, ObservationProfile, canonical_rendered_check
 pub use report::{ReconciliationSummary, ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
 pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
 pub use painted::{Finding, needs_ground};
+pub use verification_file::{emit_screen_verification, render_scopes, verification_differences};
 pub use sha256::sha256_hex;
 
 /// This crate's identity as recorded in every [`VerificationReport`] it produces — `tool_version`

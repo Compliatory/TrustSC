@@ -44,6 +44,8 @@ human-reviewed before committing.
   `docs/verification/ui-verification.md`.
 - `generated/verification/` is the exception: `--verify-ui` output, regenerated fresh each run,
   gitignored, uploaded as a CI artifact only.
+- `generated/screens/<id>/verification.json` is committed and pixel-free: `--verify-ui` compares
+  it, `--bake-verification` writes it (never in CI).
 
 ## After any bake
 

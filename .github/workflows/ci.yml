@@ -109,10 +109,10 @@ jobs:
       - name: MedUI Studio render bridge self-test (ADR-022, lavapipe)
         run: cargo run --locked -q -p trustsc-medui-studio -- --self-test
 
-      - name: Verify hello world UI (ADR-016, lavapipe)
-        # hello_world is the minimal smoke example and exercises the single-locale path;
-        # class_c_monitor below is the example that covers --locales=all.
-        run: cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=en-US
+      # Both runs cover every approved locale, which is what makes them compare the committed
+      # generated/screens/<id>/verification.json. --bake-verification is never passed here.
+      - name: Verify hello world UI (ADR-016, all locales, lavapipe)
+        run: cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all
 
       - name: Verify Class C monitor UI (ADR-016, all locales, lavapipe)
         run: cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence
