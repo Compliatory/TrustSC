@@ -251,6 +251,8 @@ cargo run -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml
 
 `--manual-capture` accepts the same `--locales` and `--scenario` flags as `--verify-ui`, is
 exclusive with it and with `--headless-smoke`, and fails if a replayed scenario fails.
+It first removes the indexes and PPMs an earlier run left for this software item, so the generator
+only ever sees the captures of the latest run.
 `capture-index.json` lists the screen id, locale, surface extent, backend, every compiled node
 (id, bounds, resolved approved label and status-state labels, requirement id) and every capture.
 

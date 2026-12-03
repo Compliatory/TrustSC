@@ -50,6 +50,10 @@ pub(crate) fn run_manual_capture(
     let config = framework.ui_runtime().config().clone();
     let app_name = framework.identity().name.clone();
 
+    // The generator consumes whatever indexes it finds, so nothing from an earlier run may
+    // survive: not for a locale this run skips, nor for one it fails on.
+    discard_previous_captures(&dir.join(&software_item))?;
+
     for locale in &resolved_locales {
         let layout = ScreenTextLayout::from_screen(screen, standard_package.clone(), locale)?;
         let nodes = capture_nodes(screen, &layout, locale)?;
@@ -177,6 +181,32 @@ pub(crate) fn run_manual_capture(
     Ok(())
 }
 
+/// Removes the index and PPMs of every locale directory a previous capture run indexed. Only those
+/// files are touched; a directory without an index is not ours to clean. The index goes first, so
+/// an interrupted cleanup never leaves one pointing at missing frames.
+fn discard_previous_captures(item_dir: &Path) -> Result<(), BoxError> {
+    let entries = match fs::read_dir(item_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("{}: {error}", item_dir.display()).into()),
+    };
+    for entry in entries {
+        let locale_dir = entry?.path();
+        let index = locale_dir.join("capture-index.json");
+        if !index.is_file() {
+            continue;
+        }
+        fs::remove_file(&index)?;
+        for file in fs::read_dir(&locale_dir)? {
+            let path = file?.path();
+            if path.extension().is_some_and(|extension| extension == "ppm") {
+                fs::remove_file(path)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The node table, with every approved string resolved from the same package and locale the
 /// renderer draws from.
 fn capture_nodes(
@@ -209,4 +239,39 @@ fn capture_nodes(
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discards_only_what_an_earlier_capture_run_wrote() {
+        let root = std::env::temp_dir().join(format!(
+            "trustsc-manual-capture-discard-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let indexed = root.join("fr-FR");
+        let unrelated = root.join("notes");
+        fs::create_dir_all(&indexed).unwrap();
+        fs::create_dir_all(&unrelated).unwrap();
+        for path in [
+            indexed.join("capture-index.json"),
+            indexed.join("base.ppm"),
+            indexed.join("keep.txt"),
+            unrelated.join("picture.ppm"),
+        ] {
+            fs::write(path, b"x").unwrap();
+        }
+
+        discard_previous_captures(&root).unwrap();
+        discard_previous_captures(&root.join("absent")).unwrap();
+
+        assert!(!indexed.join("capture-index.json").exists());
+        assert!(!indexed.join("base.ppm").exists());
+        assert!(indexed.join("keep.txt").exists());
+        assert!(unrelated.join("picture.ppm").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
 }
