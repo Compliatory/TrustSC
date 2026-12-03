@@ -251,8 +251,8 @@ cargo run -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml
 
 `--manual-capture` accepts the same `--locales` and `--scenario` flags as `--verify-ui`, is
 exclusive with it and with `--headless-smoke`, and fails if a replayed scenario fails.
-It first removes the indexes and PPMs an earlier run left for this software item, so the generator
-only ever sees the captures of the latest run.
+It first removes the indexes an earlier run left for this software item and the captures they list,
+so the generator only ever sees the captures of the latest run.
 `capture-index.json` lists the screen id, locale, surface extent, backend, every compiled node
 (id, bounds, resolved approved label and status-state labels, requirement id) and every capture.
 
@@ -263,8 +263,8 @@ ids to call out in numbering order, and per-locale heading, body and one descrip
 (uncompressed) PNGs small. The tool refuses unknown nodes or captures, missing or extra
 descriptions, and a captured locale the manual does not declare.
 
-Regenerating into an existing directory removes unreferenced images and the manual of any locale
-the recipe no longer declares.
+Regenerating into an existing directory removes the images the previous manual embedded and the
+manual of any locale the recipe no longer declares; other files are left alone.
 
 The prose is host documentation, outside the approved-string boundary; on-screen wording quoted in
 the legends comes from the approved strings.

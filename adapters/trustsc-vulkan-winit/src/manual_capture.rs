@@ -181,9 +181,9 @@ pub(crate) fn run_manual_capture(
     Ok(())
 }
 
-/// Removes the index and PPMs of every locale directory a previous capture run indexed. Only those
-/// files are touched; a directory without an index is not ours to clean. The index goes first, so
-/// an interrupted cleanup never leaves one pointing at missing frames.
+/// For every locale directory a previous capture run indexed, removes the index and exactly the
+/// captures that index lists; anything else in the directory is not ours to delete. The index goes
+/// first, so an interrupted cleanup never leaves one pointing at missing frames.
 fn discard_previous_captures(item_dir: &Path) -> Result<(), BoxError> {
     let entries = match fs::read_dir(item_dir) {
         Ok(entries) => entries,
@@ -196,15 +196,31 @@ fn discard_previous_captures(item_dir: &Path) -> Result<(), BoxError> {
         if !index.is_file() {
             continue;
         }
+        let contents = fs::read_to_string(&index)?;
+        let files = indexed_capture_files(&contents);
         fs::remove_file(&index)?;
-        for file in fs::read_dir(&locale_dir)? {
-            let path = file?.path();
-            if path.extension().is_some_and(|extension| extension == "ppm") {
-                fs::remove_file(path)?;
+        for file in files {
+            match fs::remove_file(locale_dir.join(file)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(error.into());
+                }
+                _ => {}
             }
         }
     }
     Ok(())
+}
+
+/// The capture file names an index written by [`emit_capture_index_json`] lists. That emitter puts
+/// each on its own `"file": "<name>"` line; only bare `.ppm` names are accepted, so an edited
+/// index cannot point the cleanup outside its directory.
+fn indexed_capture_files(index: &str) -> Vec<&str> {
+    index
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("\"file\": \""))
+        .filter_map(|rest| rest.split_once('"').map(|(name, _)| name))
+        .filter(|name| name.ends_with(".ppm") && !name.contains(['/', '\\']))
+        .collect()
 }
 
 /// The node table, with every approved string resolved from the same package and locale the
@@ -256,10 +272,27 @@ mod tests {
         let unrelated = root.join("notes");
         fs::create_dir_all(&indexed).unwrap();
         fs::create_dir_all(&unrelated).unwrap();
+        let index = emit_capture_index_json(&CaptureIndex {
+            software_item: "item".to_string(),
+            screen_id: "Screen".to_string(),
+            locale: "fr-FR".to_string(),
+            surface_width: 1,
+            surface_height: 1,
+            backend_id: "lavapipe".to_string(),
+            nodes: Vec::new(),
+            captures: ["base.ppm", "../escape.ppm"]
+                .map(|file| CaptureEntry {
+                    file: file.to_string(),
+                    scenario_id: None,
+                    label: None,
+                })
+                .to_vec(),
+        });
+        fs::write(indexed.join("capture-index.json"), index).unwrap();
         for path in [
-            indexed.join("capture-index.json"),
             indexed.join("base.ppm"),
-            indexed.join("keep.txt"),
+            indexed.join("mine.ppm"),
+            root.join("escape.ppm"),
             unrelated.join("picture.ppm"),
         ] {
             fs::write(path, b"x").unwrap();
@@ -270,7 +303,8 @@ mod tests {
 
         assert!(!indexed.join("capture-index.json").exists());
         assert!(!indexed.join("base.ppm").exists());
-        assert!(indexed.join("keep.txt").exists());
+        assert!(indexed.join("mine.ppm").exists());
+        assert!(root.join("escape.ppm").exists());
         assert!(unrelated.join("picture.ppm").exists());
         fs::remove_dir_all(&root).unwrap();
     }

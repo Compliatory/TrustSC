@@ -141,7 +141,7 @@ pub fn generate(manual_path: &Path, capture_dir: &Path, out_dir: &Path) -> Resul
         let locale_out = out_dir.join(locale);
         let image_dir = locale_out.join("images");
         fs::create_dir_all(&image_dir).map_err(|error| io_error(&image_dir, error))?;
-        remove_stale_images(&image_dir)?;
+        remove_previous_images(&locale_out)?;
         for (name, bytes) in images {
             let path = image_dir.join(name);
             fs::write(&path, bytes).map_err(|error| io_error(&path, error))?;
@@ -404,24 +404,40 @@ fn remove_undeclared_locales(manual: &Manual, out_dir: &Path) -> Result<(), Stri
         if declared || !generated {
             continue;
         }
-        let image_dir = locale_dir.join("images");
-        if image_dir.is_dir() {
-            remove_stale_images(&image_dir)?;
-            // Fails, harmlessly, when someone else's files remain.
-            let _ = fs::remove_dir(&image_dir);
-        }
+        remove_previous_images(&locale_dir)?;
+        // Fails, harmlessly, when someone else's files remain.
+        let _ = fs::remove_dir(locale_dir.join("images"));
         fs::remove_file(&markdown).map_err(|error| io_error(&markdown, error))?;
         let _ = fs::remove_dir(&locale_dir);
     }
     Ok(())
 }
 
-/// Removes only the PNGs a previous run could have written, so a renamed section leaves no orphan.
-fn remove_stale_images(image_dir: &Path) -> Result<(), String> {
-    for entry in fs::read_dir(image_dir).map_err(|error| io_error(image_dir, error))? {
-        let path = entry.map_err(|error| io_error(image_dir, error))?.path();
-        if path.extension().is_some_and(|extension| extension == "png") {
-            fs::remove_file(&path).map_err(|error| io_error(&path, error))?;
+/// Removes exactly the images the previous run's `manual.md` embeds, so a renamed section leaves
+/// no orphan and files the generator never wrote are left alone. Does nothing without a generated
+/// manual to read them from.
+fn remove_previous_images(locale_dir: &Path) -> Result<(), String> {
+    let Ok(manual) = fs::read_to_string(locale_dir.join("manual.md")) else {
+        return Ok(());
+    };
+    if !manual.starts_with(GENERATED_MARKER) {
+        return Ok(());
+    }
+    for line in manual.lines() {
+        let Some(name) = line
+            .strip_prefix("![")
+            .and_then(|rest| rest.rsplit_once("](images/"))
+            .and_then(|(_, rest)| rest.strip_suffix(".png)"))
+            .filter(|name| is_plain_name(name))
+        else {
+            continue;
+        };
+        let path = locale_dir.join("images").join(format!("{name}.png"));
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(io_error(&path, error));
+            }
+            _ => {}
         }
     }
     Ok(())

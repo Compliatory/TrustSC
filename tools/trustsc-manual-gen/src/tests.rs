@@ -92,9 +92,17 @@ fn generates_a_deterministic_manual_and_removes_orphan_images() {
     ));
     let first = fs::read(out.join("images/overview.png")).expect("png");
 
-    fs::write(out.join("images/orphan.png"), b"stale").expect("orphan");
+    // A renamed section orphans its old image; a file the generator never wrote must survive.
+    fs::write(out.join("images/mine.png"), b"mine").expect("foreign image");
+    let renamed = MANUAL.replace("id = \"overview\"", "id = \"renamed\"");
+    fs::write(workspace.0.join("manual.toml"), renamed).expect("manual");
+    workspace.generate().expect("generates renamed");
+    assert!(!out.join("images/overview.png").exists());
+    assert!(out.join("images/mine.png").exists());
+
+    fs::write(workspace.0.join("manual.toml"), MANUAL).expect("manual");
     workspace.generate().expect("generates again");
-    assert!(!out.join("images/orphan.png").exists());
+    assert!(!out.join("images/renamed.png").exists());
     assert_eq!(fs::read(out.join("images/overview.png")).expect("png"), first);
 }
 
@@ -108,7 +116,7 @@ fn removes_the_manual_of_a_locale_no_longer_declared_and_nothing_else() {
     fs::create_dir_all(&foreign).expect("dirs");
     fs::write(
         dropped.join("manual.md"),
-        format!("{GENERATED_MARKER}\nold"),
+        format!("{GENERATED_MARKER}\n![Old](images/old.png)\n"),
     )
     .expect("old manual");
     fs::write(dropped.join("images/old.png"), b"old").expect("old image");
