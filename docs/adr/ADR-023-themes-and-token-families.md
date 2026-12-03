@@ -151,6 +151,8 @@ reported to the application and the audit trail; it never silently becomes `Defa
 
 ## Proposal to the shared MedUI contract
 
+Submitted as Compliatory/MedUI#31; not yet agreed.
+
 For Compliatory/MedUI: add the `Theme.Typography`, `Theme.Spacing`, `Theme.Radius` and
 `Theme.Stroke` domains, the `Background` and `Text` colour tokens, the closed theme names and
 indices of §1, the invariance rule of §2 and the refusal conditions of §5 with diagnostic codes for
