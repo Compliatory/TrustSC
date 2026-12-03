@@ -51,7 +51,8 @@ does.
 
 ### 2. Inventory: the exact arithmetic of version 1
 
-The sources are `crates/trustsc-ui-verify/src/checks.rs`, `contrast.rs`, `sha256.rs` and `lib.rs`.
+The sources are `crates/trustsc-ui-verify/src/checks.rs`, `contrast.rs`, `sha256.rs`, `lib.rs` and
+`arithmetic.rs`.
 
 #### 2.1 Common definitions
 
@@ -208,6 +209,8 @@ Payload: the background and foreground colours of the ranked entry, the ratio an
 An R04 predicate may later be added as its own observation, or as version 2 of
 `raw-image-digest` that fails on a rectangle not wholly inside the frame, with the identity match
 handled by whoever supplies the baseline. Either needs the mapping reviewed here.
+`arithmetic::roi_digest` refuses a rectangle that is not wholly inside the frame, but it is a
+function and not an observation: `raw-image-digest` v1 calls it and still zero-fills what it refuses.
 
 ### 4. `NoBaseline` is never a pass; a raw-pixel digest is not portable evidence
 

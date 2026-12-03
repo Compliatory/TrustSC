@@ -861,3 +861,14 @@ fn a_label_spanning_two_backgrounds_is_not_vouched_for_by_their_boundary() {
 
     assert_eq!(result.outcome, CheckOutcome::Fail, "no text was drawn at all");
 }
+
+#[test]
+fn color_hash_still_zero_fills_what_lies_outside_the_frame() {
+    let mut builder = FrameBuilder::new(2, 2, [0, 0, 0, 255]);
+    builder.fill_rect(HASH_BOUNDS, [10, 20, 30, 255]);
+    let overhanging = Rect { x: 1, y: 0, width: 2, height: 1 };
+    assert_eq!(
+        color_hash(builder.frame(), overhanging),
+        crate::sha256_hex(&[10, 20, 30, 255, 0, 0, 0, 0])
+    );
+}
