@@ -173,6 +173,7 @@ pub struct FrameExpectations {
     background_rgba: [u8; 4],
     glyph_counts: HashMap<String, u32>,
     color_hash_baselines: HashMap<String, String>,
+    excluded_regions: HashMap<String, Rect>,
 }
 
 impl FrameExpectations {
@@ -181,6 +182,7 @@ impl FrameExpectations {
             background_rgba,
             glyph_counts: HashMap::new(),
             color_hash_baselines: HashMap::new(),
+            excluded_regions: HashMap::new(),
         }
     }
 
@@ -192,6 +194,18 @@ impl FrameExpectations {
     pub fn with_color_hash_baseline(mut self, node_id: impl Into<String>, baseline_hex: impl Into<String>) -> Self {
         self.color_hash_baselines.insert(node_id.into(), baseline_hex.into());
         self
+    }
+
+    /// Leaves one region of a node out of its `TextContrast` measurement. A caller capturing a
+    /// focused text input passes the caret here. `--verify-ui` renders without focus, so it draws
+    /// no caret and passes nothing.
+    pub fn with_excluded_region(mut self, node_id: impl Into<String>, region: Rect) -> Self {
+        self.excluded_regions.insert(node_id.into(), region);
+        self
+    }
+
+    pub fn excluded_region(&self, node_id: &str) -> Option<Rect> {
+        self.excluded_regions.get(node_id).copied()
     }
 
     pub fn background_rgba(&self) -> [u8; 4] {
@@ -280,6 +294,7 @@ pub fn verify_frame(
 
         if let Some(result) = checks::text_contrast_check(
             node,
+            screen.nodes,
             &frame,
             expectations,
             requirement_id.clone(),

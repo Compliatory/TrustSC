@@ -701,7 +701,7 @@ fn contrast_of(background: [u8; 4], glyph: Option<[u8; 4]>, node: &CompiledNode)
         builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
     }
     let expectations = FrameExpectations::new(background);
-    let result = crate::checks::text_contrast_check(node, &builder.frame(), &expectations, None)?;
+    let result = crate::checks::text_contrast_check(node, std::slice::from_ref(node), &builder.frame(), &expectations, None)?;
     match result.payload {
         CheckPayload::TextContrast { ratio_x100, .. } => Some((result.outcome, ratio_x100)),
         other => panic!("expected TextContrast payload, got {other:?}"),
@@ -739,7 +739,7 @@ fn one_bright_pixel_cannot_vouch_for_faint_text() {
     let expectations = FrameExpectations::new(background);
 
     let result =
-        crate::checks::text_contrast_check(&label, &builder.frame(), &expectations, None)
+        crate::checks::text_contrast_check(&label, std::slice::from_ref(&label), &builder.frame(), &expectations, None)
             .expect("a text node");
 
     assert_eq!(result.outcome, CheckOutcome::Fail);
@@ -765,7 +765,7 @@ fn a_pressed_button_is_judged_against_the_face_it_shows() {
     let expectations = FrameExpectations::new(background);
 
     let result =
-        crate::checks::text_contrast_check(&button, &builder.frame(), &expectations, None)
+        crate::checks::text_contrast_check(&button, std::slice::from_ref(&button), &builder.frame(), &expectations, None)
             .expect("a text node");
 
     assert_eq!(result.outcome, CheckOutcome::Pass);
@@ -798,7 +798,7 @@ fn a_small_button_is_still_judged_against_its_own_face() {
     let expectations = FrameExpectations::new(background);
 
     let result =
-        crate::checks::text_contrast_check(&button, &builder.frame(), &expectations, None)
+        crate::checks::text_contrast_check(&button, std::slice::from_ref(&button), &builder.frame(), &expectations, None)
             .expect("a text node");
 
     assert_eq!(result.outcome, CheckOutcome::Fail);
@@ -827,14 +827,37 @@ fn text_contrast_of_an_input_ignores_the_caret_and_follows_the_focused_fill() {
         if let Some(glyph) = glyph {
             builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
         }
-            let expectations = FrameExpectations::new([31, 46, 89, 255]);
-        crate::checks::text_contrast_check(&input, &builder.frame(), &expectations, None)
+            let expectations = FrameExpectations::new([31, 46, 89, 255])
+            .with_excluded_region("patient-id-input", Rect { x: 40, y: 12, width: 2, height: 16 });
+        crate::checks::text_contrast_check(&input, std::slice::from_ref(&input), &builder.frame(), &expectations, None)
             .map(|result| result.outcome)
     };
 
     assert_eq!(judge(None), None, "a caret alone is not text");
-    // Below the ink threshold, but still something other than an empty field.
-    assert_eq!(judge(Some([92, 98, 103, 255])), Some(CheckOutcome::Fail));
+    // Barely different, but still something other than an empty field.
+    assert_eq!(judge(Some([88, 94, 99, 255])), Some(CheckOutcome::Fail));
+    // Text in the caret's own color is text: only the caret's place is left out.
+    assert_eq!(judge(Some(caret)), Some(CheckOutcome::Pass));
     assert_eq!(judge(Some([100, 106, 112, 255])), Some(CheckOutcome::Fail));
     assert_eq!(judge(Some([247, 250, 255, 255])), Some(CheckOutcome::Pass));
+}
+
+#[test]
+fn a_label_spanning_two_backgrounds_is_not_vouched_for_by_their_boundary() {
+    let label = title_label();
+    let panel = CompiledNode {
+        id: "half",
+        bounds: Rect { x: 80, y: 0, width: 120, height: 100 },
+        kind: CompiledNodeKind::Panel(PanelSpec { color_token: "Theme.Colors.TopbarBackground" }),
+    };
+    let nodes = [panel.clone(), label.clone()];
+    let background = [15, 23, 41, 255];
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(panel.bounds, [255, 255, 255, 255]);
+    let expectations = FrameExpectations::new(background);
+
+    let result = crate::checks::text_contrast_check(&label, &nodes, &builder.frame(), &expectations, None)
+        .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Fail, "no text was drawn at all");
 }
