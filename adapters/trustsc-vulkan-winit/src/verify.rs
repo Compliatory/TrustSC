@@ -87,6 +87,21 @@ pub(crate) fn run_verify(
         ..
     } = app;
 
+    // The envelope of an earlier run must not outlive a run that does not replace it.
+    let evidence_path = medui_evidence_out.map(|out| {
+        out.join(format!(
+            "{}.medui-evidence.json",
+            sanitize_path_component(screen.screen_id)
+        ))
+    });
+    if let Some(path) = &evidence_path {
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {error}", path.display()).into());
+            }
+            _ => {}
+        }
+    }
     let scenarios_to_run = select_scenarios(scenarios, scenario_filter)?;
 
     let standard_package = trustsc::default_standard_text_package()?;
@@ -107,21 +122,6 @@ pub(crate) fn run_verify(
     let screen_dir = dir.join(&device.software_item);
     let mut any_failure = false;
 
-    // The envelope of an earlier run must not outlive a run that does not replace it.
-    let evidence_path = medui_evidence_out.map(|out| {
-        out.join(format!(
-            "{}.medui-evidence.json",
-            sanitize_path_component(screen.screen_id)
-        ))
-    });
-    if let Some(path) = &evidence_path {
-        match fs::remove_file(path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("{}: {error}", path.display()).into());
-            }
-            _ => {}
-        }
-    }
     // Planned from the compiled scenario scripts, before anything renders.
     let replayed: &[&ScenarioScript] =
         if scenario_logic.is_some() { &scenarios_to_run } else { &[] };
