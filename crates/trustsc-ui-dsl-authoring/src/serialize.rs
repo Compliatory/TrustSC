@@ -131,8 +131,8 @@ fn serialize_dimension(dimension: Dimension) -> String {
 
 fn serialize_system_event(event: SystemEvent) -> &'static str {
     match event {
-        SystemEvent::NoOp => "SystemEvent.NoOp",
-        SystemEvent::TriggerHalt => "SystemEvent.TriggerHalt",
+        SystemEvent::NoOp => "NoOp",
+        SystemEvent::TriggerHalt => "TriggerHalt",
     }
 }
 

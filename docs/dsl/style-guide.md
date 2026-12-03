@@ -48,7 +48,7 @@ The parser is strictly line-oriented:
       height: 48px;
       label: t("STR-HELLO-WORLD");
       color: Theme.Colors.PrimaryAction;
-      on_press: SystemEvent.NoOp;
+      on_press: NoOp;
   }
   ```
 

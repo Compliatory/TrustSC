@@ -35,15 +35,34 @@ responses embed `diagnostics` arrays whose members follow the envelope's finding
 repository-relative path; findings about unsaved, in-memory source carry the placeholder
 `<memory>`, so that `file` is never the empty string the schema forbids.
 
-## Known diagnostic gaps at this pin
+## Diagnostic registry at this pin
 
-The diagnostic constants are an implementation subset, not a complete registry. E000/E001/E002
-belong to a recipe reader this crate does not provide. E017, E033/E034/E035 and E054 still use
-legacy error paths instead of their registered identities; E053 is not implemented here. E070
-is a behavioral divergence:
-a safety annotation does not require an otherwise optional Button/TextInput requirement, so such
-a node can compile when its other checks succeed. The shared safety phase remains unclaimed.
-These are local gaps against the newer registry, not missing definitions in MedUI itself.
+| Codes | Status |
+|---|---|
+| E003, E004, E010–E017 | Implemented |
+| E030–E035 | Implemented |
+| E050–E054 | Implemented |
+| E071 | Implemented |
+| E070 | Not implemented yet: a safety annotation does not require an otherwise optional `requirement` |
+| E000, E001, E002 | Not applicable: no recipe reader (screens are compiled from `build.rs`) |
+
+Conditions the contract does not register are local extensions with their own identity
+(`diagnostic::local_code`). They are part of no claim. The pinned `diagnostic.schema.json` admits
+only `MEDUI-E` codes, so a finding carrying a local code does not validate against it.
+
+| Local code | Condition |
+|---|---|
+| `TRUSTSC-X001` | unsupported screen `layout` kind |
+| `TRUSTSC-X002` | numeric template defined by more than one display package |
+| `TRUSTSC-X003` | `Image` size differs from the intrinsic size |
+| `TRUSTSC-X004` | `states` and `colors` differ in length |
+| `TRUSTSC-X005` | build surface empty or different from `surface:` |
+| `TRUSTSC-X006` | a required baked package cannot be loaded, is incomplete or is inconsistent |
+| `TRUSTSC-X007` | the generated module cannot be written |
+
+`on_press` and `format` accept only the contract's bare members (`NoOp`, `TriggerHalt`,
+`TimeSeconds`, `DateTimeSeconds`). The former `SystemEvent.` spelling is `MEDUI-E034`.
+A text key must have an approved string in every locale of the standard text package.
 
 Duplicate-ID checking uses only each node's final `id:` value, preserving the parser's existing
 last-value-wins behavior for repeated fields. Effective declarations are compared in source order,

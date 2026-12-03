@@ -59,11 +59,11 @@ fn resolve_display_template<'a>(
         .filter(|package| package.find_template(template_id).is_some());
     match (matches.next(), matches.next()) {
         (Some(package), None) => Ok(package),
-        (None, _) => Err(coded(code::UNREGISTERED, format!(
+        (None, _) => Err(coded(code::UNKNOWN_RESOURCE_ID, format!(
             "NumericDisplay {node_id} references unknown template {template_id} (searched {} display packages)",
             displays.len()
         ))),
-        (Some(_), Some(_)) => Err(coded(code::UNREGISTERED, format!(
+        (Some(_), Some(_)) => Err(coded(local_code::AMBIGUOUS_TEMPLATE, format!(
             "NumericDisplay {node_id} template {template_id} is ambiguous across display packages"
         ))),
     }
@@ -132,7 +132,7 @@ pub use catalog::{
     widget_catalog,
 };
 pub use serialize::serialize_screen;
-pub use diagnostic::{Diagnostic, Severity, code};
+pub use diagnostic::{Diagnostic, Severity, code, local_code};
 pub use span::{FieldSpan, SourceSpans, Span};
 
 use diagnostic::{coded, coded_at};
@@ -158,14 +158,14 @@ pub fn compile_medui_file_to_rust_module(
 
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent).map_err(|error| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::OUTPUT_UNWRITABLE, format!(
                 "failed to create MedUI output directory {}: {error}",
                 parent.display()
             ))
         })?;
     }
     fs::write(output_path, generated).map_err(|error| {
-        coded(code::UNREGISTERED, format!(
+        coded(local_code::OUTPUT_UNWRITABLE, format!(
             "failed to write generated MedUI module {}: {error}",
             output_path.display()
         ))
@@ -566,7 +566,7 @@ fn parse_row(
             "id" => id = Some((at, parse_identifier(at, "Row id", value)?)),
             "height" => height = Some(parse_dimension(at, "height", value)?),
             "spacing" => spacing = Some(parse_px_allowing_zero(at, "spacing", value)?),
-            "background" => background = Some(parse_non_empty(at, "background", value)?),
+            "background" => background = Some(parse_color_token(at, "background", value)?),
             other => {
                 return Err(coded_at(field.key, code::UNKNOWN_FIELD, format!(
                     "unsupported Row property `{other}` at line {}",
@@ -649,7 +649,7 @@ fn parse_layout(line: &SourceLine<'_>) -> TrustScResult<LayoutDefinition> {
         "Vertical" => LayoutKind::Vertical,
         "Horizontal" => LayoutKind::Horizontal,
         other => {
-            return Err(coded_at(line.span_of(kind_name.trim()), code::UNREGISTERED, format!(
+            return Err(coded_at(line.span_of(kind_name.trim()), local_code::UNSUPPORTED_LAYOUT, format!(
                 "unsupported layout `{other}` at line {line_number}"
             )))
         }
@@ -832,7 +832,7 @@ fn parse_component_properties(
                 label_text_key = Some(parse_text_key(at, value)?)
             }
             "text" => text_key = Some(parse_text_key(at, value)?),
-            "color" => color_token = Some(parse_non_empty(at, "color", value)?),
+            "color" => color_token = Some(parse_color_token(at, "color", value)?),
             "on_press" => on_press = Some(parse_system_event(at, value)?),
             "stream_source" => {
                 stream_source = Some(parse_quoted(at, "stream_source", value)?)
@@ -875,11 +875,6 @@ fn parse_component_properties(
         coded_at(keyword, code::MISSING_FIELD, format!("component {id} must declare `height`"))
     })?;
 
-    if position.is_some() && (width == Dimension::Fill || height == Dimension::Fill) {
-        return Err(coded_at(spans.key("position"), code::LAYOUT_OVERFLOW, format!(
-            "component {id}: `position` requires fixed `width`/`height` — Fill is flow-only"
-        )));
-    }
 
     let kind = match component_kind {
         ComponentKind::CriticalButton => NodeKind::CriticalButton {
@@ -954,7 +949,7 @@ fn parse_component_properties(
                 vec!["Theme.Colors.Neutral".to_string(); state_text_keys.len()]
             });
             if color_tokens.len() != state_text_keys.len() {
-                return Err(coded_at(keyword, code::UNREGISTERED, format!(
+                return Err(coded_at(keyword, local_code::STATE_COLOR_COUNT_MISMATCH, format!(
                     "StatusIndicator {id} declares {} states but {} colors",
                     state_text_keys.len(),
                     color_tokens.len()
@@ -1066,70 +1061,102 @@ fn validate_authored_node_ids(node_ids: &mut [(Span, String)]) -> TrustScResult<
     Ok(())
 }
 
+/// A value that is complete in itself: quotes and brackets close. An incomplete one is a syntax
+/// error (`MEDUI-E010`); a complete value of another domain is `MEDUI-E033`.
+fn is_complete_value(value: &str) -> bool {
+    let mut depth = 0i32;
+    let mut quoted = false;
+    for character in value.chars() {
+        match character {
+            '"' => quoted = !quoted,
+            '(' | '[' if !quoted => depth += 1,
+            ')' | ']' if !quoted => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+    }
+    !value.is_empty() && !quoted && depth == 0
+}
+
+fn wrong_value(at: Span, raw: &str, expected: &str) -> trustsc_core::ValidationError {
+    let code = if is_complete_value(raw.trim()) {
+        code::FIELD_VALUE_KIND
+    } else {
+        code::UNEXPECTED_TOKEN
+    };
+    coded_at(at, code, format!("{expected} at line {}", at.line))
+}
+
+fn is_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
+}
+
+/// A bare named value such as `TimeSeconds`; dots are admitted so that a qualified spelling is
+/// reported as outside the closed set rather than as another kind of value.
+fn is_name(value: &str) -> bool {
+    value.starts_with(|character: char| character.is_ascii_alphabetic())
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
+}
+
+fn parse_color_token(at: Span, field_name: &str, raw: &str) -> TrustScResult<String> {
+    let value = raw.trim();
+    match value.strip_prefix("Theme.Colors.") {
+        Some(token) if is_identifier(token) => Ok(value.to_string()),
+        _ => Err(wrong_value(at, value, &format!("{field_name} must be `Theme.Colors.<Token>`"))),
+    }
+}
+
 fn parse_identifier(at: Span, field_name: &str, raw: &str) -> TrustScResult<String> {
     let value = raw.trim();
-    if value.is_empty() {
-        return Err(coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "{field_name} must not be empty at line {}", at.line
-        )));
-    }
-    if !value
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
-    {
-        return Err(coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "{field_name} contains unsupported characters at line {}", at.line
-        )));
+    if !is_identifier(value) {
+        return Err(wrong_value(at, value, &format!("{field_name} must be an identifier")));
     }
     Ok(value.to_string())
 }
 
-fn parse_non_empty(at: Span, field_name: &str, raw: &str) -> TrustScResult<String> {
-    let value = raw.trim();
-    if value.is_empty() {
-        return Err(coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "{field_name} must not be empty at line {}", at.line
-        )));
-    }
-    Ok(value.to_string())
-}
 
 fn parse_quoted(at: Span, field_name: &str, raw: &str) -> TrustScResult<String> {
     let value = raw.trim();
-    if value.len() < 2 || !(value.starts_with('"') && value.ends_with('"')) {
-        return Err(coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "{field_name} must be a quoted string at line {}", at.line
-        )));
-    }
-    let inner = &value[1..value.len() - 1];
-    if inner.trim().is_empty() {
-        return Err(coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "{field_name} must not be empty at line {}", at.line
-        )));
-    }
+    let inner = value
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .filter(|inner| !inner.trim().is_empty())
+        .ok_or_else(|| {
+            wrong_value(at, value, &format!("{field_name} must be a non-empty quoted string"))
+        })?;
     Ok(inner.to_string())
 }
 
 fn parse_text_key(at: Span, raw: &str) -> TrustScResult<String> {
     let value = raw.trim();
+    if value.starts_with('"') && value.ends_with('"') && value.len() >= 2 {
+        return Err(coded_at(at, code::HARDCODED_STRING, format!(
+            "hardcoded string at line {}; text must be a t(\"KEY\") reference",
+            at.line
+        )));
+    }
     let inner = value
         .strip_prefix("t(")
         .and_then(|rest| rest.strip_suffix(')'))
-        .ok_or_else(|| {
-            coded_at(at, code::UNEXPECTED_TOKEN, format!(
-                "text references must use t(\"key\") at line {}", at.line
-            ))
-        })?;
+        .ok_or_else(|| wrong_value(at, value, "text references must use t(\"key\")"))?;
     parse_quoted(at, "translation key", inner)
 }
 
 fn parse_system_event(at: Span, raw: &str) -> TrustScResult<SystemEvent> {
     match raw.trim() {
-        "SystemEvent.NoOp" => Ok(SystemEvent::NoOp),
-        "SystemEvent.TriggerHalt" => Ok(SystemEvent::TriggerHalt),
-        other => Err(coded_at(at, code::UNREGISTERED, format!(
+        "NoOp" => Ok(SystemEvent::NoOp),
+        "TriggerHalt" => Ok(SystemEvent::TriggerHalt),
+        other if is_name(other) => Err(coded_at(at, code::NAMED_VALUE_OUTSIDE_SET, format!(
             "unsupported system event `{other}` at line {}", at.line
         ))),
+        other => Err(wrong_value(at, other, "system event must be a named value")),
     }
 }
 
@@ -1137,25 +1164,20 @@ fn parse_clock_format(at: Span, raw: &str) -> TrustScResult<ClockFormat> {
     match raw.trim() {
         "TimeSeconds" => Ok(ClockFormat::TimeSeconds),
         "DateTimeSeconds" => Ok(ClockFormat::DateTimeSeconds),
-        other => Err(coded_at(at, code::UNREGISTERED, format!(
+        other if is_name(other) => Err(coded_at(at, code::NAMED_VALUE_OUTSIDE_SET, format!(
             "unsupported clock format `{other}` at line {}", at.line
         ))),
+        other => Err(wrong_value(at, other, "clock format must be a named value")),
     }
 }
 
 /// Parses `max_length: <N>;` — a plain positive integer (a character count, not pixels).
 fn parse_max_length(at: Span, raw: &str) -> TrustScResult<u16> {
-    let value = raw.trim().parse::<u16>().map_err(|_| {
-        coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "max_length must be a positive integer at line {}", at.line
-        ))
-    })?;
-    if value == 0 {
-        return Err(coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "max_length must be greater than zero at line {}", at.line
-        )));
-    }
-    Ok(value)
+    raw.trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|value| *value > 0)
+        .ok_or_else(|| wrong_value(at, raw, "max_length must be a positive integer"))
 }
 
 /// Parses `charset: <Name>;` — a named approved charset resolving to a baked glyph set
@@ -1163,9 +1185,11 @@ fn parse_max_length(at: Span, raw: &str) -> TrustScResult<u16> {
 fn parse_charset(at: Span, raw: &str) -> TrustScResult<String> {
     match raw.trim() {
         "AsciiText" => Ok(ASCII_TEXT_GLYPH_SET_ID.to_string()),
-        other => Err(coded_at(at, code::UNREGISTERED, format!(
-            "unsupported charset `{other}` at line {}; approved charsets are: AsciiText", at.line
+        other if is_name(other) => Err(coded_at(at, code::CHARSET_ESCAPE, format!(
+            "unsupported charset `{other}` at line {}, so what the field can produce is not bounded; approved charsets are: AsciiText",
+            at.line
         ))),
+        other => Err(wrong_value(at, other, "charset must be a named value")),
     }
 }
 
@@ -1176,11 +1200,7 @@ fn parse_bracket_list(at: Span, field_name: &str, raw: &str) -> TrustScResult<Ve
         .trim()
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'))
-        .ok_or_else(|| {
-            coded_at(at, code::UNEXPECTED_TOKEN, format!(
-                "{field_name} must be a [..] list at line {}", at.line
-            ))
-        })?;
+        .ok_or_else(|| wrong_value(at, raw, &format!("{field_name} must be a [..] list")))?;
     let entries = inner
         .split(',')
         .map(str::trim)
@@ -1188,9 +1208,7 @@ fn parse_bracket_list(at: Span, field_name: &str, raw: &str) -> TrustScResult<Ve
         .map(str::to_string)
         .collect::<Vec<_>>();
     if entries.is_empty() {
-        return Err(coded_at(at, code::MISSING_FIELD, format!(
-            "{field_name} must declare at least one entry at line {}", at.line
-        )));
+        return Err(wrong_value(at, raw, &format!("{field_name} must declare at least one entry")));
     }
     Ok(entries)
 }
@@ -1207,7 +1225,7 @@ fn parse_token_list(field: &FieldSpan, raw: &str) -> TrustScResult<Vec<String>> 
     parse_bracket_list(field.value, "colors", raw)?
         .iter()
         .enumerate()
-        .map(|(index, entry)| parse_non_empty(element_span(field, index), "color token", entry))
+        .map(|(index, entry)| parse_color_token(element_span(field, index), "colors", entry))
         .collect()
 }
 
@@ -1230,11 +1248,7 @@ fn parse_image_key(at: Span, raw: &str) -> TrustScResult<String> {
         .trim()
         .strip_prefix("img(")
         .and_then(|rest| rest.strip_suffix(')'))
-        .ok_or_else(|| {
-            coded_at(at, code::UNEXPECTED_TOKEN, format!(
-                "Image source must use `img(\"IMAGE-ID\")` at line {}", at.line
-            ))
-        })?;
+        .ok_or_else(|| wrong_value(at, raw, "Image source must use `img(\"IMAGE-ID\")`"))?;
     parse_quoted(at, "img", inner.trim())
 }
 
@@ -1248,9 +1262,7 @@ fn parse_dimension(at: Span, field_name: &str, raw: &str) -> TrustScResult<Dimen
 fn parse_px(at: Span, field_name: &str, raw: &str) -> TrustScResult<u16> {
     let px_value = parse_px_allowing_zero(at, field_name, raw)?;
     if px_value == 0 {
-        return Err(coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "{field_name} must be greater than zero at line {}", at.line
-        )));
+        return Err(wrong_value(at, raw, &format!("{field_name} must be greater than zero")));
     }
     Ok(px_value)
 }
@@ -1260,26 +1272,15 @@ fn parse_px(at: Span, field_name: &str, raw: &str) -> TrustScResult<u16> {
 fn parse_px_allowing_zero(at: Span, field_name: &str, raw: &str) -> TrustScResult<u16> {
     raw.trim()
         .strip_suffix("px")
+        .and_then(|value| value.parse::<u16>().ok())
         .ok_or_else(|| {
-            coded_at(at, code::UNEXPECTED_TOKEN, format!(
-                "{field_name} must use a px unit at line {}", at.line
-            ))
-        })?
-        .parse::<u16>()
-        .map_err(|_| {
-            coded_at(at, code::UNEXPECTED_TOKEN, format!(
-                "{field_name} must be a non-negative integer px value at line {}", at.line
-            ))
+            wrong_value(at, raw, &format!("{field_name} must be a non-negative integer px value"))
         })
 }
 
 /// Parses `<X>px, <Y>px` — the absolute screen coordinates of a positioned component.
 fn parse_position(at: Span, raw: &str) -> TrustScResult<(u32, u32)> {
-    let (x_raw, y_raw) = raw.split_once(',').ok_or_else(|| {
-        coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "position must be `<X>px, <Y>px` at line {}", at.line
-        ))
-    })?;
+    let (x_raw, y_raw) = raw.split_once(',').ok_or_else(|| wrong_value(at, raw, "position must be `<X>px, <Y>px`"))?;
     let x = parse_px_allowing_zero(span_within(at, raw, x_raw.trim()), "position x", x_raw)?;
     let y = parse_px_allowing_zero(span_within(at, raw, y_raw.trim()), "position y", y_raw)?;
     Ok((u32::from(x), u32::from(y)))
@@ -1287,11 +1288,7 @@ fn parse_position(at: Span, raw: &str) -> TrustScResult<(u32, u32)> {
 
 /// Parses `<W>px, <H>px` — the screen's declared surface pin.
 fn parse_surface(at: Span, raw: &str) -> TrustScResult<(u32, u32)> {
-    let (w_raw, h_raw) = raw.split_once(',').ok_or_else(|| {
-        coded_at(at, code::UNEXPECTED_TOKEN, format!(
-            "surface must be `<W>px, <H>px` at line {}", at.line
-        ))
-    })?;
+    let (w_raw, h_raw) = raw.split_once(',').ok_or_else(|| wrong_value(at, raw, "surface must be `<X>px, <Y>px`"))?;
     let width = parse_px(span_within(at, raw, w_raw.trim()), "surface width", w_raw)?;
     let height = parse_px(span_within(at, raw, h_raw.trim()), "surface height", h_raw)?;
     Ok((u32::from(width), u32::from(height)))
@@ -1314,14 +1311,14 @@ fn compile_screen(
 ) -> TrustScResult<CompiledScreenSpec> {
     if options.surface_width == 0 || options.surface_height == 0 {
         return Err(coded(
-            code::UNREGISTERED,
+            local_code::SURFACE_CONFIGURATION,
             "compile options surface dimensions must be greater than zero",
         ));
     }
 
     if let Some((declared_width, declared_height)) = screen.declared_surface {
         if (declared_width, declared_height) != (options.surface_width, options.surface_height) {
-            return Err(coded_at(screen.spans.value("surface"), code::UNREGISTERED, format!(
+            return Err(coded_at(screen.spans.value("surface"), local_code::SURFACE_CONFIGURATION, format!(
                 "screen {} declares surface {declared_width}x{declared_height} but the build configured {}x{} — align build.rs .surface(...) with the declaration",
                 screen.id, options.surface_width, options.surface_height
             )));
@@ -1550,7 +1547,7 @@ fn compile_screen(
 fn fixed_dimension(node: &NodeDefinition, dimension: Dimension) -> TrustScResult<u32> {
     match dimension {
         Dimension::Px(value) => Ok(u32::from(value)),
-        Dimension::Fill => Err(coded_at(node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
+        Dimension::Fill => Err(coded_at(node.spans.key("position"), code::POSITION_REQUIRES_FIXED_SIZE, format!(
             "component {}: `position` requires fixed `width`/`height` — Fill is flow-only",
             node.id
         ))),
@@ -1641,6 +1638,16 @@ struct CompileContext<'a, 'p> {
 
 impl CompileContext<'_, '_> {
     fn compile_leaf(&mut self, node: NodeDefinition, bounds: RectSpec) -> TrustScResult<()> {
+        let outside = bounds.x < self.padding
+            || bounds.y < self.padding
+            || bounds.x + bounds.width as i32 > self.options.surface_width as i32 - self.padding
+            || bounds.y + bounds.height as i32 > self.options.surface_height as i32 - self.padding;
+        if node.position.is_some() && outside {
+            return Err(coded_at(node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
+                "positioned component {} escapes the padded surface",
+                node.id
+            )));
+        }
         if bounds.x < self.padding || bounds.y < self.padding {
             return Err(coded_at(node.spans.key("position"), code::SURFACE_EXCEEDED, format!(
                 "component {} resolved outside the padded surface",
@@ -1678,14 +1685,14 @@ impl CompileContext<'_, '_> {
 
         if let NodeKind::Image { image_id } = &node.kind {
             let package = self.image_packages.find(image_id).ok_or_else(|| {
-                coded_at(node.spans.value("source"), code::UNREGISTERED, format!(
+                coded_at(node.spans.value("source"), code::UNKNOWN_RESOURCE_ID, format!(
                     "Image {} references unknown image package {image_id}",
                     node.id
                 ))
             })?;
             // ADR-014: images render at intrinsic size only — no runtime scaling.
             if (bounds.width, bounds.height) != (package.width, package.height) {
-                return Err(coded_at(node.spans.value("width"), code::UNREGISTERED, format!(
+                return Err(coded_at(node.spans.value("width"), local_code::IMAGE_SIZE_MISMATCH, format!(
                     "Image {} declares {}x{} but image package {image_id} is {}x{}; images render at intrinsic size only (no scaling)",
                     node.id, bounds.width, bounds.height, package.width, package.height
                 )));
@@ -1924,7 +1931,7 @@ fn measure_node_text_budget(
         NodeKind::Panel { .. } | NodeKind::Image { .. } => Ok(()),
         NodeKind::NumericDisplay { template_id, .. } => {
             if text_packages.displays.is_empty() {
-                return Err(coded(code::UNREGISTERED, format!(
+                return Err(coded(code::UNKNOWN_RESOURCE_ID, format!(
                     "NumericDisplay {} requires a display text package (none was provided to the compiler)",
                     node.id
                 )));
@@ -1953,6 +1960,17 @@ fn validate_static_text_budget(
     if locales.is_empty() {
         return Err(coded(code::UNKNOWN_TEXT_KEY, format!(
             "text key {text_key} for component {} does not exist in the approved text package",
+            node.id
+        )));
+    }
+
+    if let Some(missing) = text_package
+        .locales()
+        .into_iter()
+        .find(|approved| !locales.contains(&approved.as_str()))
+    {
+        return Err(coded(code::TEXT_KEY_MISSING_LOCALE, format!(
+            "text key {text_key} for component {} has no approved string for locale {missing}",
             node.id
         )));
     }
@@ -1994,7 +2012,7 @@ fn validate_clock_budget(
     let glyph_set = text_package
         .find_numeric_glyph_set(CLOCK_GLYPH_SET_ID)
         .ok_or_else(|| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::UNUSABLE_PACKAGE, format!(
                 "Clock {} requires glyph set {CLOCK_GLYPH_SET_ID} in the approved text package",
                 node.id
             ))
@@ -2036,7 +2054,7 @@ fn validate_text_input_budget(
     let glyph_set = text_package
         .find_numeric_glyph_set(glyph_set_id)
         .ok_or_else(|| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::UNUSABLE_PACKAGE, format!(
                 "TextInput {} requires glyph set {glyph_set_id} in the approved text package",
                 node.id
             ))
@@ -2047,7 +2065,7 @@ fn validate_text_input_budget(
         .iter()
         .max_by_key(|entry| entry.advance_x)
         .ok_or_else(|| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::UNUSABLE_PACKAGE, format!(
                 "TextInput {} charset glyph set {glyph_set_id} is empty",
                 node.id
             ))
@@ -2057,7 +2075,7 @@ fn validate_text_input_budget(
     let atlas_glyph = text_package
         .find_glyph(widest.atlas_index, widest.glyph_id)
         .ok_or_else(|| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::UNUSABLE_PACKAGE, format!(
                 "component {} references glyph set {} entry '{}', but atlas index {} glyph {} does not exist in the package — under-measuring height would let an out-of-budget component compile",
                 node.id, glyph_set.id, widest.character, widest.atlas_index, widest.glyph_id
             ))
@@ -2084,7 +2102,7 @@ fn validate_numeric_display_budget(
     display_package: &TextPackage,
 ) -> TrustScResult<()> {
     let template = display_package.find_template(template_id).ok_or_else(|| {
-        coded(code::UNREGISTERED, format!(
+        coded(code::UNKNOWN_RESOURCE_ID, format!(
             "NumericDisplay {} references unknown template {template_id} in the display package",
             node.id
         ))
@@ -2092,7 +2110,7 @@ fn validate_numeric_display_budget(
     let glyph_set = display_package
         .find_numeric_glyph_set(&template.glyph_set_id)
         .ok_or_else(|| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::UNUSABLE_PACKAGE, format!(
                 "NumericDisplay {} template references unknown glyph set {}",
                 node.id, template.glyph_set_id
             ))
@@ -2104,7 +2122,7 @@ fn validate_numeric_display_budget(
         .iter()
         .max_by_key(|entry| entry.advance_x)
         .ok_or_else(|| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::UNUSABLE_PACKAGE, format!(
                 "NumericDisplay {} template glyph set is empty",
                 node.id
             ))
@@ -2118,7 +2136,7 @@ fn validate_numeric_display_budget(
         .flatten()
     {
         let run = display_package.find_run(affix_run_id).ok_or_else(|| {
-            coded(code::UNREGISTERED, format!(
+            coded(local_code::UNUSABLE_PACKAGE, format!(
                 "NumericDisplay {} template references unknown affix run {affix_run_id}",
                 node.id
             ))
@@ -2155,7 +2173,7 @@ fn measure_glyph_run(
             .iter()
             .find(|entry| entry.character == *character)
             .ok_or_else(|| {
-                coded(code::UNREGISTERED, format!(
+                coded(code::CHARSET_ESCAPE, format!(
                     "component {} requires character '{character}' missing from glyph set {}",
                     node.id, glyph_set.id
                 ))
@@ -2164,7 +2182,7 @@ fn measure_glyph_run(
         let atlas_glyph = text_package
             .find_glyph(entry.atlas_index, entry.glyph_id)
             .ok_or_else(|| {
-                coded(code::UNREGISTERED, format!(
+                coded(local_code::UNUSABLE_PACKAGE, format!(
                     "component {} references glyph set {} entry '{character}', but atlas index {} glyph {} does not exist in the package — under-measuring height would let an out-of-budget component compile",
                     node.id, glyph_set.id, entry.atlas_index, entry.glyph_id
                 ))
@@ -2470,7 +2488,7 @@ Screen HelloWorld {
         height: 80px;
         label: t("STR-HELLO-WORLD");
         color: Theme.Colors.PrimaryAction;
-        on_press: SystemEvent.NoOp;
+        on_press: NoOp;
     }
 
     VulkanViewport {
@@ -2989,7 +3007,8 @@ Screen PositionedMonitor {
             "        position: 769px, 56px;",
         );
         let error = compile_positioned(&source).expect_err("surface escape must fail");
-        assert!(error.to_string().contains("exceeds the available surface"), "{error}");
+        assert!(error.to_string().contains("escapes the padded surface"), "{error}");
+        assert_eq!(error.code(), Some(code::LAYOUT_OVERFLOW));
     }
 
     #[test]
@@ -3257,7 +3276,7 @@ Screen InteractivePanel {
     fn rejects_on_press_on_interactive_widgets() {
         let source = INTERACTIVE_MEDUI.replace(
             "        source: \"ACK_BUTTON\";\n",
-            "        source: \"ACK_BUTTON\";\n        on_press: SystemEvent.NoOp;\n",
+            "        source: \"ACK_BUTTON\";\n        on_press: NoOp;\n",
         );
         let error = compile_interactive(&source).expect_err("on_press on Button must fail");
         assert_eq!(
@@ -3267,7 +3286,7 @@ Screen InteractivePanel {
 
         let source = INTERACTIVE_MEDUI.replace(
             "        source: \"PATIENT_ID\";\n",
-            "        source: \"PATIENT_ID\";\n        on_press: SystemEvent.TriggerHalt;\n",
+            "        source: \"PATIENT_ID\";\n        on_press: TriggerHalt;\n",
         );
         let error = compile_interactive(&source).expect_err("on_press on TextInput must fail");
         assert!(
@@ -3289,7 +3308,7 @@ Screen InteractivePanel {
         let source = INTERACTIVE_MEDUI.replace("max_length: 16;", "max_length: 0;");
         let error = compile_interactive(&source).expect_err("zero max_length must fail");
         assert!(
-            error.to_string().contains("max_length must be greater than zero"),
+            error.to_string().contains("max_length must be a positive integer"),
             "{error}"
         );
 
@@ -3913,11 +3932,6 @@ Screen InteractivePanel {
                 "Label {\nid: not an id;\n}",
                 code::UNEXPECTED_TOKEN,
             ),
-            (
-                "position with a Fill dimension",
-                "Label {\nid: x;\nwidth: Fill;\nheight: 40px;\nposition: 0px, 0px;\n}",
-                code::LAYOUT_OVERFLOW,
-            ),
         ];
 
         for (what, body, expected) in cases {
@@ -4032,7 +4046,7 @@ Screen InteractivePanel {
 
         assert_eq!(diagnostic.code, code::UNEXPECTED_TOKEN);
         assert_eq!(diagnostic.line, Some(7));
-        assert!(diagnostic.message.contains("must be a quoted string"));
+        assert!(diagnostic.message.contains("quoted string"));
     }
 
     #[test]
@@ -4046,7 +4060,7 @@ Screen InteractivePanel {
              height: 80px;\n\
              label: t(\"STR-HELLO-WORLD\");\n\
              color: Theme.Colors.NotARealToken;\n\
-             on_press: SystemEvent.NoOp;\n\
+             on_press: NoOp;\n\
              }\n\
              }\n";
         let error = compile_medui_source_to_rust(
@@ -4115,6 +4129,76 @@ Screen InteractivePanel {
             "{}",
             diagnostic.message
         );
+    }
+
+    /// Parses and compiles one component body, returning the first diagnostic's code.
+    fn first_code(body: &str) -> &'static str {
+        let display = display_text_package();
+        let displays = [&display];
+        compile_medui_source(
+            &screen_with(body),
+            &CompileOptions::new(800, 480),
+            TextPackages::with_displays(&sample_text_package(), &displays),
+            ImagePackages::none(),
+        )
+        .expect_err("body should not compile")[0]
+            .code
+    }
+
+    #[test]
+    fn each_registered_code_has_a_raise_site() {
+        let label = |text: &str, color: &str, rest: &str| {
+            format!("Label {{\nid: a;\nwidth: 340px;\nheight: 48px;\ntext: {text};\ncolor: {color};\n{rest}}}\n")
+        };
+        let hello = "t(\"STR-HELLO-WORLD\")";
+        let title = "Theme.Colors.Title";
+        let clock = |format: &str| {
+            format!("Clock {{\nid: c;\nwidth: 340px;\nheight: 48px;\nformat: {format};\n}}\n")
+        };
+        for (body, expected) in [
+            (label("\"Product\"", title, ""), code::HARDCODED_STRING),
+            (label(hello, "Theme.Color.Title", ""), code::FIELD_VALUE_KIND),
+            (
+                label(hello, title, "").replace("340px", "\"340px\""),
+                code::FIELD_VALUE_KIND,
+            ),
+            (clock("HH_MM"), code::NAMED_VALUE_OUTSIDE_SET),
+            (clock("\"TimeSeconds\""), code::FIELD_VALUE_KIND),
+            (
+                "Image {\nid: i;\nwidth: 8px;\nheight: 8px;\nsource: img(\"MISSING\");\n}\n".to_string(),
+                code::UNKNOWN_RESOURCE_ID,
+            ),
+            (
+                "NumericDisplay {\nid: n;\nwidth: 100px;\nheight: 100px;\nrequirement: \"R\";\ntemplate: \"TPL-NOPE\";\nsource: \"S\";\ncolor: Theme.Colors.Title;\n}\n".to_string(),
+                code::UNKNOWN_RESOURCE_ID,
+            ),
+            (
+                "TextInput {\nid: t;\nwidth: 340px;\nheight: 48px;\nsource: \"S\";\nmax_length: 4;\ncharset: Klingon;\ncolor: Theme.Colors.Title;\n}\n".to_string(),
+                code::CHARSET_ESCAPE,
+            ),
+            (
+                label(hello, title, "position: 0px, 0px;\n").replace("340px", "Fill"),
+                code::POSITION_REQUIRES_FIXED_SIZE,
+            ),
+        ] {
+            assert_eq!(first_code(&body), expected, "{body}");
+        }
+    }
+
+    #[test]
+    fn a_key_absent_from_an_approved_locale_is_e032() {
+        let mut package = sample_text_package();
+        package.fonts[0].locales.push("zz-ZZ".to_string());
+        let diagnostic = compile_medui_source(
+            &screen_with("Label {\nid: a;\nwidth: 340px;\nheight: 48px;\ntext: t(\"STR-HELLO-WORLD\");\ncolor: Theme.Colors.Title;\n}\n"),
+            &CompileOptions::new(800, 480),
+            TextPackages::standard_only(&package),
+            ImagePackages::none(),
+        )
+        .expect_err("zz-ZZ has no string")
+        .remove(0);
+        assert_eq!(diagnostic.code, code::TEXT_KEY_MISSING_LOCALE);
+        assert!(diagnostic.message.contains("zz-ZZ"), "{}", diagnostic.message);
     }
 
     #[test]
@@ -4637,7 +4721,7 @@ Screen InteractivePanel {
             PropDomain::StreamSource => "\"SAMPLE_STREAM\"".to_string(),
             PropDomain::TemplateId => "\"TPL-SAMPLE\"".to_string(),
             PropDomain::ImageRef => "img(\"IMG-SAMPLE\")".to_string(),
-            PropDomain::SystemEvent => "SystemEvent.NoOp".to_string(),
+            PropDomain::SystemEvent => "NoOp".to_string(),
             PropDomain::ClockFormat => "TimeSeconds".to_string(),
             PropDomain::Charset => "AsciiText".to_string(),
             PropDomain::MaxLength => "8".to_string(),

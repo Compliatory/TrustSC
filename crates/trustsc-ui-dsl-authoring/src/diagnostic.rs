@@ -57,18 +57,9 @@ impl Diagnostic {
 /// so a raise site reads as the condition it detects.
 ///
 /// A code's meaning never changes and a retired number is never reused (`MEDUI-DEC-005`), so
-/// these constants are append-only. This is an implementation subset of the `0.3.0-rc.1` registry,
-/// not a declaration that every registered diagnostic is implemented. Missing here are:
-///
-/// - E000/E001/E002: recipe diagnostics (this crate has no recipe reader).
-/// - E017: hardcoded product string; the legacy parser instead reports E010.
-/// - E033/E034/E035: semantic kind, closed-set member and resource identity; older local
-///   diagnostic mappings remain instead of these dedicated identities.
-/// - E053: dynamic text escaping its charset.
-/// - E054: positioned node without fixed dimensions; the legacy parser reports E051.
-/// - E070: a safety-critical annotation without a requirement. In particular, an annotated
-///   Button or TextInput with no requirement is currently accepted; this is a behavioral gap,
-///   not simply an unnamed error. Semantics, layout and safety remain unclaimed by the harness.
+/// these constants are append-only. E000/E001/E002 concern a recipe reader, which this crate does
+/// not have, and are not applicable. E070 is not implemented yet. Conditions the contract does not
+/// register carry a [`local_code`](super::local_code) identity, never a `MEDUI-E` number.
 ///
 /// See `docs/dsl/conformance.md` for the coverage limits at the pinned contract.
 pub mod code {
@@ -90,27 +81,53 @@ pub mod code {
     pub const NESTED_ROW: &str = "MEDUI-E015";
     /// `MEDUI-E016` — a construct the language forbids in this position.
     pub const FORBIDDEN_CONSTRUCT: &str = "MEDUI-E016";
+    /// `MEDUI-E017` — a hardcoded string where a text key is required.
+    pub const HARDCODED_STRING: &str = "MEDUI-E017";
     /// `MEDUI-E030` — the theme colour token is not approved.
     pub const UNKNOWN_COLOR_TOKEN: &str = "MEDUI-E030";
     /// `MEDUI-E031` — the text key does not exist in the approved package.
     pub const UNKNOWN_TEXT_KEY: &str = "MEDUI-E031";
     /// `MEDUI-E032` — the text key exists but an approved locale has no run for it.
     pub const TEXT_KEY_MISSING_LOCALE: &str = "MEDUI-E032";
+    /// `MEDUI-E033` — a field value has the wrong semantic kind.
+    pub const FIELD_VALUE_KIND: &str = "MEDUI-E033";
+    /// `MEDUI-E034` — a well-formed named value is outside its field's closed set.
+    pub const NAMED_VALUE_OUTSIDE_SET: &str = "MEDUI-E034";
+    /// `MEDUI-E035` — an image or template identifier does not resolve to a baked resource.
+    pub const UNKNOWN_RESOURCE_ID: &str = "MEDUI-E035";
     /// `MEDUI-E050` — rendered text does not fit its box in the worst approved case.
     pub const TEXT_BUDGET_EXCEEDED: &str = "MEDUI-E050";
     /// `MEDUI-E051` — a node escapes its container or collides with another.
     pub const LAYOUT_OVERFLOW: &str = "MEDUI-E051";
     /// `MEDUI-E052` — resolved geometry leaves the screen surface.
     pub const SURFACE_EXCEEDED: &str = "MEDUI-E052";
+    /// `MEDUI-E053` — dynamic text could escape its charset.
+    pub const CHARSET_ESCAPE: &str = "MEDUI-E053";
+    /// `MEDUI-E054` — a positioned node has `Fill` width or height.
+    pub const POSITION_REQUIRES_FIXED_SIZE: &str = "MEDUI-E054";
     /// `MEDUI-E071` — a CV check is not one the contract defines for this node.
     pub const UNKNOWN_CV_CHECK: &str = "MEDUI-E071";
+}
 
-    /// Legacy fallback for conditions without a dedicated raise-site identity in this crate.
-    ///
-    /// Some now have registered identities in the pinned contract (notably E034 for clock/event
-    /// members and E035 for image/template IDs); others still lack one. This name records a
-    /// local implementation gap, not a claim that the shared registry has no matching code.
-    pub const UNREGISTERED: &str = UNEXPECTED_TOKEN;
+/// TrustSC-local conditions the pinned contract does not register. Each is a local extension: it
+/// is part of no conformance claim and never borrows or shadows a `MEDUI-E` number. The shared
+/// diagnostic envelope prints it unchanged, although the pinned `diagnostic.schema.json` only
+/// admits `MEDUI-E` codes.
+pub mod local_code {
+    /// The screen `layout` kind is not supported (the contract leaves this unassigned).
+    pub const UNSUPPORTED_LAYOUT: &str = "TRUSTSC-X001";
+    /// A numeric template identifier is defined by more than one display package.
+    pub const AMBIGUOUS_TEMPLATE: &str = "TRUSTSC-X002";
+    /// An `Image` node's size differs from the image's intrinsic size.
+    pub const IMAGE_SIZE_MISMATCH: &str = "TRUSTSC-X003";
+    /// `states` and `colors` of a `StatusIndicator` differ in length.
+    pub const STATE_COLOR_COUNT_MISMATCH: &str = "TRUSTSC-X004";
+    /// The build's surface is empty or disagrees with the screen's `surface:` declaration.
+    pub const SURFACE_CONFIGURATION: &str = "TRUSTSC-X005";
+    /// A baked package the compiler needs cannot be loaded, is incomplete or is inconsistent.
+    pub const UNUSABLE_PACKAGE: &str = "TRUSTSC-X006";
+    /// The generated module cannot be written.
+    pub const OUTPUT_UNWRITABLE: &str = "TRUSTSC-X007";
 }
 
 /// Raises an error carrying the stable identity of the condition that produced it.

@@ -16,7 +16,7 @@ Notes:
 
 - `requirement` is a TrustSC traceability extension used to keep the generated UI aligned with the existing governance path.
 - `label` must be `t("key")`.
-- `on_press` is currently limited to predefined `SystemEvent` values.
+- `on_press` accepts the closed named values `NoOp` and `TriggerHalt`.
 
 ## `VulkanViewport`
 

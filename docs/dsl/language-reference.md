@@ -14,7 +14,7 @@ Screen <Name> {
         height: 80px;
         label: t("STR-HELLO-WORLD");
         color: Theme.Colors.PrimaryAction;
-        on_press: SystemEvent.NoOp;
+        on_press: NoOp;
     }
 
     VulkanViewport {

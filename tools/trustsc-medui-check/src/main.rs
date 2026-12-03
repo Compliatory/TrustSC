@@ -12,7 +12,7 @@ use std::process::ExitCode;
 
 use trustsc_ui_dsl_authoring::{
     CompileOptions, Diagnostic, ImagePackages, Severity, TextPackages, code,
-    compile_screen_definition, parse_medui_bytes,
+    compile_screen_definition, local_code, parse_medui_bytes,
 };
 
 /// Matches the fallback every other tool in this repo uses for a screen with no `surface:` pin
@@ -89,7 +89,7 @@ fn main() -> ExitCode {
             report_early_failure(
                 &format!("failed to load the standard text package: {error}"),
                 path,
-                code::UNREGISTERED,
+                local_code::UNUSABLE_PACKAGE,
                 format,
             );
             return ExitCode::FAILURE;
@@ -101,7 +101,7 @@ fn main() -> ExitCode {
             report_early_failure(
                 &format!("failed to load the display text packages: {error}"),
                 path,
-                code::UNREGISTERED,
+                local_code::UNUSABLE_PACKAGE,
                 format,
             );
             return ExitCode::FAILURE;
@@ -114,7 +114,7 @@ fn main() -> ExitCode {
             report_early_failure(
                 &format!("failed to load the image packages: {error}"),
                 path,
-                code::UNREGISTERED,
+                local_code::UNUSABLE_PACKAGE,
                 format,
             );
             return ExitCode::FAILURE;
