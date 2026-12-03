@@ -467,6 +467,8 @@ impl From<NodeDefinitionDto> for NodeDefinition {
             position: value.position,
             kind: value.kind.into(),
             safety_critical: value.safety_critical.map(SafetyCriticalDefinition::from),
+            // An edited AST has no source text to point into.
+            spans: Default::default(),
         }
     }
 }
@@ -508,6 +510,8 @@ impl From<RowDefinitionDto> for RowDefinition {
                 .into_iter()
                 .map(NodeDefinition::from)
                 .collect(),
+            // An edited AST has no source text to point into.
+            spans: Default::default(),
         }
     }
 }
@@ -566,6 +570,8 @@ impl From<ScreenDefinitionDto> for ScreenDefinition {
             layout: value.layout.into(),
             declared_surface: value.declared_surface,
             items: value.items.into_iter().map(ScreenItem::from).collect(),
+            // An edited AST has no source text to point into.
+            spans: Default::default(),
         }
     }
 }

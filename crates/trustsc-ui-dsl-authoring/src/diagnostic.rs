@@ -3,6 +3,8 @@
 
 use trustsc_core::ValidationError;
 
+use crate::Span;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Severity {
     Error,
@@ -18,7 +20,7 @@ pub struct Diagnostic {
     pub file: String,
     pub message: String,
     pub line: Option<u32>,
-    /// 1-based UTF-8 byte column, or `None` when the legacy parser cannot locate it precisely.
+    /// 1-based UTF-8 byte column, or `None` when the condition has no source anchor.
     pub column: Option<u32>,
     pub severity: Severity,
     pub fix_hint: String,
@@ -32,9 +34,8 @@ impl Diagnostic {
     /// "may be reworded" while a code's meaning is stable, so inferring one from the other would
     /// make a stable identity depend on prose.
     ///
-    /// Source positions are carried independently of the human-readable message. The current
-    /// line-oriented parser supplies a line but no column; compilation failures without a
-    /// source anchor leave both absent.
+    /// Source positions are carried independently of the human-readable message. Failures with no
+    /// source anchor leave both line and column absent.
     pub fn from_validation_error(error: &ValidationError) -> Diagnostic {
         let message = error.to_string();
         Diagnostic {
@@ -117,13 +118,15 @@ pub(crate) fn coded(code: &'static str, message: impl Into<String>) -> Validatio
     ValidationError::with_code(code, message)
 }
 
-/// Raises a parser error with its structured 1-based line position.
+/// Raises an error positioned at the token that produced it. `None` is for conditions with no
+/// source anchor, including every check on an AST that was built rather than parsed.
 pub(crate) fn coded_at(
-    line_number: usize,
+    span: impl Into<Option<Span>>,
     code: &'static str,
     message: impl Into<String>,
 ) -> ValidationError {
-    coded(code, message).with_position(u32::try_from(line_number).ok(), None)
+    let span = span.into();
+    coded(code, message).with_position(span.map(|span| span.line), span.map(|span| span.column))
 }
 
 #[cfg(test)]
