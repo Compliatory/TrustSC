@@ -19,6 +19,7 @@ members = [
     "examples/class_b_device",
     "examples/class_c_monitor",
     "examples/class_c_vulkansc_device",
+    "tools/trustsc-alloc-check",
     "tools/trustsc-docs-lint",
     "tools/trustsc-font-baker",
     "tools/trustsc-image-baker",

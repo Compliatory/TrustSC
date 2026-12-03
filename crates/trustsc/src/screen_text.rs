@@ -3,9 +3,16 @@
 //! hand-roll the "resolve node text key -> compiled run -> glyph origin -> draw commands" glue
 //! that `examples/hello_world` originally wrote inline.
 
+//!
+//! Two forms of the same join: [`ScreenTextLayout`] owns its results on the heap and validates the
+//! package itself; [`BoundedScreenTextLayout`] holds them in caller-sized fixed buffers and performs
+//! no heap allocation when it succeeds (ADR-003, "Allocation contract by phase").
+
+use arrayvec::ArrayVec;
+
 use crate::{
-    CompiledNodeKind, CompiledScreenPackage, GlyphDrawCommand, TrustScResult, TextPackage,
-    TextRuntime, ValidationError,
+    CompiledNode, CompiledNodeKind, CompiledScreenPackage, GlyphDrawCommand, TrustScResult,
+    TextPackage, TextRuntime, ValidationError,
 };
 
 /// Upper bound on glyph commands rendered for a single text run. This is one-time startup work
@@ -45,54 +52,15 @@ impl ScreenTextLayout {
         let runtime = TextRuntime::<MAX_GLYPH_COMMANDS_PER_RUN>::new(&package)?;
 
         for node in screen.nodes {
-            let Some(text_key) = node.kind.text_key() else {
+            let Some(run) = resolve_node_run(&runtime, &package, node, locale)? else {
                 continue;
             };
-
-            let run = package.find_run_for_string(text_key, locale).ok_or_else(|| {
-                ValidationError::new(format!(
-                    "approved text package does not contain a compiled run for {text_key} in \
-                     locale {locale} (node {})",
-                    node.id
-                ))
-            })?;
-            let run_id = run.id.clone();
-            let run_bounds = package.measure_run_bounds(run)?;
-            let mut origin_x = node.bounds.x.checked_sub(run_bounds.min_x).ok_or_else(|| {
-                ValidationError::new(format!(
-                    "screen text origin x is out of i32 range for node {} run {run_id} \
-                     (bounds.x={}, run_bounds.min_x={})",
-                    node.id, node.bounds.x, run_bounds.min_x
-                ))
-            })?;
-            let mut origin_y = node.bounds.y.checked_sub(run_bounds.min_y).ok_or_else(|| {
-                ValidationError::new(format!(
-                    "screen text origin y is out of i32 range for node {} run {run_id} \
-                     (bounds.y={}, run_bounds.min_y={})",
-                    node.id, node.bounds.y, run_bounds.min_y
-                ))
-            })?;
-
-            // A Button's or CriticalButton's label centers inside its face (ADR-015); every
-            // other static text kind keeps its top-left anchoring. The compile-time budget
-            // guarantees the run fits, so the centering offsets never push it outside the
-            // node's bounds.
-            if matches!(node.kind, CompiledNodeKind::Button(_) | CompiledNodeKind::CriticalButton(_)) {
-                origin_x += (node.bounds.width.saturating_sub(run_bounds.width()) / 2) as i32;
-                origin_y += (node.bounds.height.saturating_sub(run_bounds.height()) / 2) as i32;
-            }
-
-            let commands = runtime
-                .render_run(&run_id, origin_x, origin_y)?
-                .into_iter()
-                .collect::<Vec<_>>();
-
             runs.push(ScreenTextRun {
-                node_id: node.id,
-                run_id,
-                origin_x,
-                origin_y,
-                commands,
+                node_id: run.node_id,
+                run_id: run.run_id.to_string(),
+                origin_x: run.origin_x,
+                origin_y: run.origin_y,
+                commands: run.commands.into_iter().collect(),
             });
         }
 
@@ -116,6 +84,129 @@ impl ScreenTextLayout {
                 ))
             })
     }
+}
+
+/// One node's resolved text in fixed storage: at most `MAX_COMMANDS` glyph commands, and a run id
+/// borrowed from the text package instead of cloned.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoundedScreenTextRun<'package, const MAX_COMMANDS: usize> {
+    pub node_id: &'static str,
+    pub run_id: &'package str,
+    pub origin_x: i32,
+    pub origin_y: i32,
+    pub commands: ArrayVec<GlyphDrawCommand, MAX_COMMANDS>,
+}
+
+/// The screen↔text join in fixed storage: at most `MAX_NODES` text-bearing nodes of at most
+/// `MAX_COMMANDS` glyph commands each. Building one successfully performs no heap allocation;
+/// exceeding either capacity is a configuration error, never a truncation. The error paths still
+/// allocate their message.
+///
+/// The value is stored inline and its size grows with `MAX_NODES * MAX_COMMANDS` whether or not the
+/// capacity is used, so size both from the compiled screen and check the target's stack budget.
+///
+/// This bounds the *join* only. [`TextPackage`] itself is still a heap-backed structure, so a
+/// target with no allocator at all also needs a way to provide the package that this type does not
+/// supply.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoundedScreenTextLayout<'package, const MAX_NODES: usize, const MAX_COMMANDS: usize> {
+    runs: ArrayVec<BoundedScreenTextRun<'package, MAX_COMMANDS>, MAX_NODES>,
+}
+
+impl<'package, const MAX_NODES: usize, const MAX_COMMANDS: usize>
+    BoundedScreenTextLayout<'package, MAX_NODES, MAX_COMMANDS>
+{
+    /// Resolves `screen` against `package` for `locale` exactly as
+    /// [`ScreenTextLayout::from_screen`] does.
+    ///
+    /// `package` must **already have been validated** (for instance by an earlier
+    /// [`TextRuntime::new`], or offline against the same bytes): full validation allocates, so it
+    /// is not repeated here. Dangling references still fail with a typed error.
+    pub fn from_validated_package(
+        screen: &'static CompiledScreenPackage,
+        package: &'package TextPackage,
+        locale: &str,
+    ) -> TrustScResult<Self> {
+        let runtime = TextRuntime::<MAX_COMMANDS>::from_validated_package(package);
+        let mut runs = ArrayVec::new();
+
+        for node in screen.nodes {
+            let Some(run) = resolve_node_run(&runtime, package, node, locale)? else {
+                continue;
+            };
+            runs.try_push(run).map_err(|_| {
+                ValidationError::new(format!(
+                    "screen has more than {MAX_NODES} text-bearing nodes (first overflow: {})",
+                    node.id
+                ))
+            })?;
+        }
+
+        Ok(Self { runs })
+    }
+
+    /// Every resolved run, in screen node order.
+    pub fn runs(&self) -> &[BoundedScreenTextRun<'package, MAX_COMMANDS>] {
+        &self.runs
+    }
+
+    /// The resolved run for a given node id, if that node carries text.
+    pub fn find_run(&self, node_id: &str) -> Option<&BoundedScreenTextRun<'package, MAX_COMMANDS>> {
+        self.runs.iter().find(|run| run.node_id == node_id)
+    }
+}
+
+/// The join for one node, shared by both layout forms so they cannot drift apart. `None` for a
+/// node that carries no static text. Allocates only to describe an error.
+fn resolve_node_run<'package, const MAX_COMMANDS: usize>(
+    runtime: &TextRuntime<'_, MAX_COMMANDS>,
+    package: &'package TextPackage,
+    node: &CompiledNode,
+    locale: &str,
+) -> TrustScResult<Option<BoundedScreenTextRun<'package, MAX_COMMANDS>>> {
+    let Some(text_key) = node.kind.text_key() else {
+        return Ok(None);
+    };
+
+    let run = package.find_run_for_string(text_key, locale).ok_or_else(|| {
+        ValidationError::new(format!(
+            "approved text package does not contain a compiled run for {text_key} in \
+             locale {locale} (node {})",
+            node.id
+        ))
+    })?;
+    let run_id = run.id.as_str();
+    let run_bounds = package.measure_run_bounds(run)?;
+    let mut origin_x = node.bounds.x.checked_sub(run_bounds.min_x).ok_or_else(|| {
+        ValidationError::new(format!(
+            "screen text origin x is out of i32 range for node {} run {run_id} \
+             (bounds.x={}, run_bounds.min_x={})",
+            node.id, node.bounds.x, run_bounds.min_x
+        ))
+    })?;
+    let mut origin_y = node.bounds.y.checked_sub(run_bounds.min_y).ok_or_else(|| {
+        ValidationError::new(format!(
+            "screen text origin y is out of i32 range for node {} run {run_id} \
+             (bounds.y={}, run_bounds.min_y={})",
+            node.id, node.bounds.y, run_bounds.min_y
+        ))
+    })?;
+
+    // A Button's or CriticalButton's label centers inside its face (ADR-015); every other static
+    // text kind keeps its top-left anchoring. The compile-time budget guarantees the run fits, so
+    // the centering offsets never push it outside the node's bounds.
+    if matches!(node.kind, CompiledNodeKind::Button(_) | CompiledNodeKind::CriticalButton(_)) {
+        origin_x += (node.bounds.width.saturating_sub(run_bounds.width()) / 2) as i32;
+        origin_y += (node.bounds.height.saturating_sub(run_bounds.height()) / 2) as i32;
+    }
+
+    Ok(Some(BoundedScreenTextRun {
+        node_id: node.id,
+        run_id,
+        origin_x,
+        origin_y,
+        commands: runtime.render_run(run_id, origin_x, origin_y)?,
+    }))
 }
 
 #[cfg(test)]
@@ -250,6 +341,42 @@ mod tests {
             .expect("label should resolve");
 
         assert_eq!(label, DEFAULT_STANDARD_HELLO_WORLD_TEXT);
+    }
+
+    #[test]
+    fn bounded_layout_matches_the_allocating_layout() {
+        let package = default_standard_text_package().expect("standard package should load");
+        let reference = ScreenTextLayout::from_screen(&SCREEN, package.clone(), "en-US")
+            .expect("layout should build");
+        let bounded = BoundedScreenTextLayout::<4, MAX_GLYPH_COMMANDS_PER_RUN>::from_validated_package(
+            &SCREEN, &package, "en-US",
+        )
+        .expect("bounded layout should build");
+
+        assert_eq!(bounded.runs().len(), reference.runs.len());
+        for run in &reference.runs {
+            let other = bounded.find_run(run.node_id).expect("same nodes");
+            assert_eq!(other.run_id, run.run_id);
+            assert_eq!((other.origin_x, other.origin_y), (run.origin_x, run.origin_y));
+            assert_eq!(other.commands.as_slice(), run.commands.as_slice());
+        }
+    }
+
+    #[test]
+    fn bounded_layout_refuses_to_truncate() {
+        let package = default_standard_text_package().expect("standard package should load");
+
+        let nodes = BoundedScreenTextLayout::<0, MAX_GLYPH_COMMANDS_PER_RUN>::from_validated_package(
+            &SCREEN, &package, "en-US",
+        )
+        .expect_err("no room for the node");
+        assert!(nodes.to_string().contains("more than 0 text-bearing nodes"));
+
+        let commands = BoundedScreenTextLayout::<4, 1>::from_validated_package(
+            &SCREEN, &package, "en-US",
+        )
+        .expect_err("no room for the glyphs");
+        assert!(commands.to_string().contains("capacity exceeded"));
     }
 
     #[test]
