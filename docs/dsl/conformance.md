@@ -42,8 +42,7 @@ repository-relative path; findings about unsaved, in-memory source carry the pla
 | E003, E004, E010–E017 | Implemented |
 | E030–E035 | Implemented |
 | E050–E054 | Implemented |
-| E071 | Implemented |
-| E070 | Not implemented yet: a safety annotation does not require an otherwise optional `requirement` |
+| E070, E071 | Implemented |
 | E000, E001, E002 | Not applicable: no recipe reader (screens are compiled from `build.rs`) |
 
 Conditions the contract does not register are local extensions with their own identity

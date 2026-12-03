@@ -58,7 +58,7 @@ impl Diagnostic {
 ///
 /// A code's meaning never changes and a retired number is never reused (`MEDUI-DEC-005`), so
 /// these constants are append-only. E000/E001/E002 concern a recipe reader, which this crate does
-/// not have, and are not applicable. E070 is not implemented yet. Conditions the contract does not
+/// not have, and are not applicable. Conditions the contract does not
 /// register carry a [`local_code`](super::local_code) identity, never a `MEDUI-E` number.
 ///
 /// See `docs/dsl/conformance.md` for the coverage limits at the pinned contract.
@@ -105,6 +105,8 @@ pub mod code {
     pub const CHARSET_ESCAPE: &str = "MEDUI-E053";
     /// `MEDUI-E054` — a positioned node has `Fill` width or height.
     pub const POSITION_REQUIRES_FIXED_SIZE: &str = "MEDUI-E054";
+    /// `MEDUI-E070` — a safety-critical node whose `requirement` is optional carries none.
+    pub const SAFETY_CRITICAL_WITHOUT_REQUIREMENT: &str = "MEDUI-E070";
     /// `MEDUI-E071` — a CV check is not one the contract defines for this node.
     pub const UNKNOWN_CV_CHECK: &str = "MEDUI-E071";
 }

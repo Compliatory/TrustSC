@@ -1712,6 +1712,8 @@ impl CompileContext<'_, '_> {
             }
         }
 
+        validate_requirement_promotion(&node)?;
+
         // ADR-014 rule 4: a positioned node's declared placement is golden evidence — it gets
         // an automatic Bounds reference even without @safety_critical. When both apply, ONE
         // merged entry is emitted (deduplicated cv_check union), never two per node id.
@@ -1800,6 +1802,30 @@ impl CompileContext<'_, '_> {
         });
         Ok(())
     }
+}
+
+/// `@safety_critical` promotes an otherwise optional `requirement` to mandatory. Kinds whose
+/// `requirement` is always mandatory report `MEDUI-E012` from the parser and never reach this.
+fn validate_requirement_promotion(node: &NodeDefinition) -> TrustScResult<()> {
+    let (NodeKind::Button { requirement_id, .. } | NodeKind::TextInput { requirement_id, .. }) =
+        &node.kind
+    else {
+        return Ok(());
+    };
+    let traced = requirement_id
+        .as_deref()
+        .is_some_and(|requirement| !requirement.trim().is_empty());
+    if node.safety_critical.is_some() && !traced {
+        return Err(coded_at(
+            node.spans.annotation,
+            code::SAFETY_CRITICAL_WITHOUT_REQUIREMENT,
+            format!(
+                "component {} is annotated @safety_critical but declares no `requirement`",
+                node.id
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// ADR-014: every color-bearing property must name a token from the governed theme table.
@@ -4199,6 +4225,63 @@ Screen InteractivePanel {
         .remove(0);
         assert_eq!(diagnostic.code, code::TEXT_KEY_MISSING_LOCALE);
         assert!(diagnostic.message.contains("zz-ZZ"), "{}", diagnostic.message);
+    }
+
+    #[test]
+    fn a_safety_critical_annotation_promotes_requirement_to_mandatory() {
+        let package = interactive_text_package();
+        let compile = |source: &str| {
+            compile_medui_source(
+                source,
+                &CompileOptions::new(800, 480),
+                TextPackages::standard_only(&package),
+                ImagePackages::none(),
+            )
+        };
+        let annotation = "@safety_critical(cv_check: [Bounds])\n";
+        for (kind_line, source) in [
+            ("Button {", INTERACTIVE_MEDUI),
+            ("TextInput {", INTERACTIVE_MEDUI),
+        ] {
+            let plain = source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("requirement:"))
+                .filter(|line| !line.trim_start().starts_with("@safety_critical"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            compile(&plain).expect("an unannotated node needs no requirement");
+            let annotated = plain.replacen(kind_line, &format!("{annotation}{kind_line}"), 1);
+            let diagnostic = compile(&annotated)
+                .expect_err("an annotated node needs a requirement")
+                .remove(0);
+            assert_eq!(diagnostic.code, code::SAFETY_CRITICAL_WITHOUT_REQUIREMENT);
+            let (index, line) = annotated
+                .lines()
+                .enumerate()
+                .find(|(_, line)| line.contains("@safety_critical"))
+                .unwrap();
+            assert_eq!(
+                (diagnostic.line, diagnostic.column),
+                (
+                    Some(index as u32 + 1),
+                    Some(line.find('@').unwrap() as u32 + 1)
+                )
+            );
+            let traced = annotated.replacen(
+                kind_line,
+                &format!("{kind_line}\nrequirement: \"REQ-1\";"),
+                1,
+            );
+            compile(&traced).expect("an annotated node with a requirement compiles");
+        }
+
+        let critical = screen_with(&format!(
+            "{annotation}CriticalButton {{\nid: c;\nwidth: 10px;\nheight: 10px;\nlabel: t(\"K\");\ncolor: Theme.Colors.Title;\non_press: NoOp;\n}}\n"
+        ));
+        assert_eq!(
+            compile(&critical).expect_err("missing field")[0].code,
+            code::MISSING_FIELD
+        );
     }
 
     #[test]
