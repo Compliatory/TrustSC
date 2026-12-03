@@ -334,8 +334,13 @@ obligations exist or their outcome; a changed count is a new version.
 | `Clock` | no: dynamic content | no: dynamic content | yes |
 | `TextInput` | no: dynamic content | no: dynamic content | yes |
 | `SignalTrace`, `VulkanViewport` | no: dynamic content | no: dynamic content | yes |
-| `StatusIndicator` | no: dynamic content | no: dynamic content | no: not among the data-driven kinds #78 names |
+| `StatusIndicator` | no: dynamic content | no: dynamic content | yes |
 | `Panel` | no: no golden reference | no: no golden reference | no |
+
+Amendment for #93: `StatusIndicator` was added to the driven kinds, and on a driven node of a
+scenario capture `ColorHash` and `TintComposition` are no longer owed, since the content they would
+compare is whatever the scenario produced. The single definition of the driven kinds is
+`trustsc_ui_verify::scene_driven`. The arithmetic of no profile changed.
 
 "Driven" is a property of the capture, not of the data: every node of the listed kinds is checked in
 every scenario step capture, whether or not that scenario fed its source, so the set of obligations

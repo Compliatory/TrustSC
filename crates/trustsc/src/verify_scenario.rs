@@ -54,6 +54,98 @@ pub struct ScenarioScript {
     pub steps: &'static [ScenarioStep],
 }
 
+impl ScenarioScript {
+    /// The authoring mistakes that make a replay worthless as evidence, one message each: an
+    /// expectation before the first `Advance`, and a capture name used twice. A capture never
+    /// reached and a dropped event are failures of the replay itself.
+    pub fn problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        let mut advanced = false;
+        let mut captures: Vec<&str> = Vec::new();
+        for (index, step) in self.steps.iter().enumerate() {
+            match *step {
+                ScenarioStep::Advance { .. } => advanced = true,
+                ScenarioStep::ExpectText { .. }
+                | ScenarioStep::ExpectStatus { .. }
+                | ScenarioStep::ExpectNumber { .. }
+                    if !advanced =>
+                {
+                    problems.push(format!(
+                        "scenario {}: step {index} expects before the first advance",
+                        self.id
+                    ));
+                }
+                ScenarioStep::Capture { label } => {
+                    if captures.contains(&label) {
+                        problems.push(format!(
+                            "scenario {}: step {index} uses capture name {label} twice",
+                            self.id
+                        ));
+                    }
+                    captures.push(label);
+                }
+                _ => {}
+            }
+        }
+        problems
+    }
+
+    /// The bytes that identify this script in committed evidence: one line per field and step, in
+    /// script order. Strings are written as escaped literals, so no value can look like a line.
+    pub fn canonical_text(&self) -> String {
+        let clock = self.clock;
+        let mut text = format!(
+            "scenario {:?}\nclock {:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z\n",
+            self.id,
+            clock.year,
+            clock.month,
+            clock.day,
+            clock.hours,
+            clock.minutes,
+            clock.seconds
+        );
+        for requirement in self.requirement_ids {
+            text.push_str(&format!("requirement {requirement:?}\n"));
+        }
+        for step in self.steps {
+            let line = match *step {
+                ScenarioStep::Event(event) => match event {
+                    WidgetEvent::ButtonPressed { source } => format!("button_pressed {source:?}"),
+                    WidgetEvent::CriticalButtonPressed { node_id, action } => {
+                        format!("critical_button_pressed {node_id:?} {action:?}")
+                    }
+                    WidgetEvent::CharTyped { source, character } => {
+                        format!("char_typed {source:?} {character:?}")
+                    }
+                    WidgetEvent::Backspace { source } => format!("backspace {source:?}"),
+                    WidgetEvent::Delete { source } => format!("delete {source:?}"),
+                    WidgetEvent::CaretMoved { source, position } => {
+                        format!("caret_moved {source:?} {position}")
+                    }
+                    WidgetEvent::TextCommitted { source } => format!("text_committed {source:?}"),
+                    WidgetEvent::FocusChanged { source } => {
+                        format!("focus_changed {:?}", source.unwrap_or(""))
+                    }
+                },
+                ScenarioStep::Advance { frames } => format!("advance {frames}"),
+                ScenarioStep::ExpectText { source, value } => {
+                    format!("expect_text {source:?} {value:?}")
+                }
+                ScenarioStep::ExpectStatus { source, value } => {
+                    format!("expect_status {source:?} {value}")
+                }
+                ScenarioStep::ExpectNumber { source, value } => {
+                    format!("expect_number {source:?} {value}")
+                }
+                ScenarioStep::Capture { label } => format!("capture {label:?}"),
+            };
+            text.push_str(&line);
+            text.push('\n');
+        }
+        text
+    }
+}
+
 /// One step's evidence: what was scripted, what was expected (if anything), what was actually
 /// observed, and whether the step passed. `Capture` steps always pass — there is nothing to
 /// assert. `Event` steps pass unless the bounded `FrameEvents` queue was full and silently
@@ -453,6 +545,45 @@ mod tests {
         assert_eq!(realtime_calls.get(), 5, "{trace:#?}");
         assert_eq!(trace.steps[0].description, "advance frames=5");
         assert!(trace.steps[0].passed);
+    }
+
+    const fn script(steps: &'static [ScenarioStep]) -> ScenarioScript {
+        ScenarioScript {
+            id: "s",
+            requirement_ids: &[],
+            clock: ScenarioClock { year: 2026, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0 },
+            steps,
+        }
+    }
+
+    const EXPECT: ScenarioStep = ScenarioStep::ExpectStatus { source: "A", value: 0 };
+    const ADVANCE: ScenarioStep = ScenarioStep::Advance { frames: 1 };
+
+    #[test]
+    fn an_expectation_before_the_first_advance_is_a_problem() {
+        let early = script(&[ScenarioStep::Capture { label: "a" }, EXPECT, ADVANCE, EXPECT]);
+        assert_eq!(early.problems(), ["scenario s: step 1 expects before the first advance"]);
+        assert!(script(&[ADVANCE, EXPECT]).problems().is_empty());
+    }
+
+    #[test]
+    fn a_capture_name_used_twice_is_a_problem() {
+        let twice = script(&[
+            ScenarioStep::Capture { label: "a" },
+            ScenarioStep::Capture { label: "b" },
+            ScenarioStep::Capture { label: "a" },
+        ]);
+        assert_eq!(twice.problems(), ["scenario s: step 2 uses capture name a twice"]);
+    }
+
+    #[test]
+    fn the_canonical_text_changes_with_the_script() {
+        let full = script(&[ADVANCE, EXPECT]).canonical_text();
+        assert_eq!(
+            full,
+            "scenario \"s\"\nclock 2026-01-01T00:00:00Z\nadvance 1\nexpect_status \"A\" 0\n"
+        );
+        assert_ne!(full, script(&[ADVANCE]).canonical_text());
     }
 
     #[test]

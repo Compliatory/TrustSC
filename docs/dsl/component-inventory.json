@@ -534,8 +534,8 @@
         },
         "AC-08": {
           "status": "partial",
-          "note": "Bounds and ink are checked; the rendered time is not compared with a pinned clock.",
-          "closedBy": "#93",
+          "note": "Bounds and ink are checked, and scenario captures require something painted; the rendered time is not compared with a pinned clock. No issue is filed yet for this; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -634,8 +634,8 @@
         },
         "AC-08": {
           "status": "partial",
-          "note": "Golden-referenced for bounds and colour hash; the value shown is not verified and no colour-hash baseline is committed.",
-          "closedBy": "#93",
+          "note": "Golden-referenced for bounds and colour hash; scenarios pin the bound value and require something painted, but the digits shown are not verified and no colour-hash baseline is committed. No issue is filed yet for this; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -733,8 +733,8 @@
         },
         "AC-08": {
           "status": "partial",
-          "note": "Bounds and ink are checked; the active state's label and colour are not verified.",
-          "closedBy": "#93",
+          "note": "Bounds and ink are checked, and scenarios pin the state index and require something painted; the active state's label and colour are not verified. No issue is filed yet for this; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -1042,8 +1042,8 @@
         },
         "AC-08": {
           "status": "partial",
-          "note": "Bounds and field colour are checked; the echoed content is not verified.",
-          "closedBy": "#93",
+          "note": "Bounds and field colour are checked, and scenarios pin the echoed value; the glyphs drawn are not verified. No issue is filed yet for this; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"

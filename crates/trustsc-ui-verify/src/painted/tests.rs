@@ -253,6 +253,42 @@ fn a_ground_is_needed_only_where_a_check_can_apply() {
 }
 
 #[test]
+fn the_scene_driven_kinds_are_those_with_a_data_binding() {
+    use trustsc_ui::{
+        ClockFormat, ClockSpec, NumericDisplaySpec, SignalTraceSpec, StatusIndicatorSpec,
+        TextInputSpec, ViewportReservation,
+    };
+    let driven = [
+        CompiledNodeKind::NumericDisplay(NumericDisplaySpec {
+            requirement_id: "R",
+            template_id: "T",
+            source: "S",
+            color_token: "C",
+        }),
+        CompiledNodeKind::Clock(ClockSpec { format: ClockFormat::DateTimeSeconds }),
+        CompiledNodeKind::StatusIndicator(StatusIndicatorSpec {
+            requirement_id: "R",
+            source: "S",
+            state_text_keys: &[],
+            color_tokens: &[],
+        }),
+        CompiledNodeKind::TextInput(TextInputSpec {
+            source: "S",
+            max_length: 1,
+            glyph_set_id: "G",
+            color_token: "C",
+            requirement_id: None,
+        }),
+        CompiledNodeKind::SignalTrace(SignalTraceSpec { stream_source: "S", color_token: "C" }),
+        CompiledNodeKind::VulkanViewport(ViewportReservation { stream_source: "S" }),
+    ];
+    assert!(driven.iter().all(scene_driven));
+    // The static kinds of `NODES` are not.
+    assert!(!scene_driven(&NODES[0].kind));
+    assert!(!scene_driven(&NODES[1].kind));
+}
+
+#[test]
 fn region_painted_needs_one_pixel_off_the_ground() {
     let node = &NODES[2];
     let blank = frame_with(&[]);

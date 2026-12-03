@@ -4,8 +4,9 @@
 //! screen's static truth offscreen, run every `trustsc-ui-verify` check against it, replay every
 //! registered scenario (capturing and re-checking each named step), and write the schema v1
 //! evidence report (§5) plus PPM captures under the given directory. The outcomes are reconciled
-//! with the obligations derived from the compiled screen and the request, and the base-capture
-//! ones are baked into, or compared with, the screen's committed `verification.json`. Returns a
+//! with the obligations derived from the compiled screen and the request, and are baked into, or
+//! compared with, the screen's committed `verification.json` (base capture) and each scenario's
+//! `scenario-verification.json`. Returns a
 //! [`VerifyUiError`] if any check or scenario step failed, or the reconciliation or that
 //! comparison did — only after every report has been written, so CI can still upload the evidence
 //! on failure.
@@ -20,9 +21,11 @@ use trustsc::verify_scenario::{ScenarioScript, ScenarioStep, ScenarioTrace, run_
 use trustsc_ui_verify::evidence::{Asset, Producer, aggregate_evidence};
 use trustsc_ui_verify::{
     CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels,
-    ObligationKey, Observation, PlannedCapture, ReconciliationSummary, RequestedScenario,
+    ExpectKind, Expectation, ObligationKey, Observation, PlannedCapture, ReconciliationSummary,
+    RequestedScenario,
     RunIdentity, ScenarioTraceRow, Scope, TOOL_NAME, TOOL_VERSION, VerificationReport,
-    derive_evidence, emit_evidence_json, emit_report_json, emit_screen_verification,
+    derive_evidence, emit_evidence_json, emit_report_json, emit_scenario_verification,
+    emit_screen_verification,
     enumerate_obligations, needs_ground, reconcile, render_scopes, sha256_hex,
     unrequested_locales, verification_differences, verify_frame,
 };
@@ -97,8 +100,12 @@ fn usage(error: impl Into<BoxError>) -> BoxError {
 /// One executed check, with what its obligation key needs.
 struct Executed {
     locale: String,
-    /// Scenario id and capture label, `None` for the base capture.
-    step: Option<(&'static str, String)>,
+    /// `None` for the base capture.
+    scenario: Option<&'static str>,
+    /// The capture label, `None` for the base capture and for a binding.
+    capture: Option<String>,
+    /// The expectation step of a binding.
+    step: Option<u32>,
     node: String,
     check: CheckKind,
     outcome: CheckOutcome,
@@ -112,7 +119,9 @@ fn record(
 ) {
     executed.extend(checks.iter().map(|check| Executed {
         locale: locale.to_string(),
-        step: step.map(|(scenario, label)| (scenario, label.to_string())),
+        scenario: step.map(|(scenario, _)| scenario),
+        capture: step.map(|(_, label)| label.to_string()),
+        step: None,
         node: check.node_id.clone(),
         check: check.kind,
         outcome: check.outcome,
@@ -131,8 +140,9 @@ fn keyed<'a>(
                 node: &row.node,
                 check: row.check,
                 scope: Scope::of(screen, &row.locale),
-                scenario: row.step.as_ref().map(|(scenario, _)| *scenario),
-                capture: row.step.as_ref().map(|(_, label)| label.as_str()),
+                scenario: row.scenario,
+                capture: row.capture.as_deref(),
+                step: row.step,
             };
             (key, row.outcome)
         })
@@ -152,8 +162,25 @@ fn requested_scenarios(scenarios: &[&ScenarioScript]) -> Vec<RequestedScenario<'
                     _ => None,
                 })
                 .collect(),
+            expectations: scenario.steps.iter().enumerate().filter_map(expectation).collect(),
         })
         .collect()
+}
+
+fn expectation((step, scripted): (usize, &ScenarioStep)) -> Option<Expectation<'static>> {
+    let (kind, source, value) = match *scripted {
+        ScenarioStep::ExpectText { source, value } => (ExpectKind::Text, source, value.to_string()),
+        ScenarioStep::ExpectStatus { source, value } => {
+            (ExpectKind::Status, source, value.to_string())
+        }
+        ScenarioStep::ExpectNumber { source, value } => {
+            (ExpectKind::Number, source, value.to_string())
+        }
+        ScenarioStep::Event(_) | ScenarioStep::Advance { .. } | ScenarioStep::Capture { .. } => {
+            return None;
+        }
+    };
+    Some(Expectation { step: step as u32, kind, source, value })
 }
 
 /// Which locales `--verify-ui` verifies. `Default` preserves existing single-locale behavior for
@@ -199,6 +226,7 @@ pub(crate) fn run_verify(
         screen,
         screen_digest,
         verification_file,
+        scenario_verification_dir,
         locale: default_locale,
         scenarios,
         scenario_logic,
@@ -258,6 +286,22 @@ pub(crate) fn run_verify(
         &requested,
         bake_verification,
     )?;
+    let mut scenario_verifications = Vec::new();
+    if let Some(root) = &scenario_verification_dir {
+        for scenario in &scenarios_to_run {
+            let path = root
+                .join(sanitize_path_component(scenario.id))
+                .join("scenario-verification.json");
+            let plan = plan_verification_file(
+                screen,
+                screen_digest,
+                Some(path),
+                &requested,
+                bake_verification,
+            )?;
+            scenario_verifications.push((*scenario, plan));
+        }
+    }
 
     let device = framework.device().clone();
     let trace_rows_gov = framework.trace_rows();
@@ -270,6 +314,10 @@ pub(crate) fn run_verify(
     // shared by every application, never per-app.
     let screen_dir = dir.join(&device.software_item);
     let mut any_failure = false;
+    for problem in scenarios_to_run.iter().flat_map(|scenario| scenario.problems()) {
+        eprintln!("verify-ui: {problem}");
+        any_failure = true;
+    }
 
     // Planned from the compiled scenario scripts, before anything renders.
     let replayed: &[&ScenarioScript] =
@@ -440,6 +488,16 @@ pub(crate) fn run_verify(
                                     format!("{}::{label}::{}", scenario.id, check.check_id);
                             }
                             checks.extend(step_checks);
+                            // The marker was reached and its frame rendered and checked.
+                            executed.push(Executed {
+                                locale: locale.clone(),
+                                scenario: Some(scenario.id),
+                                capture: Some(label.to_string()),
+                                step: None,
+                                node: String::new(),
+                                check: CheckKind::ScenarioCapture,
+                                outcome: CheckOutcome::Pass,
+                            });
                             Ok(())
                         })();
                         if let Err(error) = outcome {
@@ -465,6 +523,19 @@ pub(crate) fn run_verify(
                 if !trace.passed {
                     any_failure = true;
                 }
+                // One binding outcome per expectation step the replay reported.
+                executed.extend(trace.steps.iter().filter_map(|step| {
+                    let expected = expectation((step.index, scenario.steps.get(step.index)?))?;
+                    Some(Executed {
+                        locale: locale.clone(),
+                        scenario: Some(scenario.id),
+                        capture: None,
+                        step: Some(expected.step),
+                        node: expected.source.to_string(),
+                        check: CheckKind::ScenarioBinding,
+                        outcome: if step.passed { CheckOutcome::Pass } else { CheckOutcome::Fail },
+                    })
+                }));
             }
         }
 
@@ -546,47 +617,36 @@ pub(crate) fn run_verify(
     );
     any_failure |= !problems.is_empty();
 
-    match verification {
-        VerificationFile::Skip(reason) => {
-            println!("verification-file screen={} not compared: {reason}", screen.screen_id);
-        }
-        VerificationFile::Bake { path, digest } => {
-            if any_failure {
-                eprintln!("verify-ui: {} not baked: the run failed", path.display());
-            } else {
-                let current = emit_screen_verification(screen, digest, &shader_digests(), &rows);
-                fs::write(&path, current)
-                    .map_err(|error| format!("{}: {error}", path.display()))?;
-                println!(
-                    "verification-file screen={} baked file={}",
-                    screen.screen_id,
-                    path.display()
-                );
-            }
-        }
-        VerificationFile::Compare { path, digest, committed } => {
-            let current = emit_screen_verification(screen, digest, &shader_digests(), &rows);
-            let differences = match &committed {
-                Some(committed) => verification_differences(committed, &current),
-                None => vec!["no committed file".to_string()],
-            };
-            for difference in &differences {
-                eprintln!("verify-ui: {}: {difference}", path.display());
-            }
-            if differences.is_empty() {
-                println!(
-                    "verification-file screen={} matches file={}",
-                    screen.screen_id,
-                    path.display()
-                );
-            } else {
-                eprintln!(
-                    "verify-ui: {} differs from this run; if intended, re-bake it with --bake-verification and review the diff",
-                    path.display()
-                );
-                any_failure = true;
-            }
-        }
+    // A failed run bakes nothing, so decide on the run alone, before any file differs.
+    let run_failed = any_failure;
+    any_failure |= !settle_verification_file(
+        &format!("screen={}", screen.screen_id),
+        verification,
+        run_failed,
+        |digest| emit_screen_verification(screen, digest, &shader_digests(), &rows),
+    )?;
+    for (scenario, plan) in scenario_verifications {
+        let Some(requested) =
+            scenario_requests.iter().find(|requested| requested.id == scenario.id)
+        else {
+            continue;
+        };
+        let script_digest = sha256_hex(scenario.canonical_text().as_bytes());
+        any_failure |= !settle_verification_file(
+            &format!("scenario={}", scenario.id),
+            plan,
+            run_failed,
+            |digest| {
+                emit_scenario_verification(
+                    screen,
+                    digest,
+                    &shader_digests(),
+                    requested,
+                    &script_digest,
+                    &rows,
+                )
+            },
+        )?;
     }
 
     // Reported, never part of the exit code: the checks above are the verdict of the run.
@@ -685,6 +745,52 @@ fn plan_verification_file<'a>(
         Err(error) => return Err(format!("{}: {error}", path.display()).into()),
     };
     Ok(VerificationFile::Compare { path, digest, committed })
+}
+
+/// Bakes or compares one committed file, `current` rendering it for the screen digest. `false`
+/// when the committed file differs from the run.
+fn settle_verification_file(
+    subject: &str,
+    plan: VerificationFile<'_>,
+    run_failed: bool,
+    current: impl FnOnce(&str) -> String,
+) -> Result<bool, BoxError> {
+    match plan {
+        VerificationFile::Skip(reason) => {
+            println!("verification-file {subject} not compared: {reason}");
+        }
+        VerificationFile::Bake { path, digest } => {
+            if run_failed {
+                eprintln!("verify-ui: {} not baked: the run failed", path.display());
+            } else {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&path, current(digest))
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                println!("verification-file {subject} baked file={}", path.display());
+            }
+        }
+        VerificationFile::Compare { path, digest, committed } => {
+            let differences = match &committed {
+                Some(committed) => verification_differences(committed, &current(digest)),
+                None => vec!["no committed file".to_string()],
+            };
+            for difference in &differences {
+                eprintln!("verify-ui: {}: {difference}", path.display());
+            }
+            if differences.is_empty() {
+                println!("verification-file {subject} matches file={}", path.display());
+            } else {
+                eprintln!(
+                    "verify-ui: {} differs from this run; if intended, re-bake it with --bake-verification and review the diff",
+                    path.display()
+                );
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
 }
 
 fn shader_digests() -> Vec<(&'static str, String)> {

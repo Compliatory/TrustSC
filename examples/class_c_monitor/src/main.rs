@@ -88,6 +88,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             env!("CARGO_MANIFEST_DIR"),
             "/../../generated/screens/NeuroSense500/verification.json"
         ))
+        .with_scenario_verification_dir(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../generated/scenarios"
+        ))
         .with_input(input)
         .with_realtime(realtime)
         // ADR-016 --verify-ui replays these scenarios; the windowed run above never touches

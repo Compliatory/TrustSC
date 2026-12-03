@@ -9,6 +9,9 @@ clock = "2026-01-01T12:00:00Z"
 event = { kind = "CharTyped", source = "PATIENT_ID", character = "A" }
 
 [[step]]
+advance = 1
+
+[[step]]
 expect_text = { source = "PATIENT_ID", value = "A" }
 
 [[step]]

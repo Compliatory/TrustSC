@@ -4,7 +4,7 @@ use trustsc_ui::{
 };
 
 use super::*;
-use crate::CvCheckKind;
+use crate::{CvCheckKind, ExpectKind, Expectation};
 
 const BOUNDS: Rect = Rect { x: 0, y: 0, width: 20, height: 20 };
 
@@ -126,4 +126,44 @@ fn an_added_node_is_named_as_new_obligations() {
     let reverse = verification_differences(&current, &committed);
     assert!(reverse.iter().all(|line| line.starts_with("no longer produced obligation: ")));
     assert_eq!(verification_differences(&committed, committed.trim_end()).len(), 1);
+}
+
+#[test]
+fn the_scenario_file_lists_bindings_markers_and_captured_checks() {
+    let scenario = RequestedScenario {
+        id: "flow",
+        captures: vec!["typed"],
+        expectations: vec![Expectation {
+            step: 3,
+            kind: ExpectKind::Number,
+            source: "SRC",
+            value: "7".to_string(),
+        }],
+    };
+    let rows: Vec<_> =
+        enumerate_obligations(&SCREEN, &["en-US", "fr-FR"], std::slice::from_ref(&scenario))
+            .map(|key| (key, CheckOutcome::Pass))
+            .collect();
+    let emit = |scenario: &RequestedScenario<'static>| {
+        emit_scenario_verification(&SCREEN, "ab", &[], scenario, "ef", &rows)
+    };
+    let json = emit(&scenario);
+    for line in [
+        r#""kind": "scenario","#,
+        r#"{"id": "flow", "role": "scenarioPackage", "sha256": "ef"}"#,
+        r#"{"kind": "binding", "step": 3, "expectKind": "number", "source": "SRC", "value": "7", "scope": "en-US", "finding": "held"}"#,
+        r#"{"kind": "capture", "capture": "typed", "scope": "fr-FR", "finding": "held"}"#,
+        r#"{"kind": "rendered", "capture": "typed", "nodeId": "field", "check": "region_painted""#,
+    ] {
+        assert!(json.contains(line), "{line} not in {json}");
+    }
+    // The base capture belongs to the screen file.
+    assert!(!json.contains(r#""capture": "base""#));
+
+    let without = RequestedScenario { expectations: Vec::new(), ..scenario };
+    let differences = verification_differences(&json, &emit(&without));
+    assert_eq!(differences.len(), 2, "{differences:?}");
+    assert!(differences.iter().all(|line| {
+        line.starts_with("no longer produced obligation: {\"kind\": \"binding\"")
+    }));
 }

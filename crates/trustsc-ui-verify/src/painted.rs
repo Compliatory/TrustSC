@@ -52,7 +52,7 @@ pub fn needs_ground(screen: &CompiledScreenPackage, node: &CompiledNode, driven_
             .iter()
             .any(|entry| entry.node_id == node.id && entry.cv_checks.contains(&check))
     };
-    (driven_captures && region_painted_applies(&node.kind))
+    (driven_captures && scene_driven(&node.kind))
         || (asks(CvCheckKind::Bounds) && extent_equality_applies(&node.kind))
         || (asks(CvCheckKind::ColorHash) && tint_composites(&node.kind).is_some())
 }
@@ -90,8 +90,11 @@ pub(crate) fn tint_composites(kind: &CompiledNodeKind) -> Option<u8> {
     }
 }
 
-/// Whether `RegionPainted` applies to a capture whose data a scenario drives.
-pub(crate) fn region_painted_applies(kind: &CompiledNodeKind) -> bool {
+/// Whether a scenario drives the content of a node of this kind in its captures: the kinds that
+/// draw a data binding (or the scenario clock). A scenario does not say which sources the
+/// application's replayed logic feeds, so every such node counts. In a scenario capture these nodes
+/// get `RegionPainted` instead of the exact tint and digest checks.
+pub fn scene_driven(kind: &CompiledNodeKind) -> bool {
     matches!(
         kind,
         CompiledNodeKind::SignalTrace(_)
@@ -99,6 +102,7 @@ pub(crate) fn region_painted_applies(kind: &CompiledNodeKind) -> bool {
             | CompiledNodeKind::NumericDisplay(_)
             | CompiledNodeKind::Clock(_)
             | CompiledNodeKind::TextInput(_)
+            | CompiledNodeKind::StatusIndicator(_)
     )
 }
 
