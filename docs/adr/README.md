@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Every ADR below is `Status: Accepted` unless its row says *Proposed*. Accepted ones are the authoritative source for *why* an
+Every ADR below is `Status: Accepted`. They are the authoritative source for *why* an
 architectural boundary exists — read them before proposing a change that would cross a governed/
 adapter/tools boundary, or alter a compile-time-only contract.
 
@@ -28,7 +28,7 @@ adapter/tools boundary, or alter a compile-time-only contract.
 | [ADR-020](ADR-020-ai-interaction-standardization.md) | AI interaction standardization | Committed `AGENTS.md` as the canonical agent instruction file, Agent Skills under `.agents/skills/`, the `trustsc-docs-lint` citation linter in CI, and the no-MCP-servers policy. |
 | [ADR-021](ADR-021-repository-migration-to-trustsc.md) | Repository migration to TrustSC | New repository, byte-identical history (no rewrites, no backdating), old repository archived; the `mdux-*` → `trustsc-*` rename follows as separate PRs. |
 | [ADR-022](ADR-022-medui-studio-hosted-designer.md) | MedUI Studio — hosted interactive designer | A hosted web service (not native/local/Figma) lets a manager design `.medui` screens without a developer; reuses the compiler and `OffscreenRenderer` in-process, saves via a propose-change PR flow through the unchanged CI gate. |
-| [ADR-023](ADR-023-themes-and-token-families.md) | Multiple baked themes and token families (*Proposed*) | Themes as baked, closed-set packages that vary appearance but never geometry; token vocabulary and refusal rules to be agreed with MduX and MedUI. |
+| [ADR-023](ADR-023-themes-and-token-families.md) | Multiple baked themes and token families | Themes as baked, closed-set packages that vary appearance but never geometry; token vocabulary and refusal rules. Not yet implemented. |
 
 See also [`docs/governance/soup-register.toml`](../governance/soup-register.toml) for the
 third-party dependency register these ADRs reference, and

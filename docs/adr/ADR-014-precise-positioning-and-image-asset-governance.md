@@ -85,6 +85,9 @@ no requirement and no text, and are exempt from the overlap rule.
 
 ### 4. Governed theme colors
 
+> [ADR-023](ADR-023-themes-and-token-families.md) supersedes this section as each of its parts is
+> implemented. Until then the text below describes the current behaviour.
+
 `trustsc-ui` owns `THEME_COLORS: &[(&str, [f32; 4])]`, the single approved token → RGBA table
 (`Theme.Colors.TopbarBackground` light gray, `Title`, `ScoreDigits`, `Nominal`, `Alert`,
 `Fault`, `Neutral`, `PrimaryAction`), with `resolve_color_token()`. The compiler validates every

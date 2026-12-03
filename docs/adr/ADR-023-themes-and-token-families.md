@@ -2,12 +2,14 @@
 
 ## Status
 
-Proposed
+Accepted by the TrustSC maintainer on 2026-12-03.
 
-Nothing described here is implemented. Palette and typography affect legibility and the colour
-coding of clinical values, so acceptance needs maintainer and domain review, agreement from MduX
-(Compliatory/MduX#398) and a matching vocabulary in Compliatory/MedUI. Until then ADR-014 remains
-the governing decision. This record makes no certification or conformance claim.
+Nothing described here is implemented yet: until it is, the code behaves as ADR-014 describes.
+Acceptance fixes the shape for TrustSC. It does not record a domain review, which palette and
+typography choices still need before they are relied on for clinical values, nor agreement by MduX
+(Compliatory/MduX#398) or by the shared MedUI contract (Compliatory/MedUI#31). A change requested
+by either is made by amending this record. The open questions below remain to be settled before the
+parts they affect are implemented. This record makes no certification or conformance claim.
 
 ## Context
 
@@ -26,7 +28,7 @@ Two facts about today's rendering constrain any answer:
   (ADR-010, ADR-014) are checked once, against fixed font packages. Anything a theme could change
   that moves or resizes content would need all of it proved again per theme.
 
-## Decision (proposed)
+## Decision
 
 ### 1. A theme is a baked package, selected at run time from a closed set
 
@@ -171,7 +173,7 @@ contractual.
 
 ## Consequences
 
-- MduX#398 gets a shape to implement against once this is accepted.
+- MduX#398 has a shape to implement against.
 - Implementation needs, in order: text tint resolution and the two new colour tokens; the screen
   digest; the theme schema and baker; run-time selection; per-theme verification; then the other
   token families.
@@ -180,6 +182,6 @@ contractual.
 ## References
 
 - ADR-007 (evidence ownership), ADR-010 (text budgets), ADR-013 (bounded realtime)
-- ADR-014 (theme table; this record would supersede its §4 once accepted)
+- ADR-014 (theme table; this record supersedes its §4 as each part is implemented)
 - ADR-016 (rendered-truth verification)
 - Compliatory/TrustSC#54, Compliatory/MduX#398
