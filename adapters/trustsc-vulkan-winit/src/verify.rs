@@ -25,7 +25,7 @@ use crate::App;
 /// The fixed clock the base (non-scenario) capture pins for `Clock` nodes — determinism the same
 /// way a scenario's own `clock` field pins its captures (ADR-016 §1/§4): identical screen +
 /// locale + inputs + backend always renders identical bytes.
-const VERIFY_BASE_CLOCK: WallClock = WallClock {
+pub(crate) const VERIFY_BASE_CLOCK: WallClock = WallClock {
     year: 2026,
     month: 1,
     day: 1,
@@ -79,35 +79,13 @@ pub(crate) fn run_verify(
         ..
     } = app;
 
-    let scenarios_to_run: Vec<&ScenarioScript> = match scenario_filter {
-        Some(id) => {
-            let filtered: Vec<&ScenarioScript> =
-                scenarios.iter().filter(|scenario| scenario.id == id).collect();
-            if filtered.is_empty() {
-                return Err(format!(
-                    "--scenario={id} does not match any scenario registered with App::with_scenarios"
-                )
-                .into());
-            }
-            filtered
-        }
-        None => scenarios.iter().collect(),
-    };
+    let scenarios_to_run = select_scenarios(scenarios, scenario_filter)?;
 
     let standard_package = trustsc::default_standard_text_package()?;
     let display_packages = trustsc::default_display_text_packages()?;
     let image_packages = trustsc::default_image_packages()?;
 
-    let resolved_locales: Vec<String> = match locales {
-        LocaleSelection::Default => vec![default_locale.clone()],
-        LocaleSelection::All => standard_package.locales(),
-        LocaleSelection::List(list) => list.clone(),
-    };
-    if resolved_locales.is_empty() {
-        return Err(
-            "no locales resolved to verify — the standard text package declares none".into(),
-        );
-    }
+    let resolved_locales = resolve_locales(locales, &default_locale, &standard_package)?;
 
     let device = framework.device().clone();
     let trace_rows_gov = framework.trace_rows();
@@ -211,14 +189,7 @@ pub(crate) fn run_verify(
                 let (mut input_closure, mut realtime_closure) = factory();
                 let mut events = FrameEvents::new();
                 let mut scenario_inputs = frame_inputs_template.clone();
-                let scenario_clock = WallClock {
-                    year: scenario.clock.year,
-                    month: scenario.clock.month,
-                    day: scenario.clock.day,
-                    hours: scenario.clock.hours,
-                    minutes: scenario.clock.minutes,
-                    seconds: scenario.clock.seconds,
-                };
+                let scenario_clock = scenario_wall_clock(scenario);
 
                 let mut capture_error: Option<BoxError> = None;
                 let trace: ScenarioTrace = run_scenario(
@@ -353,10 +324,57 @@ pub(crate) fn run_verify(
     Ok(())
 }
 
+/// The registered scenarios a run mode replays: all of them, or the one `--scenario=<id>` names.
+pub(crate) fn select_scenarios(
+    scenarios: &'static [ScenarioScript],
+    scenario_filter: Option<&str>,
+) -> Result<Vec<&'static ScenarioScript>, BoxError> {
+    let Some(id) = scenario_filter else {
+        return Ok(scenarios.iter().collect());
+    };
+    let filtered: Vec<&ScenarioScript> =
+        scenarios.iter().filter(|scenario| scenario.id == id).collect();
+    if filtered.is_empty() {
+        return Err(format!(
+            "--scenario={id} does not match any scenario registered with App::with_scenarios"
+        )
+        .into());
+    }
+    Ok(filtered)
+}
+
+/// Expands a [`LocaleSelection`] into the concrete locale list a run mode loops over.
+pub(crate) fn resolve_locales(
+    locales: &LocaleSelection,
+    default_locale: &str,
+    standard_package: &trustsc::TextPackage,
+) -> Result<Vec<String>, BoxError> {
+    let resolved = match locales {
+        LocaleSelection::Default => vec![default_locale.to_string()],
+        LocaleSelection::All => standard_package.locales(),
+        LocaleSelection::List(list) => list.clone(),
+    };
+    if resolved.is_empty() {
+        return Err("no locales resolved — the standard text package declares none".into());
+    }
+    Ok(resolved)
+}
+
+pub(crate) fn scenario_wall_clock(scenario: &ScenarioScript) -> WallClock {
+    WallClock {
+        year: scenario.clock.year,
+        month: scenario.clock.month,
+        day: scenario.clock.day,
+        hours: scenario.clock.hours,
+        minutes: scenario.clock.minutes,
+        seconds: scenario.clock.seconds,
+    }
+}
+
 /// Renders `rgba` (tightly packed RGBA8) as a binary PPM (P6), dropping the alpha channel —
 /// PPM is RGB-only and this is host-side evidence output, not a runtime path (ADR-005 boundary
 /// unaffected).
-fn encode_ppm(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+pub(crate) fn encode_ppm(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     let mut bytes = format!("P6\n{width} {height}\n255\n").into_bytes();
     bytes.reserve((width as usize) * (height as usize) * 3);
     for pixel in rgba.chunks_exact(4) {
@@ -370,7 +388,7 @@ fn encode_ppm(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 /// reach the filesystem call, which also rules out a `..` component), and an empty result falls
 /// back to `_`. Scenario ids and labels are compiled from authored TOML (ADR-016 §4), not runtime
 /// input, but this still guards evidence writes against ever escaping `locale_dir`.
-fn sanitize_path_component(value: &str) -> String {
+pub(crate) fn sanitize_path_component(value: &str) -> String {
     let sanitized: String = value
         .chars()
         .map(|character| {
@@ -456,7 +474,7 @@ fn bootstrap_baselines(path: &Path, checks: &[CheckResult]) -> Result<bool, BoxE
 /// (Mesa's Vulkan software rasterizer, the CI reference backend) reports its device name as
 /// `llvmpipe (LLVM ...)` after its rasterization core; every other name is lowercased with
 /// non-alphanumeric runs collapsed to single dashes (e.g. `Apple M2` -> `apple-m2`).
-fn normalize_backend_id(device_name: &str) -> String {
+pub(crate) fn normalize_backend_id(device_name: &str) -> String {
     if device_name.starts_with("llvmpipe") {
         return "lavapipe".to_string();
     }

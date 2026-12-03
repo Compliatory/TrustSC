@@ -38,6 +38,9 @@ human-reviewed before committing.
   manifests (`font-manifest.toml`) — changing one requires updating its manifest.
 - `generated/` holds **derived** evidence — reproducible from sources + recipes, but committed so
   CI can prove nothing drifted.
+- `generated/manual/` is the user manual (ADR-016 §7), produced by `--manual-capture` plus
+  `trustsc-manual-gen` rather than a baker; the committed bytes are the lavapipe rendering — see
+  `docs/verification/ui-verification.md`.
 - `generated/verification/` is the exception: `--verify-ui` output, regenerated fresh each run,
   gitignored, uploaded as a CI artifact only.
 

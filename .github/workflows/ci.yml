@@ -100,6 +100,23 @@ jobs:
       - name: Verify Class C monitor UI (ADR-016, all locales, lavapipe)
         run: cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all
 
+      # The committed manual is the lavapipe rendering: it is regenerated into a scratch tree and
+      # byte-compared, so any drift in screen, approved text, prose or renderer fails the build.
+      - name: Regenerate and byte-compare the user manual (ADR-016, lavapipe)
+        run: |
+          set -euo pipefail
+          cargo run --locked -q -p class_c_monitor -- --manual-capture=generated/manual-capture --locales=all
+          cargo run --locked -q -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml generated/manual-capture/neurosense-ui generated/manual-regenerated
+          diff -r generated/manual/class_c_monitor generated/manual-regenerated
+
+      - name: Upload regenerated user manual
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-manual-regenerated
+          path: generated/manual-regenerated/
+          if-no-files-found: warn
+
       - name: Upload UI verification evidence
         if: always()
         uses: actions/upload-artifact@v4
