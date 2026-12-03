@@ -52,8 +52,11 @@ pub fn inflate(r: RectI, margin: i32) -> RectI {
 
 /// Whether `px` could be `tint` composited over `ground` at one coverage in `[0, 1]` shared by all
 /// four channels, each channel being allowed to be off by one UNORM step per composite
-/// (`composites == 0` is treated as 1). `ground` and `tint` are expected to share their alpha;
-/// otherwise alpha is treated as interpolated, which [`blend`] does not do.
+/// (`composites == 0` is treated as 1).
+///
+/// Precondition: `ground` and `tint` are opaque. The coverage here is the effective one and is not
+/// bounded by `tint`'s alpha, and differing alphas are interpolated, which [`blend`] does not do.
+/// This is the predicate of MduX `couldBeBlend` and R03, whose inputs are opaque.
 pub fn could_be_blend(px: [u8; 4], ground: [u8; 4], tint: [u8; 4], composites: u8) -> bool {
     let allowance = i64::from(composites.max(1));
     // The feasible coverage, a closed interval of rationals with positive denominators.
