@@ -17,8 +17,10 @@ pub mod arithmetic;
 mod capture_index;
 mod checks;
 mod contrast;
+mod envelope;
 pub mod evidence;
 mod painted;
+mod profile;
 mod report;
 mod sha256;
 
@@ -27,6 +29,11 @@ use std::collections::{HashMap, HashSet};
 use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
 
 pub use capture_index::{CaptureEntry, CaptureIndex, CaptureNode, emit_capture_index_json};
+pub use envelope::{
+    DerivedEvidence, EvidenceError, Observation, PlannedCapture, RunIdentity,
+    SCREEN_DIGEST_PLACEHOLDER, derive_evidence, emit_evidence_json,
+};
+pub use profile::{CandidateProfile, ObservationProfile, canonical_rendered_check_for};
 pub use report::{ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
 pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
 pub use painted::{Finding, needs_ground};

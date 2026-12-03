@@ -63,7 +63,7 @@ is a manual `git add -f`, never automatic — see [Tier 2](#tier-2-color_hash-ex
 The exact arithmetic of each check, its versioned observation-profile identity and its relation to
 the shared MedUI rendered rules are recorded in
 [ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md) (proposed). A matching name is
-not a matching measurement. The profile identities are not yet written to reports.
+not a matching measurement. Each report check records its profile as `observation_profile`.
 
 Every check in `crates/trustsc-ui-verify` is pure (no GPU, no window, unit-testable on synthetic
 pixel buffers) and falls into one of two tiers.
@@ -178,6 +178,8 @@ Each entry in `checks[]`:
 | `node_id` | the compiled node this check ran against |
 | `kind` | one of `golden_bounds`, `chrome_color`, `text_presence`, `ink_containment`, `text_contrast`, `color_hash`, `extent_equality`, `tint_composition`, `region_painted` |
 | `requirement_id` | the node's `requirement:` property, or `null` for kinds that don't declare one (e.g. `VulkanViewport`) |
+| `observation_profile` | `{ id, version }` of the local arithmetic that was run ([ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md)) |
+| `candidate_profile` | only on a check whose profile maps to a shared rule (`tint_composition`): `{ profile { id, version }, check { id, version } }`. Absent otherwise. Not a claim of support |
 | `outcome` | `pass`, `fail`, or `no_baseline` (`color_hash` only) |
 | `payload` | outcome-specific measured/expected values — shape varies by `kind`, see the worked example below; the three ground-based checks also carry `finding` (`null` on a pass) |
 
@@ -191,8 +193,8 @@ pixels, exercised exactly which requirement.
 ### Worked example
 
 Produced by `cargo run -p hello_world -- --verify-ui=generated/verification --locales=en-US` on a
-real GPU backend (trimmed to two checks, and predating the ground-based ones; a real report has one
-entry per applicable check per node):
+real GPU backend (trimmed to two checks, and predating the ground-based ones and
+`observation_profile`; a real report has one entry per applicable check per node):
 
 ```json
 {
@@ -258,6 +260,52 @@ entry per applicable check per node):
 
 `color_hash` reports `no_baseline` here because this capture ran on a real GPU backend, not
 lavapipe — exactly the Tier-2 honesty behavior described above, not a bug.
+
+## Shared evidence envelope (`--medui-evidence-out`)
+
+```sh
+cargo run -p class_c_monitor -- --verify-ui=generated/verification --locales=all \
+    --medui-evidence-out=generated/verification/medui-evidence
+```
+
+With `--verify-ui` only, this derives `<dir>/<screen>.medui-evidence.json`: the
+`{ obligations, rows }` document of the pinned MedUI `schemas/evidence.schema.json`.
+
+**It makes no cross-implementation claim.** Rows and obligations are scoped to this producer, build
+and backend; they pair with nothing another implementation produced, and they are no claim that the
+product checks support `MEDUI-PROFILE-RENDERED`. **It also does not yet identify the screen**:
+`artifact` is a placeholder of 64 zeros until compiled screens have a package digest
+([#88](https://github.com/Compliatory/TrustSC/issues/88)). No claim may rest on an envelope that
+carries it.
+
+- Only `tint_composition` maps to a shared rule, so only it appears. Every other check result is
+  left out and counted (`excluded=` on the printed line). A pass of the envelope says nothing about
+  them, or about scenario assertions; the run's exit code does.
+- Obligations are derived from the compiled screen, its golden references and the captures planned
+  from the locales and selected scenarios, never from the results: one per `ColorHash` golden
+  reference of a `Label`, per locale, for the base capture and each scenario capture step.
+- Row outcomes: pass is `pass`, `no_baseline` is `missing-baseline`, anything else `fail`.
+- Nothing is written, and the reason is printed, if the run observed nothing, a check name is
+  unknown, obligations and rows do not pair one-to-one, no obligation maps (`hello_world`), or an
+  identity is malformed (for example a build outside a git repository). The exit code of
+  `--verify-ui` does not change. An envelope from an earlier run is removed first; a run that stops
+  on an error writes none.
+
+Identity fields that are specific to this producer:
+
+| Field | Value |
+|---|---|
+| `contract` | the `commit` of `medui-conformance.toml` at build time |
+| `producer` | `trustsc-ui-verify`, its version, and the git `HEAD` at build time. Uncommitted changes in the built tree are not reflected |
+| `artifact` | the placeholder above |
+| `assets` | SHA-256 of each embedded `generated/{fonts,images}/<name>/package.json` (`font/<name>` holds the glyph atlas and the approved text; `image/<name>`) and of each embedded SPIR-V module (`shader/<file>`) |
+| `scenario` | `static` for the base capture, else SHA-256 of the Rust `Debug` rendering of the compiled script |
+| `capture`, `frame` | `base` or `<scenario-id>/<label>`; always `0`, one rendered frame per capture |
+| `configuration` | SHA-256 of `{"backend":…,"format":…,"producerVersion":…,"surface":[w,h]}` |
+
+The envelope names the device and the build commit: it is derived, never committed. CI uploads it in
+`ui-verification-evidence`, validates it against the schema and requires it to aggregate to `pass`
+(`derived_envelope` in `crates/trustsc-ui-verify/tests/shared_evidence_profile.rs`).
 
 ## Scenarios (ADR-016 §4)
 

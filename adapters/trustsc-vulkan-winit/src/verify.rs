@@ -13,15 +13,20 @@ use trustsc::input::FrameEvents;
 use trustsc::{CompiledNode, CompiledNodeKind};
 use trustsc::realtime::{FrameInputs, ScreenBindings};
 use trustsc::screen_text::ScreenTextLayout;
-use trustsc::verify_scenario::{ScenarioScript, ScenarioTrace, run_scenario};
+use trustsc::verify_scenario::{ScenarioScript, ScenarioStep, ScenarioTrace, run_scenario};
+use trustsc_ui_verify::evidence::{Asset, Producer, aggregate_evidence};
 use trustsc_ui_verify::{
-    CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, ScenarioTraceRow,
-    TOOL_NAME, TOOL_VERSION, VerificationReport, emit_report_json, needs_ground, sha256_hex,
-    verify_frame,
+    CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, Observation,
+    PlannedCapture, RunIdentity, SCREEN_DIGEST_PLACEHOLDER, ScenarioTraceRow, TOOL_NAME,
+    TOOL_VERSION, VerificationReport, derive_evidence, emit_evidence_json, emit_report_json,
+    needs_ground, sha256_hex, verify_frame,
 };
 
 use crate::offscreen::OffscreenRenderer;
-use crate::renderer::{BoxError, InteractionSnapshot, OFFSCREEN_PIXEL_FORMAT_NAME, WallClock, clear_color_bytes};
+use crate::renderer::{
+    BoxError, InteractionSnapshot, OFFSCREEN_PIXEL_FORMAT_NAME, SHADER_ARTIFACTS, WallClock,
+    clear_color_bytes,
+};
 use crate::App;
 
 /// The fixed clock the base (non-scenario) capture pins for `Clock` nodes — determinism the same
@@ -71,6 +76,7 @@ pub(crate) fn run_verify(
     dir: &Path,
     locales: &LocaleSelection,
     scenario_filter: Option<&str>,
+    medui_evidence_out: Option<&Path>,
 ) -> Result<(), BoxError> {
     let App {
         framework,
@@ -101,6 +107,28 @@ pub(crate) fn run_verify(
     let screen_dir = dir.join(&device.software_item);
     let mut any_failure = false;
 
+    // The envelope of an earlier run must not outlive a run that does not replace it.
+    let evidence_path = medui_evidence_out.map(|out| {
+        out.join(format!(
+            "{}.medui-evidence.json",
+            sanitize_path_component(screen.screen_id)
+        ))
+    });
+    if let Some(path) = &evidence_path {
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {error}", path.display()).into());
+            }
+            _ => {}
+        }
+    }
+    // Planned from the compiled scenario scripts, before anything renders.
+    let replayed: &[&ScenarioScript] =
+        if scenario_logic.is_some() { &scenarios_to_run } else { &[] };
+    let planned = planned_captures(&resolved_locales, replayed);
+    let mut observations: Vec<Observation> = Vec::new();
+    let mut evidence_backend = None;
+
     for locale in &resolved_locales {
         let layout = ScreenTextLayout::from_screen(screen, standard_package.clone(), locale)?;
         let bindings = ScreenBindings::from_screen(
@@ -129,6 +157,7 @@ pub(crate) fn run_verify(
             OffscreenRenderer::new(&app_name, layout, bindings, config.width, config.height)?;
         let device_name = renderer.device_name().to_string();
         let backend_id = normalize_backend_id(&device_name);
+        evidence_backend = Some(backend_id.clone());
 
         let locale_dir = screen_dir.join(locale);
         fs::create_dir_all(&locale_dir)?;
@@ -182,6 +211,7 @@ pub(crate) fn run_verify(
             rgba: &base_captured.rgba,
         };
         let mut checks: Vec<CheckResult> = verify_frame(screen, base_pixels, &expectations);
+        observe(&mut observations, &base_capture(locale), &checks);
 
         // Bootstrap: the very first lavapipe run for this (screen, locale) has no committed
         // baseline, so every ColorHash check above reported NoBaseline (never a pass). Writing
@@ -242,6 +272,11 @@ pub(crate) fn run_verify(
                                 rgba: &captured.rgba,
                             };
                             let mut step_checks = verify_frame(screen, step_pixels, &driven_expectations);
+                            observe(
+                                &mut observations,
+                                &step_capture(locale, scenario, label),
+                                &step_checks,
+                            );
                             for check in &mut step_checks {
                                 check.check_id =
                                     format!("{}::{label}::{}", scenario.id, check.check_id);
@@ -329,6 +364,35 @@ pub(crate) fn run_verify(
         fs::write(locale_dir.join("report.json"), emit_report_json(&report))?;
     }
 
+    // Reported, never part of the exit code: the checks above are the verdict of the run.
+    if let (Some(path), Some(backend)) = (&evidence_path, evidence_backend) {
+        let run = run_identity(&backend, config.width, config.height);
+        let written = derive_evidence(screen, &run, &planned, &observations)
+            .map_err(BoxError::from)
+            .and_then(|evidence| {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(path, emit_evidence_json(&evidence))?;
+                Ok(evidence)
+            });
+        match written {
+            Ok(evidence) => println!(
+                "medui-evidence screen={} obligations={} rows={} excluded={} aggregate={:?} artifact=placeholder(#88) file={}",
+                screen.screen_id,
+                evidence.obligations.len(),
+                evidence.rows.len(),
+                evidence.excluded,
+                aggregate_evidence(&evidence.obligations, &evidence.rows),
+                path.display()
+            ),
+            Err(error) => println!(
+                "medui-evidence screen={} not written: {error}",
+                screen.screen_id
+            ),
+        }
+    }
+
     if any_failure {
         return Err(format!(
             "ui verification failed for screen {} — see reports under {}",
@@ -339,6 +403,76 @@ pub(crate) fn run_verify(
     }
 
     Ok(())
+}
+
+fn base_capture(locale: &str) -> PlannedCapture {
+    PlannedCapture {
+        locale: locale.to_string(),
+        scenario: None,
+        capture: "base".to_string(),
+    }
+}
+
+/// The scenario digest covers the `Debug` rendering of the compiled script: every field of every
+/// step, scoped to this producer and build.
+fn step_capture(locale: &str, scenario: &ScenarioScript, label: &str) -> PlannedCapture {
+    PlannedCapture {
+        locale: locale.to_string(),
+        scenario: Some(sha256_hex(format!("{scenario:?}").as_bytes())),
+        capture: format!("{}/{label}", scenario.id),
+    }
+}
+
+/// Every capture the run is to make: per locale, the base frame and each scripted capture step.
+fn planned_captures(locales: &[String], scenarios: &[&ScenarioScript]) -> Vec<PlannedCapture> {
+    let mut planned = Vec::new();
+    for locale in locales {
+        planned.push(base_capture(locale));
+        for scenario in scenarios {
+            for step in scenario.steps {
+                if let ScenarioStep::Capture { label } = step {
+                    planned.push(step_capture(locale, scenario, label));
+                }
+            }
+        }
+    }
+    planned
+}
+
+fn observe(observations: &mut Vec<Observation>, capture: &PlannedCapture, checks: &[CheckResult]) {
+    observations.extend(checks.iter().map(|check| Observation {
+        capture: capture.clone(),
+        node: check.node_id.clone(),
+        check: check.kind.as_str().to_string(),
+        outcome: check.outcome,
+    }));
+}
+
+fn run_identity(backend: &str, width: u32, height: u32) -> RunIdentity {
+    let assets = trustsc::PACKAGE_DOCUMENTS
+        .iter()
+        .chain(SHADER_ARTIFACTS.iter())
+        .map(|(id, bytes)| Asset {
+            id: id.to_string(),
+            digest: sha256_hex(bytes),
+        })
+        .collect();
+    // Backend ids are `[a-z0-9-]` (`normalize_backend_id`), so none of these needs escaping.
+    let configuration = format!(
+        "{{\"backend\":\"{backend}\",\"format\":\"{OFFSCREEN_PIXEL_FORMAT_NAME}\",\"producerVersion\":\"{TOOL_VERSION}\",\"surface\":[{width},{height}]}}"
+    );
+    RunIdentity {
+        contract: env!("TRUSTSC_CONTRACT_COMMIT").to_string(),
+        producer: Producer {
+            name: TOOL_NAME.to_string(),
+            version: TOOL_VERSION.to_string(),
+            source: env!("TRUSTSC_BUILD_COMMIT").to_string(),
+        },
+        artifact: SCREEN_DIGEST_PLACEHOLDER.to_string(),
+        assets,
+        backend: backend.to_string(),
+        configuration: sha256_hex(configuration.as_bytes()),
+    }
 }
 
 /// The ground under a node: the colour of the `Panel` underneath it, else `clear`. Panels are
@@ -589,6 +723,44 @@ mod tests {
         assert!(resolve_ground(&nodes, &label(rect(40, 40, 20, 20)), clear).is_err());
         let unknown = [panel("bad", rect(0, 0, 10, 10), "Theme.Colors.Nope")];
         assert!(resolve_ground(&unknown, &label(rect(0, 0, 10, 10)), clear).is_err());
+    }
+
+    #[test]
+    fn captures_are_planned_per_locale_from_the_scripts() {
+        static SCRIPT: ScenarioScript = ScenarioScript {
+            id: "flow",
+            requirement_ids: &[],
+            clock: trustsc::verify_scenario::ScenarioClock {
+                year: 2026,
+                month: 1,
+                day: 1,
+                hours: 0,
+                minutes: 0,
+                seconds: 0,
+            },
+            steps: &[
+                ScenarioStep::Capture { label: "a" },
+                ScenarioStep::Advance { frames: 1 },
+                ScenarioStep::Capture { label: "b" },
+            ],
+        };
+        let locales = ["en-US".to_string(), "fr-FR".to_string()];
+        let planned = planned_captures(&locales, &[&SCRIPT]);
+        let names: Vec<&str> = planned.iter().map(|c| c.capture.as_str()).collect();
+        assert_eq!(names, ["base", "flow/a", "flow/b", "base", "flow/a", "flow/b"]);
+        assert_eq!(planned[1].scenario.as_ref().map(String::len), Some(64));
+    }
+
+    #[test]
+    fn the_run_identity_is_well_formed() {
+        let run = run_identity("lavapipe", 800, 480);
+        assert_eq!(run.contract.len(), 40);
+        let mut ids: Vec<&str> = run.assets.iter().map(|asset| asset.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), run.assets.len());
+        assert!(ids.contains(&"image/acme-logo"));
+        assert_ne!(run.configuration, run_identity("lavapipe", 801, 480).configuration);
     }
 
     #[test]

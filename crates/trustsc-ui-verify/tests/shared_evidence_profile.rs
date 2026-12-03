@@ -113,6 +113,51 @@ fn pinned_evidence_contract_documents() {
     eprintln!("MedUI evidence schema: {executed} document(s) at {}", manifest.commit);
 }
 
+/// Judges an envelope `--verify-ui --medui-evidence-out` wrote, named by
+/// `TRUSTSC_MEDUI_EVIDENCE` (relative to the repository root). It needs a rendered run, so CI
+/// calls it by name after one.
+#[test]
+#[ignore = "needs an envelope from a --verify-ui run"]
+fn derived_envelope() {
+    let manifest = read_manifest();
+    let named = std::env::var_os("TRUSTSC_MEDUI_EVIDENCE").expect("TRUSTSC_MEDUI_EVIDENCE");
+    let path = repo_root().join(named);
+    let root = pinned_root(&manifest).expect("the pinned MedUI checkout is required");
+    let document = Json::read(&path);
+    let schema = Json::read(&root.join("schemas").join("evidence.schema.json"));
+    let problems = validate(&document, &schema);
+    assert!(problems.is_empty(), "{}: {problems:?}", path.display());
+
+    let typed = |value: &Json| {
+        let identity = identity(value).expect("identity");
+        assert_eq!(identity.contract, manifest.commit);
+        // Until #88 gives the screen a digest, the envelope identifies no screen package and
+        // supports no claim. Replacing the placeholder must revisit this gate and the documents.
+        assert_eq!(identity.artifact, trustsc_ui_verify::SCREEN_DIGEST_PLACEHOLDER);
+        identity
+    };
+    let obligations: Vec<Identity> =
+        document.get(&path, "obligations").array(&path).iter().map(typed).collect();
+    let rows: Vec<Row> = document
+        .get(&path, "rows")
+        .array(&path)
+        .iter()
+        .map(|row| Row {
+            identity: typed(row.get(&path, "identity")),
+            outcome: match row.get(&path, "outcome").string(&path) {
+                "pass" => RowOutcome::Pass,
+                "fail" => RowOutcome::Fail,
+                "unsupported" => RowOutcome::Unsupported,
+                "not-run" => RowOutcome::NotRun,
+                "missing-baseline" => RowOutcome::MissingBaseline,
+                other => panic!("outcome {other}"),
+            },
+        })
+        .collect();
+    assert_eq!(aggregate_evidence(&obligations, &rows), Aggregate::Pass);
+    eprintln!("{}: {} obligation(s), aggregate pass", path.display(), obligations.len());
+}
+
 #[test]
 fn every_invalid_document_fixture_is_rejected() {
     let paths = fixtures(

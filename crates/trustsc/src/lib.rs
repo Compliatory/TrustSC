@@ -7,6 +7,12 @@ mod standard_images;
 mod standard_text;
 pub mod verify_scenario;
 
+/// The committed package documents embedded in this build, as `(<role>/<name>, bytes)`.
+mod package_documents {
+    include!(concat!(env!("OUT_DIR"), "/package_documents.rs"));
+}
+
+pub use package_documents::PACKAGE_DOCUMENTS;
 pub use trustsc_core::{
     DeterminismPolicy, DeviceContext, FrameworkIdentity, TrustScResult, SafetyClass, ValidationError,
 };

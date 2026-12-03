@@ -109,7 +109,14 @@ jobs:
         run: cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=en-US
 
       - name: Verify Class C monitor UI (ADR-016, all locales, lavapipe)
-        run: cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all
+        run: cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence
+
+      # The envelope is derived, uploaded with the verification evidence below and never committed.
+      - name: Validate and aggregate the derived MedUI evidence envelope
+        env:
+          MEDUI_CONFORMANCE_DIR: ${{ github.workspace }}/.medui-conformance
+          TRUSTSC_MEDUI_EVIDENCE: generated/verification/medui-evidence/NeuroSense500.medui-evidence.json
+        run: cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile derived_envelope -- --ignored --exact --nocapture
 
       # The committed manual is the lavapipe rendering: it is regenerated into a scratch tree and
       # byte-compared, so any drift in screen, approved text, prose or renderer fails the build.

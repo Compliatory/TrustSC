@@ -47,7 +47,8 @@ baseline, identity equality) are made by the test adapter.
 
 What it does not cover: the `--verify-ui` checks. None of them is a shared rule
 ([ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md) §3), and no report carries a
-shared profile identity. The profile is a candidate upstream, and the claim says nothing about
+shared profile claim (a report's `candidate_profile` names a candidate rule, not support for it).
+The profile is a candidate upstream, and the claim says nothing about
 captured pixels of any backend.
 
 The adapter fails if the corpus is absent in CI, its revision differs from the manifest, the number
@@ -64,8 +65,10 @@ vector the adapter also requires the typed check and the pinned `$defs/identity`
 order) to agree. The 29 contract documents are judged by the schema validator below, not by the
 product function.
 
-What it does not cover: `--verify-ui` does not derive obligations or emit evidence rows yet, and no
-report is aggregated by this function (#79).
+What it does not cover: the `--verify-ui` envelope
+([operator guide](../verification/ui-verification.md#shared-evidence-envelope---medui-evidence-out))
+is derived from the product checks, but its screen `artifact` is a placeholder until #88, so no
+claim rests on it. CI only checks that it validates and aggregates.
 
 The adapter fails if the corpus is absent in CI, its revision differs from the manifest, either
 count differs, a rule listed in `profiles/registry.json` has no vector, or an outcome disagrees.

@@ -58,6 +58,9 @@ pub struct RunOptions {
     /// screen offscreen per locale, run the `trustsc-ui-verify` check suite, and write evidence
     /// reports under this directory. `None` means the flag was not passed (normal windowed run).
     pub verify_ui: Option<PathBuf>,
+    /// With `verify_ui`, also derive the `<screen>.medui-evidence.json` envelope into this
+    /// directory. Refused without it.
+    pub medui_evidence_out: Option<PathBuf>,
     /// Run the ADR-016 §7 manual-capture path instead of opening a window: write per-locale PPM
     /// captures plus `capture-index.json` under this directory, for `trustsc-manual-gen`.
     pub manual_capture: Option<PathBuf>,
@@ -151,12 +154,14 @@ impl App {
     }
 
     /// Parses `--headless-smoke`, `--auto-close-ms=<millis>`, `--verify-ui=<dir>`,
+    /// `--medui-evidence-out=<dir>`,
     /// `--manual-capture=<dir>`, `--locales=all|<comma-separated list>` and `--scenario=<id>` from
     /// `std::env::args()` and calls [`run`](Self::run).
     pub fn run_from_env(self) -> Result<(), BoxError> {
         let mut headless_smoke = false;
         let mut auto_close_after = None;
         let mut verify_ui = None;
+        let mut medui_evidence_out = None;
         let mut manual_capture = None;
         let mut locales = LocaleSelection::Default;
         let mut scenario_filter = None;
@@ -171,6 +176,8 @@ impl App {
                 auto_close_after = Some(Duration::from_millis(millis));
             } else if let Some(value) = argument.strip_prefix("--verify-ui=") {
                 verify_ui = Some(PathBuf::from(value));
+            } else if let Some(value) = argument.strip_prefix("--medui-evidence-out=") {
+                medui_evidence_out = Some(PathBuf::from(value));
             } else if let Some(value) = argument.strip_prefix("--manual-capture=") {
                 manual_capture = Some(PathBuf::from(value));
             } else if let Some(value) = argument.strip_prefix("--locales=") {
@@ -197,6 +204,7 @@ impl App {
             headless_smoke,
             auto_close_after,
             verify_ui,
+            medui_evidence_out,
             manual_capture,
             locales,
             scenario_filter,
@@ -221,6 +229,10 @@ impl App {
                 "--headless-smoke, --verify-ui and --manual-capture are mutually exclusive run modes"
                     .into(),
             );
+        }
+
+        if options.medui_evidence_out.is_some() && options.verify_ui.is_none() {
+            return Err("--medui-evidence-out requires --verify-ui".into());
         }
 
         let is_sc_preview =
@@ -262,6 +274,7 @@ impl App {
                 &dir,
                 &options.locales,
                 options.scenario_filter.as_deref(),
+                options.medui_evidence_out.as_deref(),
             );
         }
 
