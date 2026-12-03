@@ -35,8 +35,9 @@ use std::{
 use trustsc_text_static::layout::{clock_characters, date_characters};
 use trustsc_ui::ClockFormat;
 use trustsc_ui_dsl_authoring::{
+    CLOCK_FORMATS, SYSTEM_EVENTS,
     Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
-    analyze, parse, resolve_layout, validate_safety,
+    analyze, code, parse, resolve_layout, row_schema, validate_safety, widget_catalog,
 };
 
 /// Phases this harness can genuinely observe. Anything else claimed in `medui-conformance.toml`
@@ -1049,4 +1050,311 @@ fn the_gate_rejects_a_clock_rendering_disagreement() {
     case.clock_renderings[1].1 = first;
     std::panic::catch_unwind(|| assert_case_observation(&case, &manifest, &source))
         .expect_err("swapped renderings must fail");
+}
+
+// -------------------------------------------------------------------------------------------
+// The compiler's tables against the pinned specification's tables
+// -------------------------------------------------------------------------------------------
+//
+// Passing every case does not prove the same language is accepted: a component, field or named
+// value no case mentions could differ silently. Both sides are flattened to sets of entries, which
+// must be equal once the manifest's labelled local extensions are removed from this side.
+
+/// Registered codes this implementation declares not applicable: it has no TOML screen recipe,
+/// screens being compiled from `build.rs`.
+const NOT_APPLICABLE_CODES: &[&str] = &["MEDUI-E000", "MEDUI-E001", "MEDUI-E002"];
+
+#[test]
+fn compiler_tables_match_the_pinned_specification() {
+    let manifest_path = repo_root().join("medui-conformance.toml");
+    let manifest = Manifest::read(&manifest_path);
+    let extensions = local_extensions(
+        &fs::read_to_string(&manifest_path).expect("the manifest should read"),
+    );
+    let Some(root) = conformance_root() else {
+        return;
+    };
+    assert_checkout_matches(&root, &manifest.commit);
+    let read = |name: &str| {
+        fs::read_to_string(root.join("spec").join(name))
+            .unwrap_or_else(|error| panic!("spec/{name} should read: {error}"))
+    };
+    let component_model = read("component-model.md");
+    let diagnostics = read("diagnostics.md");
+
+    assert_same_entries(
+        "components and fields",
+        &catalog_entries(),
+        &spec_component_entries(&component_model),
+        &extensions,
+    );
+    assert_same_entries(
+        "closed named values",
+        &named_value_entries(),
+        &spec_named_value_entries(&component_model),
+        &extensions,
+    );
+    let mut declared = code::ALL
+        .iter()
+        .map(|code| (*code).to_string())
+        .collect::<BTreeSet<_>>();
+    for code in NOT_APPLICABLE_CODES {
+        assert!(
+            declared.insert((*code).to_string()),
+            "{code} is declared both implemented and not applicable"
+        );
+    }
+    assert_same_entries(
+        "diagnostic codes",
+        &declared,
+        &spec_code_entries(&diagnostics),
+        &BTreeSet::new(),
+    );
+}
+
+/// An entry is `Component`, `Component.field required|optional` or `Component.field=Member`.
+fn catalog_entries() -> BTreeSet<String> {
+    let mut entries = BTreeSet::new();
+    for schema in std::iter::once(row_schema()).chain(widget_catalog()) {
+        entries.insert(schema.kind_name.to_string());
+        for property in schema.properties {
+            let presence = if property.required {
+                "required"
+            } else {
+                "optional"
+            };
+            entries.insert(format!("{}.{} {presence}", schema.kind_name, property.key));
+        }
+    }
+    entries
+}
+
+fn named_value_entries() -> BTreeSet<String> {
+    let clock = CLOCK_FORMATS
+        .iter()
+        .map(|(member, _)| format!("Clock.format={member}"));
+    let events = SYSTEM_EVENTS
+        .iter()
+        .map(|(member, _)| format!("CriticalButton.on_press={member}"));
+    clock.chain(events).collect()
+}
+
+/// The rows of the one table whose header is exactly `header`. Strict on purpose: a renamed or
+/// reshaped table fails instead of being read as empty.
+fn table_rows(markdown: &str, header: &[&str]) -> Vec<Vec<String>> {
+    let cells = |line: &str| {
+        line.trim()
+            .trim_start_matches('|')
+            .trim_end_matches('|')
+            .split('|')
+            .map(|cell| cell.trim().to_string())
+            .collect::<Vec<_>>()
+    };
+    let mut lines = markdown.lines();
+    assert!(
+        lines.any(|line| line.starts_with('|') && cells(line) == header),
+        "no table with header {header:?}"
+    );
+    let separator = lines.next().expect("a table has a separator row");
+    assert!(
+        separator.starts_with('|') && separator.contains("---"),
+        "table {header:?} has no separator row"
+    );
+    let rows = lines
+        .take_while(|line| line.starts_with('|'))
+        .map(|line| {
+            let row = cells(line);
+            assert_eq!(row.len(), header.len(), "malformed row {line:?}");
+            row
+        })
+        .collect::<Vec<_>>();
+    assert!(!rows.is_empty(), "table {header:?} is empty");
+    rows
+}
+
+/// The backquoted names of a cell; anything else but separators is a format this cannot read.
+fn code_spans(cell: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for (index, part) in cell.split('`').enumerate() {
+        if index % 2 == 1 {
+            names.push(part.to_string());
+        } else {
+            assert!(
+                part.chars().all(|c| c == ',' || c.is_whitespace()),
+                "unexpected text in cell {cell:?}"
+            );
+        }
+    }
+    names
+}
+
+fn single_code_span(cell: &str) -> String {
+    let mut names = code_spans(cell);
+    assert_eq!(names.len(), 1, "expected one name in cell {cell:?}");
+    names.remove(0)
+}
+
+fn spec_component_entries(markdown: &str) -> BTreeSet<String> {
+    let mut entries = BTreeSet::new();
+    for row in table_rows(markdown, &["Construct", "Required fields", "Optional fields"]) {
+        let component = single_code_span(&row[0]);
+        for (cell, presence) in [(&row[1], "required"), (&row[2], "optional")] {
+            for field in code_spans(cell) {
+                entries.insert(format!("{component}.{field} {presence}"));
+            }
+        }
+        entries.insert(component);
+    }
+    entries
+}
+
+fn spec_named_value_entries(markdown: &str) -> BTreeSet<String> {
+    let mut field = String::new();
+    let mut component = String::new();
+    table_rows(markdown, &["Field", "Component", "Members", "Rendering"])
+        .iter()
+        .map(|row| {
+            // Blank cells continue the row above.
+            if !row[0].is_empty() {
+                field = single_code_span(&row[0]);
+                component = single_code_span(&row[1]);
+            }
+            format!("{component}.{field}={}", single_code_span(&row[2]))
+        })
+        .collect()
+}
+
+fn spec_code_entries(markdown: &str) -> BTreeSet<String> {
+    table_rows(markdown, &["Code", "Phase", "Meaning"])
+        .iter()
+        .map(|row| single_code_span(&row[0]))
+        .collect()
+}
+
+/// Entries labelled `# local-extension: <Entry> <proposal-ref>` in the manifest (#114). A line that
+/// starts like a label but is not one is an error.
+fn local_extensions(manifest: &str) -> BTreeSet<String> {
+    manifest
+        .lines()
+        .filter(|line| line.trim_start().starts_with('#') && line.contains("local-extension:"))
+        .map(|line| {
+            let label = line
+                .strip_prefix("# local-extension: ")
+                .map(|rest| rest.split(' ').collect::<Vec<_>>());
+            match label.as_deref() {
+                Some([entry, proposal]) if !entry.is_empty() && !proposal.is_empty() => {
+                    (*entry).to_string()
+                }
+                _ => panic!("malformed local-extension label: {line:?}"),
+            }
+        })
+        .collect()
+}
+
+/// Whether `entry` is what the label `extension` names, or belongs to the component it names.
+fn is_labelled(entry: &str, extension: &str) -> bool {
+    let name = entry.split(' ').next().unwrap_or(entry);
+    name == extension
+        || name
+            .strip_prefix(extension)
+            .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('='))
+            && !extension.contains('.')
+}
+
+fn assert_same_entries(
+    what: &str,
+    ours: &BTreeSet<String>,
+    spec: &BTreeSet<String>,
+    extensions: &BTreeSet<String>,
+) {
+    for extension in extensions {
+        assert!(
+            !spec.iter().any(|entry| is_labelled(entry, extension)),
+            "{what}: `{extension}` is labelled a local extension but the pinned contract defines it"
+        );
+    }
+    let ours = ours
+        .iter()
+        .filter(|entry| !extensions.iter().any(|label| is_labelled(entry, label)))
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let unspecified = ours.difference(spec).collect::<Vec<_>>();
+    let unimplemented = spec.difference(&ours).collect::<Vec<_>>();
+    assert!(
+        unspecified.is_empty() && unimplemented.is_empty(),
+        "{what} differ from the pinned contract.\n  only here: {unspecified:?}\n  only in the spec: {unimplemented:?}"
+    );
+}
+
+#[cfg(test)]
+mod table_gate {
+    use super::*;
+
+    const TABLE: &str = "| Construct | Required fields | Optional fields |\n|---|---|---|\n| `Label` | `id`, `text` | `position` |\n\ntext";
+
+    fn entries(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_string()).collect()
+    }
+
+    fn label() -> BTreeSet<String> {
+        entries(&[
+            "Label",
+            "Label.id required",
+            "Label.text required",
+            "Label.position optional",
+        ])
+    }
+
+    #[test]
+    fn reads_the_component_table() {
+        assert_eq!(spec_component_entries(TABLE), label());
+    }
+
+    #[test]
+    #[should_panic(expected = "only here: [\"Label.tooltip optional\"]")]
+    fn a_field_without_a_spec_row_fails_by_name() {
+        let mut ours = label();
+        ours.insert("Label.tooltip optional".to_string());
+        assert_same_entries("t", &ours, &spec_component_entries(TABLE), &BTreeSet::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "only in the spec: [\"Label.position optional\"]")]
+    fn a_spec_row_without_a_catalog_entry_fails_by_name() {
+        let mut ours = label();
+        ours.remove("Label.position optional");
+        assert_same_entries("t", &ours, &spec_component_entries(TABLE), &BTreeSet::new());
+    }
+
+    #[test]
+    fn a_labelled_extension_is_set_aside() {
+        let mut ours = label();
+        ours.extend(entries(&["Grid", "Grid.id required", "Label.tooltip optional"]));
+        assert_same_entries(
+            "t",
+            &ours,
+            &spec_component_entries(TABLE),
+            &local_extensions(
+                "# local-extension: Grid MedUI#32\n# local-extension: Label.tooltip MedUI#32",
+            ),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "but the pinned contract defines it")]
+    fn a_label_on_a_pinned_entry_fails() {
+        assert_same_entries("t", &label(), &label(), &entries(&["Label.text"]));
+    }
+
+    #[test]
+    #[should_panic(expected = "no table with header")]
+    fn a_reshaped_table_fails_instead_of_reading_as_empty() {
+        spec_component_entries("| Component | Fields |\n|---|---|\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "malformed local-extension label")]
+    fn a_malformed_label_fails() {
+        local_extensions("# local-extension: Grid");
+    }
 }

@@ -63,52 +63,63 @@ impl Diagnostic {
 ///
 /// See `docs/dsl/conformance.md` for the coverage limits at the pinned contract.
 pub mod code {
-    /// `MEDUI-E003` — the `.medui` source could not be read.
-    pub const SOURCE_UNREADABLE: &str = "MEDUI-E003";
-    /// `MEDUI-E004` — the source bytes are not valid UTF-8.
-    pub const SOURCE_NOT_UTF8: &str = "MEDUI-E004";
-    /// `MEDUI-E010` — the source does not parse.
-    pub const UNEXPECTED_TOKEN: &str = "MEDUI-E010";
-    /// `MEDUI-E011` — the component name is not in the closed dictionary.
-    pub const UNKNOWN_COMPONENT: &str = "MEDUI-E011";
-    /// `MEDUI-E012` — a construct omits a field its schema requires.
-    pub const MISSING_FIELD: &str = "MEDUI-E012";
-    /// `MEDUI-E013` — a construct declares a field its schema does not define.
-    pub const UNKNOWN_FIELD: &str = "MEDUI-E013";
-    /// `MEDUI-E014` — two nodes resolve to the same id.
-    pub const DUPLICATE_NODE_ID: &str = "MEDUI-E014";
-    /// `MEDUI-E015` — a `Row` nests inside another `Row`.
-    pub const NESTED_ROW: &str = "MEDUI-E015";
-    /// `MEDUI-E016` — a construct the language forbids in this position.
-    pub const FORBIDDEN_CONSTRUCT: &str = "MEDUI-E016";
-    /// `MEDUI-E017` — a hardcoded string where a text key is required.
-    pub const HARDCODED_STRING: &str = "MEDUI-E017";
-    /// `MEDUI-E030` — the theme colour token is not approved.
-    pub const UNKNOWN_COLOR_TOKEN: &str = "MEDUI-E030";
-    /// `MEDUI-E031` — the text key does not exist in the approved package.
-    pub const UNKNOWN_TEXT_KEY: &str = "MEDUI-E031";
-    /// `MEDUI-E032` — the text key exists but an approved locale has no run for it.
-    pub const TEXT_KEY_MISSING_LOCALE: &str = "MEDUI-E032";
-    /// `MEDUI-E033` — a field value has the wrong semantic kind.
-    pub const FIELD_VALUE_KIND: &str = "MEDUI-E033";
-    /// `MEDUI-E034` — a well-formed named value is outside its field's closed set.
-    pub const NAMED_VALUE_OUTSIDE_SET: &str = "MEDUI-E034";
-    /// `MEDUI-E035` — an image or template identifier does not resolve to a baked resource.
-    pub const UNKNOWN_RESOURCE_ID: &str = "MEDUI-E035";
-    /// `MEDUI-E050` — rendered text does not fit its box in the worst approved case.
-    pub const TEXT_BUDGET_EXCEEDED: &str = "MEDUI-E050";
-    /// `MEDUI-E051` — a node escapes its container or collides with another.
-    pub const LAYOUT_OVERFLOW: &str = "MEDUI-E051";
-    /// `MEDUI-E052` — resolved geometry leaves the screen surface.
-    pub const SURFACE_EXCEEDED: &str = "MEDUI-E052";
-    /// `MEDUI-E053` — dynamic text could escape its charset.
-    pub const CHARSET_ESCAPE: &str = "MEDUI-E053";
-    /// `MEDUI-E054` — a positioned node has `Fill` width or height.
-    pub const POSITION_REQUIRES_FIXED_SIZE: &str = "MEDUI-E054";
-    /// `MEDUI-E070` — a safety-critical node whose `requirement` is optional carries none.
-    pub const SAFETY_CRITICAL_WITHOUT_REQUIREMENT: &str = "MEDUI-E070";
-    /// `MEDUI-E071` — a CV check is not one the contract defines for this node.
-    pub const UNKNOWN_CV_CHECK: &str = "MEDUI-E071";
+    /// Declares the constants and their list together, so that the list cannot fall behind.
+    macro_rules! codes {
+        ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
+            $($(#[$doc])* pub const $name: &str = $value;)*
+            /// Every code this crate declares, for comparison with the contract's registry.
+            pub const ALL: &[&str] = &[$($name),*];
+        };
+    }
+
+    codes! {
+        /// `MEDUI-E003` — the `.medui` source could not be read.
+        SOURCE_UNREADABLE = "MEDUI-E003";
+        /// `MEDUI-E004` — the source bytes are not valid UTF-8.
+        SOURCE_NOT_UTF8 = "MEDUI-E004";
+        /// `MEDUI-E010` — the source does not parse.
+        UNEXPECTED_TOKEN = "MEDUI-E010";
+        /// `MEDUI-E011` — the component name is not in the closed dictionary.
+        UNKNOWN_COMPONENT = "MEDUI-E011";
+        /// `MEDUI-E012` — a construct omits a field its schema requires.
+        MISSING_FIELD = "MEDUI-E012";
+        /// `MEDUI-E013` — a construct declares a field its schema does not define.
+        UNKNOWN_FIELD = "MEDUI-E013";
+        /// `MEDUI-E014` — two nodes resolve to the same id.
+        DUPLICATE_NODE_ID = "MEDUI-E014";
+        /// `MEDUI-E015` — a `Row` nests inside another `Row`.
+        NESTED_ROW = "MEDUI-E015";
+        /// `MEDUI-E016` — a construct the language forbids in this position.
+        FORBIDDEN_CONSTRUCT = "MEDUI-E016";
+        /// `MEDUI-E017` — a hardcoded string where a text key is required.
+        HARDCODED_STRING = "MEDUI-E017";
+        /// `MEDUI-E030` — the theme colour token is not approved.
+        UNKNOWN_COLOR_TOKEN = "MEDUI-E030";
+        /// `MEDUI-E031` — the text key does not exist in the approved package.
+        UNKNOWN_TEXT_KEY = "MEDUI-E031";
+        /// `MEDUI-E032` — the text key exists but an approved locale has no run for it.
+        TEXT_KEY_MISSING_LOCALE = "MEDUI-E032";
+        /// `MEDUI-E033` — a field value has the wrong semantic kind.
+        FIELD_VALUE_KIND = "MEDUI-E033";
+        /// `MEDUI-E034` — a well-formed named value is outside its field's closed set.
+        NAMED_VALUE_OUTSIDE_SET = "MEDUI-E034";
+        /// `MEDUI-E035` — an image or template identifier does not resolve to a baked resource.
+        UNKNOWN_RESOURCE_ID = "MEDUI-E035";
+        /// `MEDUI-E050` — rendered text does not fit its box in the worst approved case.
+        TEXT_BUDGET_EXCEEDED = "MEDUI-E050";
+        /// `MEDUI-E051` — a node escapes its container or collides with another.
+        LAYOUT_OVERFLOW = "MEDUI-E051";
+        /// `MEDUI-E052` — resolved geometry leaves the screen surface.
+        SURFACE_EXCEEDED = "MEDUI-E052";
+        /// `MEDUI-E053` — dynamic text could escape its charset.
+        CHARSET_ESCAPE = "MEDUI-E053";
+        /// `MEDUI-E054` — a positioned node has `Fill` width or height.
+        POSITION_REQUIRES_FIXED_SIZE = "MEDUI-E054";
+        /// `MEDUI-E070` — a safety-critical node whose `requirement` is optional carries none.
+        SAFETY_CRITICAL_WITHOUT_REQUIREMENT = "MEDUI-E070";
+        /// `MEDUI-E071` — a CV check is not one the contract defines for this node.
+        UNKNOWN_CV_CHECK = "MEDUI-E071";
+    }
 }
 
 /// TrustSC-local conditions the pinned contract does not register. Each is a local extension: it

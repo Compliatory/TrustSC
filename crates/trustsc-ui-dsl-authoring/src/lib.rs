@@ -131,7 +131,7 @@ pub use ast::{
 };
 pub use catalog::{
     ImageInfo, LocaleEntry, NumericTemplateInfo, PropDomain, PropSchema, TextKeyInfo,
-    WidgetSchema, enumerate_images, enumerate_numeric_templates, enumerate_text_keys,
+    WidgetSchema, enumerate_images, enumerate_numeric_templates, enumerate_text_keys, row_schema,
     widget_catalog,
 };
 pub use layout::{LayoutOutcome, resolve_layout};
@@ -765,6 +765,23 @@ enum ComponentKind {
     TextInput,
 }
 
+impl ComponentKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::CriticalButton => "CriticalButton",
+            Self::VulkanViewport => "VulkanViewport",
+            Self::SignalTrace => "SignalTrace",
+            Self::Label => "Label",
+            Self::Clock => "Clock",
+            Self::NumericDisplay => "NumericDisplay",
+            Self::StatusIndicator => "StatusIndicator",
+            Self::Image => "Image",
+            Self::Button => "Button",
+            Self::TextInput => "TextInput",
+        }
+    }
+}
+
 fn parse_component_start(line: &SourceLine<'_>) -> TrustScResult<ComponentKind> {
     let line_number = line.number;
     let at = line.span();
@@ -831,9 +848,27 @@ fn parse_component_properties(
     let mut max_length = None;
     let mut charset = None;
 
+    // The catalog is what the pinned tables are compared with, so it is also what decides which
+    // fields exist. `on_press` on an interactive widget keeps its own diagnostic below.
+    let schema = widget_catalog()
+        .iter()
+        .find(|schema| schema.kind_name == component_kind.name())
+        .expect("every component kind has a catalog entry");
+
     for line in properties {
         let (key, value, field) = split_field(line, "property")?;
         let at = field.value;
+        let interactive = matches!(
+            component_kind,
+            ComponentKind::Button | ComponentKind::TextInput
+        );
+        let defined = schema.properties.iter().any(|property| property.key == key);
+        if !defined && !(interactive && key == "on_press") {
+            return Err(coded_at(field.key, code::UNKNOWN_FIELD, format!(
+                "unsupported property `{key}` on {} at line {}",
+                schema.kind_name, line.number
+            )));
+        }
         match key {
             "id" => {
                 id = Some((at, parse_identifier(at, "component id", value)?));
@@ -1164,26 +1199,42 @@ fn parse_text_key(at: Span, raw: &str) -> TrustScResult<String> {
     parse_quoted(at, "translation key", inner)
 }
 
+/// The closed set of `on_press`, as the parser accepts it.
+pub const SYSTEM_EVENTS: &[(&str, SystemEvent)] = &[
+    ("NoOp", SystemEvent::NoOp),
+    ("TriggerHalt", SystemEvent::TriggerHalt),
+];
+
+/// The closed set of `format`, as the parser accepts it.
+pub const CLOCK_FORMATS: &[(&str, ClockFormat)] = &[
+    ("TimeSeconds", ClockFormat::TimeSeconds),
+    ("DateTimeSeconds", ClockFormat::DateTimeSeconds),
+];
+
 fn parse_system_event(at: Span, raw: &str) -> TrustScResult<SystemEvent> {
-    match raw.trim() {
-        "NoOp" => Ok(SystemEvent::NoOp),
-        "TriggerHalt" => Ok(SystemEvent::TriggerHalt),
-        other if is_name(other) => Err(coded_at(at, code::NAMED_VALUE_OUTSIDE_SET, format!(
-            "unsupported system event `{other}` at line {}", at.line
-        ))),
-        other => Err(wrong_value(at, other, "system event must be a named value")),
+    let name = raw.trim();
+    if let Some((_, value)) = SYSTEM_EVENTS.iter().find(|(member, _)| *member == name) {
+        return Ok(*value);
     }
+    if is_name(name) {
+        return Err(coded_at(at, code::NAMED_VALUE_OUTSIDE_SET, format!(
+            "unsupported system event `{name}` at line {}", at.line
+        )));
+    }
+    Err(wrong_value(at, name, "system event must be a named value"))
 }
 
 fn parse_clock_format(at: Span, raw: &str) -> TrustScResult<ClockFormat> {
-    match raw.trim() {
-        "TimeSeconds" => Ok(ClockFormat::TimeSeconds),
-        "DateTimeSeconds" => Ok(ClockFormat::DateTimeSeconds),
-        other if is_name(other) => Err(coded_at(at, code::NAMED_VALUE_OUTSIDE_SET, format!(
-            "unsupported clock format `{other}` at line {}", at.line
-        ))),
-        other => Err(wrong_value(at, other, "clock format must be a named value")),
+    let name = raw.trim();
+    if let Some((_, value)) = CLOCK_FORMATS.iter().find(|(member, _)| *member == name) {
+        return Ok(*value);
     }
+    if is_name(name) {
+        return Err(coded_at(at, code::NAMED_VALUE_OUTSIDE_SET, format!(
+            "unsupported clock format `{name}` at line {}", at.line
+        )));
+    }
+    Err(wrong_value(at, name, "clock format must be a named value"))
 }
 
 /// Parses `max_length: <N>;` — a plain positive integer (a character count, not pixels).
@@ -3603,11 +3654,11 @@ Screen InteractivePanel {
 
     #[test]
     fn compound_values_report_the_invalid_part_not_the_start_of_the_value() {
-        for (line, token) in [
-            ("position: 10px, bad;", "bad"),
-            ("states: [t(\"OK\"), invalid];", "invalid"),
+        for (component, line, token) in [
+            ("Label", "position: 10px, bad;", "bad"),
+            ("StatusIndicator", "states: [t(\"OK\"), invalid];", "invalid"),
         ] {
-            let source = screen_with(&format!("Label {{\nid: a;\n{line}\n}}\n"));
+            let source = screen_with(&format!("{component} {{\nid: a;\n{line}\n}}\n"));
             let diagnostic = parse_medui_source(&source)
                 .expect_err("the second part is invalid")
                 .remove(0);
@@ -3905,6 +3956,16 @@ Screen InteractivePanel {
             resolve_layout(&fill, None).diagnostics[0].code,
             code::POSITION_REQUIRES_FIXED_SIZE
         );
+    }
+
+    #[test]
+    fn a_field_another_component_defines_is_unknown_here() {
+        let diagnostic = parse_medui_source(&screen_with(
+            "Clock {\nid: c;\nwidth: 9px;\nheight: 9px;\nformat: TimeSeconds;\ncolor: Theme.Colors.Title;\n}\n",
+        ))
+        .expect_err("Clock has no color")
+        .remove(0);
+        assert_eq!(diagnostic.code, code::UNKNOWN_FIELD);
     }
 
     #[test]

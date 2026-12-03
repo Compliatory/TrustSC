@@ -1,5 +1,11 @@
 # MedUI DSL component dictionary
 
+The pinned MedUI specification (`spec/component-model.md`, at the commit in
+[`medui-conformance.toml`](../../medui-conformance.toml)) is the authority for component names,
+fields and closed named values. The `compiler_tables_match_the_pinned_specification` test in
+`crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs` keeps the compiler and that
+specification in step; this page explains, and does not define.
+
 ## `CriticalButton`
 
 Required properties:

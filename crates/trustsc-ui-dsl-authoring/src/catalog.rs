@@ -70,6 +70,38 @@ const POSITION_PROP: PropSchema = PropSchema {
     domain: PropDomain::Position,
 };
 
+static ROW_PROPS: &[PropSchema] = &[
+    ID_PROP,
+    PropSchema {
+        key: "height",
+        required: true,
+        domain: PropDomain::DimensionPx { fill_allowed: true },
+    },
+    PropSchema {
+        key: "spacing",
+        required: false,
+        domain: PropDomain::DimensionPx { fill_allowed: false },
+    },
+    PropSchema {
+        key: "background",
+        required: false,
+        domain: PropDomain::ColorToken,
+    },
+];
+
+static ROW_SCHEMA: WidgetSchema = WidgetSchema {
+    kind_name: "Row",
+    description: "A horizontal container resolved at compile time.",
+    safety_critical_eligible: false,
+    properties: ROW_PROPS,
+};
+
+/// The `Row` container's fields. Separate from [`widget_catalog`], which lists what can be placed
+/// as a leaf component.
+pub fn row_schema() -> &'static WidgetSchema {
+    &ROW_SCHEMA
+}
+
 static CRITICAL_BUTTON_PROPS: &[PropSchema] = &[
     ID_PROP,
     WIDTH_PROP,
