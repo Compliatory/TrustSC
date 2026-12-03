@@ -7,8 +7,9 @@
 //! and reusable by the external safety monitors `docs/dsl/safety-monitor-contract.md`
 //! anticipates.
 //!
-//! The check vocabulary ([`CheckKind`]) is exactly the one ADR-016 §2/§3 defines: `GoldenBounds`,
-//! `ChromeColor`, `TextPresence`, `InkContainment` and `ColorHash`. [`verify_frame`] runs every
+//! The check vocabulary ([`CheckKind`]) is the one ADR-016 §2/§3 defines (`GoldenBounds`,
+//! `ChromeColor`, `TextPresence`, `InkContainment`, `ColorHash`), `TextContrast`, and the
+//! ground-based `ExtentEquality`, `TintComposition` and `RegionPainted` (ADR-026). [`verify_frame`] runs every
 //! applicable check against a captured frame; [`emit_report_json`] renders a
 //! [`VerificationReport`] as byte-reproducible JSON with no serde in governed code.
 
@@ -17,16 +18,18 @@ mod capture_index;
 mod checks;
 mod contrast;
 pub mod evidence;
+mod painted;
 mod report;
 mod sha256;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
 
 pub use capture_index::{CaptureEntry, CaptureIndex, CaptureNode, emit_capture_index_json};
 pub use report::{ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
 pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
+pub use painted::Finding;
 pub use sha256::sha256_hex;
 
 /// This crate's identity as recorded in every [`VerificationReport`] it produces — `tool_version`
@@ -70,6 +73,9 @@ pub enum CheckKind {
     InkContainment,
     TextContrast,
     ColorHash,
+    ExtentEquality,
+    TintComposition,
+    RegionPainted,
 }
 
 impl CheckKind {
@@ -81,6 +87,9 @@ impl CheckKind {
             CheckKind::InkContainment => "ink_containment",
             CheckKind::TextContrast => "text_contrast",
             CheckKind::ColorHash => "color_hash",
+            CheckKind::ExtentEquality => "extent_equality",
+            CheckKind::TintComposition => "tint_composition",
+            CheckKind::RegionPainted => "region_painted",
         }
     }
 }
@@ -152,6 +161,37 @@ pub enum CheckPayload {
         expected_hex: Option<String>,
         measured_hex: String,
     },
+    ExtentEquality {
+        ground_rgba: [u8; 4],
+        expected_bounds: Rect,
+        /// `None` when nothing is painted or the frame does not hold the rectangle.
+        measured_ink_bounds: Option<Rect>,
+        finding: Option<Finding>,
+    },
+    TintComposition {
+        ground_rgba: [u8; 4],
+        /// `None` when the golden reference names no colour token that resolves.
+        tint_rgba: Option<[u8; 4]>,
+        composites: u8,
+        /// The first pixel, row-major, that is no blend of ground and tint.
+        foreign_pixel: Option<PixelSample>,
+        finding: Option<Finding>,
+    },
+    RegionPainted {
+        ground_rgba: [u8; 4],
+        bounds: Rect,
+        /// The first painted pixel, row-major.
+        first_painted: Option<PixelSample>,
+        finding: Option<Finding>,
+    },
+}
+
+/// One pixel of a frame and where it is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PixelSample {
+    pub x: i32,
+    pub y: i32,
+    pub rgba: [u8; 4],
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -176,6 +216,8 @@ pub struct FrameExpectations {
     glyph_counts: HashMap<String, u32>,
     color_hash_baselines: HashMap<String, String>,
     excluded_regions: HashMap<String, Rect>,
+    grounds: HashMap<String, [u8; 4]>,
+    driven_nodes: HashSet<String>,
 }
 
 impl FrameExpectations {
@@ -185,7 +227,27 @@ impl FrameExpectations {
             glyph_counts: HashMap::new(),
             color_hash_baselines: HashMap::new(),
             excluded_regions: HashMap::new(),
+            grounds: HashMap::new(),
+            driven_nodes: HashSet::new(),
         }
+    }
+
+    /// The colour under a node, resolved from the compiled screen by the caller. A node without
+    /// one gets no `ExtentEquality`, `TintComposition` or `RegionPainted` check.
+    pub fn with_ground(mut self, node_id: impl Into<String>, rgba: [u8; 4]) -> Self {
+        self.grounds.insert(node_id.into(), rgba);
+        self
+    }
+
+    /// Declares that a scenario drives this node's content in the captured frame, which is what
+    /// `RegionPainted` requires.
+    pub fn with_driven_node(mut self, node_id: impl Into<String>) -> Self {
+        self.driven_nodes.insert(node_id.into());
+        self
+    }
+
+    pub fn ground(&self, node_id: &str) -> Option<[u8; 4]> {
+        self.grounds.get(node_id).copied()
     }
 
     pub fn with_glyph_count(mut self, node_id: impl Into<String>, glyph_count: u32) -> Self {
@@ -278,6 +340,9 @@ pub fn color_hash(frame: FramePixels, bounds: Rect) -> String {
 /// definition and exempt from the ADR-014 overlap rule), `TextPresence` for every node
 /// `expectations` declares a glyph count for, and `GoldenBounds`/`ColorHash` for every golden
 /// reference entry that declares the corresponding `CvCheckKind`.
+///
+/// For a node with a supplied ground, and only on the kinds ADR-026 lists: `ExtentEquality` beside
+/// `GoldenBounds`, `TintComposition` beside `ColorHash`, and `RegionPainted` if the node is driven.
 pub fn verify_frame(
     screen: &CompiledScreenPackage,
     frame: FramePixels,
@@ -312,6 +377,13 @@ pub fn verify_frame(
             results.push(result);
         }
 
+        if let Some(ground) = expectations.ground(node.id)
+            && expectations.driven_nodes.contains(node.id)
+            && painted::region_painted_applies(&node.kind)
+        {
+            results.push(painted::region_painted_check(node, &frame, ground, requirement_id.clone()));
+        }
+
         if let Some(glyph_count) = expectations.glyph_count(node.id) {
             results.push(checks::text_presence_check(
                 node,
@@ -341,6 +413,19 @@ pub fn verify_frame(
         }
         if checks::declares_cv_check(entry, CvCheckKind::ColorHash) {
             results.push(checks::color_hash_check(entry, frame, expectations, requirement_id.clone()));
+        }
+
+        let (Some(node), Some(ground)) = (screen.find_node(entry.node_id), expectations.ground(entry.node_id))
+        else {
+            continue;
+        };
+        if checks::declares_cv_check(entry, CvCheckKind::Bounds) && painted::extent_equality_applies(&node.kind) {
+            results.push(painted::extent_equality_check(entry, &frame, ground, requirement_id.clone()));
+        }
+        if checks::declares_cv_check(entry, CvCheckKind::ColorHash)
+            && let Some(composites) = painted::tint_composites(&node.kind)
+        {
+            results.push(painted::tint_composition_check(entry, &frame, ground, composites, requirement_id.clone()));
         }
     }
 

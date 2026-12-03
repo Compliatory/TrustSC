@@ -245,12 +245,11 @@
           "closedBy": "#64"
         },
         "AC-08": {
-          "status": "partial",
-          "note": "Bounds are golden-referenced, but a viewport that draws nothing passes.",
-          "closedBy": "#78",
+          "status": "met",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
-            "crates/trustsc-ui-verify/src/lib.rs"
+            "crates/trustsc-ui-verify/src/painted.rs",
+            "docs/verification/ui-verification.md"
           ]
         },
         "AC-09": {
@@ -342,12 +341,11 @@
           "closedBy": "#64"
         },
         "AC-08": {
-          "status": "partial",
-          "note": "Bounds are golden-referenced, but a trace that draws nothing passes.",
-          "closedBy": "#78",
+          "status": "met",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
-            "crates/trustsc-ui-verify/src/lib.rs"
+            "crates/trustsc-ui-verify/src/painted.rs",
+            "docs/verification/ui-verification.md"
           ]
         },
         "AC-09": {
@@ -832,11 +830,11 @@
         },
         "AC-08": {
           "status": "partial",
-          "note": "Bounds are golden-referenced, but an image that is missing or wrong passes.",
-          "closedBy": "#78",
+          "note": "A missing image fails extent equality, but a wrong image of the same extent passes. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
-            "crates/trustsc-ui-verify/src/lib.rs"
+            "crates/trustsc-ui-verify/src/painted.rs"
           ]
         },
         "AC-09": {
@@ -1142,10 +1140,7 @@
         "AC-08": {
           "status": "partial",
           "note": "Its background becomes a Panel whose fill is checked, but a Panel receives no golden reference.",
-          "closedBy": [
-            "#78",
-            "#64"
-          ],
+          "closedBy": "#64",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"

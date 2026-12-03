@@ -1,0 +1,243 @@
+//! The three ground-based checks: `ExtentEquality`, `TintComposition` and `RegionPainted`. Their
+//! identities, exact arithmetic and the node kinds they apply to are recorded in ADR-026.
+//!
+//! A pixel is *painted* when it differs, in any channel, from the ground the caller supplies for the
+//! node. The ground is never read from the frame and never the tint.
+
+use trustsc_ui::{CompiledNode, CompiledNodeKind, GoldenReferenceEntry, Rect, resolve_color_token};
+
+use crate::arithmetic::could_be_blend;
+use crate::checks::theme_bytes;
+use crate::{CheckKind, CheckOutcome, CheckPayload, CheckResult, FramePixels, PixelSample};
+
+/// Why a ground-based check failed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Finding {
+    /// The frame does not hold the whole rectangle.
+    RegionOutsideFrame,
+    /// No pixel of the rectangle differs from the ground.
+    NothingPainted,
+    /// The painted extent is not the rectangle.
+    BoundsDiffer,
+    /// The golden reference names no colour token that resolves.
+    NoTintToCompare,
+    /// A painted pixel is no blend of the ground and the tint.
+    ForeignColour,
+    /// No painted pixel is exactly the tint.
+    TintAbsent,
+}
+
+impl Finding {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Finding::RegionOutsideFrame => "region_outside_frame",
+            Finding::NothingPainted => "nothing_painted",
+            Finding::BoundsDiffer => "bounds_differ",
+            Finding::NoTintToCompare => "no_tint_to_compare",
+            Finding::ForeignColour => "foreign_colour",
+            Finding::TintAbsent => "tint_absent",
+        }
+    }
+}
+
+/// Whether `ExtentEquality` applies: the kinds whose static content fills their rectangle.
+pub(crate) fn extent_equality_applies(kind: &CompiledNodeKind) -> bool {
+    match kind {
+        CompiledNodeKind::Button(_) | CompiledNodeKind::CriticalButton(_) | CompiledNodeKind::Image(_) => true,
+        CompiledNodeKind::Label(_)
+        | CompiledNodeKind::Panel(_)
+        | CompiledNodeKind::Clock(_)
+        | CompiledNodeKind::NumericDisplay(_)
+        | CompiledNodeKind::StatusIndicator(_)
+        | CompiledNodeKind::TextInput(_)
+        | CompiledNodeKind::SignalTrace(_)
+        | CompiledNodeKind::VulkanViewport(_) => false,
+    }
+}
+
+/// The number of composites `TintComposition` allows for, or `None` where it does not apply.
+pub(crate) fn tint_composites(kind: &CompiledNodeKind) -> Option<u8> {
+    match kind {
+        // Glyphs blended once over a solid ground.
+        CompiledNodeKind::Label(_) => Some(1),
+        CompiledNodeKind::Button(_)
+        | CompiledNodeKind::CriticalButton(_)
+        | CompiledNodeKind::Image(_)
+        | CompiledNodeKind::Panel(_)
+        | CompiledNodeKind::Clock(_)
+        | CompiledNodeKind::NumericDisplay(_)
+        | CompiledNodeKind::StatusIndicator(_)
+        | CompiledNodeKind::TextInput(_)
+        | CompiledNodeKind::SignalTrace(_)
+        | CompiledNodeKind::VulkanViewport(_) => None,
+    }
+}
+
+/// Whether `RegionPainted` applies to a capture whose data a scenario drives.
+pub(crate) fn region_painted_applies(kind: &CompiledNodeKind) -> bool {
+    matches!(
+        kind,
+        CompiledNodeKind::SignalTrace(_)
+            | CompiledNodeKind::VulkanViewport(_)
+            | CompiledNodeKind::NumericDisplay(_)
+            | CompiledNodeKind::Clock(_)
+            | CompiledNodeKind::TextInput(_)
+    )
+}
+
+/// Every pixel of `rect` in row-major order, or `None` unless the frame holds all of them.
+fn region(frame: &FramePixels, rect: Rect) -> Option<Vec<PixelSample>> {
+    let right = i64::from(rect.x) + i64::from(rect.width);
+    let bottom = i64::from(rect.y) + i64::from(rect.height);
+    if rect.x < 0 || rect.y < 0 || right > i64::from(frame.width) || bottom > i64::from(frame.height) {
+        return None;
+    }
+    let mut samples = Vec::new();
+    for y in rect.y..bottom as i32 {
+        for x in rect.x..right as i32 {
+            samples.push(PixelSample { x, y, rgba: frame.pixel(x, y)? });
+        }
+    }
+    Some(samples)
+}
+
+fn extent(samples: &[PixelSample], ground: [u8; 4]) -> Option<Rect> {
+    let mut edges: Option<(i32, i32, i32, i32)> = None;
+    for sample in samples.iter().filter(|sample| sample.rgba != ground) {
+        let (x0, y0, x1, y1) = edges.unwrap_or((sample.x, sample.y, sample.x, sample.y));
+        edges = Some((x0.min(sample.x), y0.min(sample.y), x1.max(sample.x), y1.max(sample.y)));
+    }
+    edges.map(|(x0, y0, x1, y1)| Rect {
+        x: x0,
+        y: y0,
+        width: (x1 - x0 + 1) as u32,
+        height: (y1 - y0 + 1) as u32,
+    })
+}
+
+fn result(
+    node_id: &str,
+    kind: CheckKind,
+    requirement_id: Option<String>,
+    finding: Option<Finding>,
+    payload: CheckPayload,
+) -> CheckResult {
+    CheckResult {
+        check_id: format!("{node_id}::{}", kind.as_str()),
+        node_id: node_id.to_string(),
+        kind,
+        requirement_id,
+        outcome: if finding.is_none() { CheckOutcome::Pass } else { CheckOutcome::Fail },
+        payload,
+    }
+}
+
+pub(crate) fn extent_equality_check(
+    entry: &GoldenReferenceEntry,
+    frame: &FramePixels,
+    ground: [u8; 4],
+    requirement_id: Option<String>,
+) -> CheckResult {
+    let samples = region(frame, entry.bounds);
+    let measured = samples.as_deref().and_then(|samples| extent(samples, ground));
+    let finding = match (&samples, measured) {
+        (None, _) => Some(Finding::RegionOutsideFrame),
+        (_, None) => Some(Finding::NothingPainted),
+        (_, Some(found)) if found != entry.bounds => Some(Finding::BoundsDiffer),
+        _ => None,
+    };
+    result(
+        entry.node_id,
+        CheckKind::ExtentEquality,
+        requirement_id,
+        finding,
+        CheckPayload::ExtentEquality {
+            ground_rgba: ground,
+            expected_bounds: entry.bounds,
+            measured_ink_bounds: measured,
+            finding,
+        },
+    )
+}
+
+pub(crate) fn tint_composition_check(
+    entry: &GoldenReferenceEntry,
+    frame: &FramePixels,
+    ground: [u8; 4],
+    composites: u8,
+    requirement_id: Option<String>,
+) -> CheckResult {
+    let tint = entry.color_token.and_then(resolve_color_token).map(theme_bytes);
+    let mut foreign = None;
+    let finding = match (tint, region(frame, entry.bounds)) {
+        (None, _) => Some(Finding::NoTintToCompare),
+        (_, None) => Some(Finding::RegionOutsideFrame),
+        (Some(tint), Some(samples)) => {
+            let mut painted = samples.iter().filter(|sample| sample.rgba != ground).peekable();
+            if painted.peek().is_none() {
+                Some(Finding::NothingPainted)
+            } else {
+                let mut carries_tint = false;
+                for sample in painted {
+                    if !could_be_blend(sample.rgba, ground, tint, composites) {
+                        foreign = Some(*sample);
+                        break;
+                    }
+                    carries_tint |= sample.rgba == tint;
+                }
+                if foreign.is_some() {
+                    Some(Finding::ForeignColour)
+                } else if carries_tint {
+                    None
+                } else {
+                    Some(Finding::TintAbsent)
+                }
+            }
+        }
+    };
+    result(
+        entry.node_id,
+        CheckKind::TintComposition,
+        requirement_id,
+        finding,
+        CheckPayload::TintComposition {
+            ground_rgba: ground,
+            tint_rgba: tint,
+            composites,
+            foreign_pixel: foreign,
+            finding,
+        },
+    )
+}
+
+pub(crate) fn region_painted_check(
+    node: &CompiledNode,
+    frame: &FramePixels,
+    ground: [u8; 4],
+    requirement_id: Option<String>,
+) -> CheckResult {
+    let samples = region(frame, node.bounds);
+    let first = samples
+        .as_deref()
+        .and_then(|samples| samples.iter().find(|sample| sample.rgba != ground).copied());
+    let finding = match (&samples, first) {
+        (None, _) => Some(Finding::RegionOutsideFrame),
+        (_, None) => Some(Finding::NothingPainted),
+        _ => None,
+    };
+    result(
+        node.id,
+        CheckKind::RegionPainted,
+        requirement_id,
+        finding,
+        CheckPayload::RegionPainted {
+            ground_rgba: ground,
+            bounds: node.bounds,
+            first_painted: first,
+            finding,
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests;

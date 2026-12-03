@@ -10,6 +10,7 @@
 use std::{fs, path::Path};
 
 use trustsc::input::FrameEvents;
+use trustsc::{CompiledNode, CompiledNodeKind};
 use trustsc::realtime::{FrameInputs, ScreenBindings};
 use trustsc::screen_text::ScreenTextLayout;
 use trustsc::verify_scenario::{ScenarioScript, ScenarioTrace, run_scenario};
@@ -159,6 +160,18 @@ pub(crate) fn run_verify(
             expectations = expectations.with_color_hash_baseline(node_id.clone(), hex.clone());
         }
 
+        for node in screen.nodes {
+            if !matches!(node.kind, CompiledNodeKind::Panel(_)) {
+                let ground = resolve_ground(screen.nodes, node, clear_color_bytes())?;
+                expectations = expectations.with_ground(node.id, ground);
+            }
+        }
+        // A scenario capture's data-driven content is fed by the application's replayed logic.
+        let mut driven_expectations = expectations.clone();
+        for node in screen.nodes {
+            driven_expectations = driven_expectations.with_driven_node(node.id);
+        }
+
         let base_pixels = FramePixels {
             width: base_captured.width,
             height: base_captured.height,
@@ -224,7 +237,7 @@ pub(crate) fn run_verify(
                                 height: captured.height,
                                 rgba: &captured.rgba,
                             };
-                            let mut step_checks = verify_frame(screen, step_pixels, &expectations);
+                            let mut step_checks = verify_frame(screen, step_pixels, &driven_expectations);
                             for check in &mut step_checks {
                                 check.check_id =
                                     format!("{}::{label}::{}", scenario.id, check.check_id);
@@ -322,6 +335,42 @@ pub(crate) fn run_verify(
     }
 
     Ok(())
+}
+
+/// The ground under a node: the colour of the `Panel` underneath it, else `clear`. Panels are
+/// drawn before everything else, so the last one in node order containing the node is what lies
+/// under it. Refused when there is no single such colour: a later panel covering only part of the
+/// node, or a panel whose token does not resolve.
+fn resolve_ground(
+    nodes: &[CompiledNode],
+    node: &CompiledNode,
+    clear: [u8; 4],
+) -> Result<[u8; 4], String> {
+    let edges = |rect: trustsc::Rect| {
+        let (x, y) = (i64::from(rect.x), i64::from(rect.y));
+        (x, y, x + i64::from(rect.width), y + i64::from(rect.height))
+    };
+    let (x0, y0, x1, y1) = edges(node.bounds);
+    for other in nodes.iter().rev() {
+        let CompiledNodeKind::Panel(spec) = other.kind else {
+            continue;
+        };
+        let (px0, py0, px1, py1) = edges(other.bounds);
+        if x0 >= px1 || x1 <= px0 || y0 >= py1 || y1 <= py0 {
+            continue;
+        }
+        if x0 < px0 || y0 < py0 || x1 > px1 || y1 > py1 {
+            return Err(format!(
+                "node {} lies partly on panel {}: it has no single ground",
+                node.id, other.id
+            ));
+        }
+        let rgba = trustsc::resolve_color_token(spec.color_token).ok_or_else(|| {
+            format!("panel {} references unknown theme color token {}", other.id, spec.color_token)
+        })?;
+        return Ok(rgba.map(|component| (component * 255.0).round() as u8));
+    }
+    Ok(clear)
 }
 
 /// The registered scenarios a run mode replays: all of them, or the one `--scenario=<id>` names.
@@ -505,6 +554,38 @@ fn wall_clock_iso(clock: WallClock) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_is_the_panel_underneath_else_the_clear_colour() {
+        let rect = |x, y, width, height| trustsc::Rect { x, y, width, height };
+        let panel = |id, bounds, color_token| CompiledNode {
+            id,
+            bounds,
+            kind: CompiledNodeKind::Panel(trustsc::PanelSpec { color_token }),
+        };
+        let label = |bounds| CompiledNode {
+            id: "label",
+            bounds,
+            kind: CompiledNodeKind::Label(trustsc::LabelSpec {
+                text_key: "STR",
+                color_token: "Theme.Colors.Title",
+            }),
+        };
+        let clear = [1, 2, 3, 255];
+        let nodes = [
+            panel("outer", rect(0, 0, 100, 100), "Theme.Colors.TopbarBackground"),
+            panel("inner", rect(0, 0, 50, 50), "Theme.Colors.PrimaryAction"),
+        ];
+
+        // The topmost containing panel wins; edges touching are inside.
+        assert_eq!(resolve_ground(&nodes, &label(rect(0, 0, 50, 50)), clear), Ok([36, 102, 204, 255]));
+        assert_eq!(resolve_ground(&nodes, &label(rect(60, 60, 10, 10)), clear), Ok([15, 23, 41, 255]));
+        assert_eq!(resolve_ground(&nodes, &label(rect(100, 0, 10, 10)), clear), Ok(clear));
+        assert_eq!(resolve_ground(&[], &label(rect(0, 0, 10, 10)), clear), Ok(clear));
+        assert!(resolve_ground(&nodes, &label(rect(40, 40, 20, 20)), clear).is_err());
+        let unknown = [panel("bad", rect(0, 0, 10, 10), "Theme.Colors.Nope")];
+        assert!(resolve_ground(&unknown, &label(rect(0, 0, 10, 10)), clear).is_err());
+    }
 
     #[test]
     fn encodes_a_minimal_ppm_dropping_alpha() {

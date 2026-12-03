@@ -4,7 +4,7 @@
 //! identical inputs, so a report can be committed and byte-compared like the lavapipe `ColorHash`
 //! baselines it partly exists to carry.
 
-use crate::{CheckKind, CheckOutcome, CheckPayload, CheckResult};
+use crate::{CheckKind, CheckOutcome, CheckPayload, CheckResult, Finding, PixelSample};
 use trustsc_ui::Rect;
 
 const SCHEMA_VERSION: u32 = 1;
@@ -151,6 +151,34 @@ pub(crate) fn render_rect(level: usize, rect: Rect) -> String {
     )
 }
 
+fn opt_rect_value(level: usize, rect: Option<Rect>) -> String {
+    match rect {
+        Some(rect) => render_rect(level, rect),
+        None => "null".to_string(),
+    }
+}
+
+fn sample_value(level: usize, sample: Option<PixelSample>) -> String {
+    match sample {
+        Some(sample) => render_object(
+            level,
+            vec![
+                field(level + 1, "x", int_value(sample.x)),
+                field(level + 1, "y", int_value(sample.y)),
+                field(level + 1, "rgba", rgba_value(sample.rgba)),
+            ],
+        ),
+        None => "null".to_string(),
+    }
+}
+
+fn finding_value(finding: Option<Finding>) -> String {
+    match finding {
+        Some(finding) => str_value(finding.as_str()),
+        None => "null".to_string(),
+    }
+}
+
 fn render_payload(level: usize, payload: &CheckPayload) -> String {
     match payload {
         CheckPayload::ChromeColor {
@@ -226,6 +254,50 @@ fn render_payload(level: usize, payload: &CheckPayload) -> String {
             vec![
                 field(level + 1, "expected_hex", opt_str_value(expected_hex)),
                 field(level + 1, "measured_hex", str_value(measured_hex)),
+            ],
+        ),
+        CheckPayload::ExtentEquality {
+            ground_rgba,
+            expected_bounds,
+            measured_ink_bounds,
+            finding,
+        } => render_object(
+            level,
+            vec![
+                field(level + 1, "ground_rgba", rgba_value(*ground_rgba)),
+                field(level + 1, "expected_bounds", render_rect(level + 1, *expected_bounds)),
+                field(level + 1, "measured_ink_bounds", opt_rect_value(level + 1, *measured_ink_bounds)),
+                field(level + 1, "finding", finding_value(*finding)),
+            ],
+        ),
+        CheckPayload::TintComposition {
+            ground_rgba,
+            tint_rgba,
+            composites,
+            foreign_pixel,
+            finding,
+        } => render_object(
+            level,
+            vec![
+                field(level + 1, "ground_rgba", rgba_value(*ground_rgba)),
+                field(level + 1, "tint_rgba", tint_rgba.map_or_else(|| "null".to_string(), rgba_value)),
+                field(level + 1, "composites", int_value(*composites)),
+                field(level + 1, "foreign_pixel", sample_value(level + 1, *foreign_pixel)),
+                field(level + 1, "finding", finding_value(*finding)),
+            ],
+        ),
+        CheckPayload::RegionPainted {
+            ground_rgba,
+            bounds,
+            first_painted,
+            finding,
+        } => render_object(
+            level,
+            vec![
+                field(level + 1, "ground_rgba", rgba_value(*ground_rgba)),
+                field(level + 1, "bounds", render_rect(level + 1, *bounds)),
+                field(level + 1, "first_painted", sample_value(level + 1, *first_painted)),
+                field(level + 1, "finding", finding_value(*finding)),
             ],
         ),
     }

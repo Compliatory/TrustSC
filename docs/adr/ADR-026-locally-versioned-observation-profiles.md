@@ -19,7 +19,9 @@ of what it computes. The shared rules referred to below are `MEDUI-PROFILE-RENDE
 at the pinned commit. That profile is still a candidate upstream, and this record claims no support
 for it.
 
-This ADR changes no code. It describes `crates/trustsc-ui-verify` as it stands.
+As first written this ADR changed no code: §1 to §6 describe the six checks that existed then.
+§7, added with [#78](https://github.com/Compliatory/TrustSC/issues/78), records the three checks
+added beside them.
 
 ## Decision
 
@@ -240,6 +242,101 @@ Delivered by #79, not by this ADR:
 
 Under the table of §1, none of the six existing checks carries a `candidate_profile`.
 
+### 7. Ground-based checks (amendment, #78)
+
+| Check (`CheckKind`) | Report `kind` | Profile | Shared rule mapping |
+|---|---|---|---|
+| `ExtentEquality` | `extent_equality` | `trustsc.local/extent-equality` v1 | `extent-equality/1` (R01) |
+| `TintComposition` | `tint_composition` | `trustsc.local/tint-composition` v1 | `tint-composition/1` (R03) |
+| `RegionPainted` | `region_painted` | `trustsc.local/region-painted` v1 | none |
+
+The mapping makes the two rules candidates for `candidate_profile` (§6). It is not a claim of
+support for `MEDUI-PROFILE-RENDERED` by the product checks, and #78 writes no identity to reports.
+The source is `crates/trustsc-ui-verify/src/painted.rs`.
+
+#### 7.1 Common definitions
+
+- **Ground**: one RGBA value per node, supplied by the caller. It is never read from the frame and
+  never the tint. `--verify-ui` resolves it in `resolve_ground`
+  (`adapters/trustsc-vulkan-winit/src/verify.rs`): the theme colour of the last `Panel`, in node
+  order, containing the whole node, else the clear colour. A later `Panel` covering only part of
+  the node, or an unresolved panel token, stops the run. Without a supplied ground none of the
+  three checks is emitted.
+- **Painted**: at least one of the four channels differs from the ground, by any amount. The
+  threshold of §2.1 is not used.
+- **Region**: every pixel of the rectangle. If the rectangle is not wholly inside the frame, or the
+  buffer does not hold all of it, the finding is `region_outside_frame`.
+- A check passes exactly when it has no finding.
+
+#### 7.2 `trustsc.local/extent-equality` v1
+
+The rectangle is the golden rectangle. The measured ink is the smallest rectangle holding every
+painted pixel **of the region**. Findings, in this order: `region_outside_frame`,
+`nothing_painted`, `bounds_differ` (measured ink differs from the golden rectangle in any
+coordinate).
+
+Payload: ground, golden rectangle, measured ink or `null`, finding.
+
+R01 judges a measured ink rectangle and prescribes no segmentation. The segmentation of this
+version looks **only inside the golden rectangle**, as MduX `goldenBounds` does. A content moved by
+one pixel fails because it leaves an inset on one side. Ink beyond the rectangle is not measured:
+a content that covers the whole rectangle and also spills out of it passes. A wider search would
+be a new version.
+
+#### 7.3 `trustsc.local/tint-composition` v1
+
+The rectangle is the golden rectangle and the tint is the theme byte colour (§2.1) of the golden
+reference's colour token. With `n` composites (§7.5), findings in this order:
+`no_tint_to_compare` (no token, or one that does not resolve), `region_outside_frame`,
+`nothing_painted`, `foreign_colour` (the first painted pixel, row-major, for which
+`arithmetic::could_be_blend(pixel, ground, tint, n)` is false), `tint_absent` (no painted pixel
+equals the tint in all four channels).
+
+Payload: ground, tint or `null`, composites, the foreign pixel or `null`, finding.
+
+The samples of R03 are the pixels of the region: unpainted ones are the coverage-0 blend, so
+leaving them out of the loop changes nothing, and a frame with none painted fails because the tint
+is absent. Ground and tint are opaque here, as `could_be_blend` requires. Two cases are stricter
+than R03: a pixel that is not opaque is judged on alpha too, and a tint equal to the ground finds
+nothing painted.
+
+#### 7.4 `trustsc.local/region-painted` v1
+
+The rectangle is the node's bounds. Findings: `region_outside_frame`, `nothing_painted`. It says
+only that something differs from the ground: not what, how much or where. A `TextInput` paints its
+own field face, so it passes with no text in it.
+
+Payload: ground, bounds, the first painted pixel (row-major) or `null`, finding.
+
+#### 7.5 Applicability per node kind
+
+`ExtentEquality` needs a golden reference asking for `Bounds`, `TintComposition` one asking for
+`ColorHash`. `RegionPainted` needs a capture a scenario drives (`--verify-ui`: scenario step
+captures, not the base capture). Changing this table, or a composite count, changes which
+obligations exist or their outcome; a changed count is a new version.
+
+| Node kind | `ExtentEquality` | `TintComposition` (composites) | `RegionPainted` |
+|---|---|---|---|
+| `Button`, `CriticalButton` | yes: the face fills the rectangle | no: face and label are two colours, so label pixels are foreign to a blend of ground and face tint | no: static |
+| `Image` | yes: static, and the baked asset's extent is its rectangle | no: no colour token (the compiler refuses `ColorHash`) | no: static |
+| `Label` | no: the rectangle is a text budget sized for every locale, larger than any one run's ink | yes (1: glyphs over a solid ground) | no: static |
+| `NumericDisplay` | no: dynamic content | no: dynamic content | yes |
+| `Clock` | no: dynamic content | no: dynamic content | yes |
+| `TextInput` | no: dynamic content | no: dynamic content | yes |
+| `SignalTrace`, `VulkanViewport` | no: dynamic content | no: dynamic content | yes |
+| `StatusIndicator` | no: dynamic content | no: dynamic content | no: not among the data-driven kinds #78 names |
+| `Panel` | no: no golden reference | no: no golden reference | no |
+
+No kind needs two composites today: no `TintComposition` node is drawn over a tinted field.
+
+Measured on lavapipe for the exclusions, with the checks forced onto every golden node of the two
+example screens: every `Label` failed `bounds_differ` (for example `patient-id-caption`, 81x12
+painted in a 200x24 rectangle), and `hello-world-label` (a `CriticalButton`) failed
+`foreign_colour`. A `Label` golden cannot be tightened to its ink, which differs by locale.
+
+`patient-id-caption` in `neurosense.medui` now asks for `ColorHash`, so that `TintComposition` runs
+on a rendered frame: neither example had a static node of an applicable kind asking for it.
+
 ## Justification
 
 ```json
@@ -251,6 +348,7 @@ Under the table of §1, none of the six existing checks carries a `candidate_pro
   "evidence_refs": [
     "crates/trustsc-ui-verify/src/checks.rs",
     "crates/trustsc-ui-verify/src/contrast.rs",
+    "crates/trustsc-ui-verify/src/painted.rs",
     "crates/trustsc-ui-verify/src/lib.rs",
     "docs/adr/ADR-016-automated-ui-verification-and-manual-generation.md"
   ]
@@ -261,7 +359,7 @@ This is engineering traceability, not a certification or validation claim.
 
 ## Known limits of version 1
 
-Recording the arithmetic shows where a check is weaker than its name suggests. Version 1 records
+The limits of the ground-based checks are stated in §7. For the six checks of §2, recording the arithmetic shows where a check is weaker than its name suggests. Version 1 records
 these as they are; changing any of them is a new version.
 
 - `ink-containment` ignores every pixel inside another node's rectangle, `Panel` underlays included.
@@ -285,8 +383,8 @@ these as they are; changing any of them is a new version.
 ## Consequences
 
 - Every later change to a predicate has a visible cost: a new version and an amendment here.
-- Derived shared evidence (#79) cannot be built from the existing checks; it depends on the
-  predicates #78 adds, and on a separate decision for R02 and R04.
+- Derived shared evidence (#79) cannot be built from the six checks of §1; it uses the predicates
+  of §7 for R01 and R03, and needs a separate decision for R02 and R04.
 - `trustsc.local/*` ids will need a reviewed migration if shared identifiers ever cover these
   observations.
 

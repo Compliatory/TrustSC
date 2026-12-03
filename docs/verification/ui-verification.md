@@ -82,6 +82,32 @@ driver-level antialiasing/rounding differences between backends.
 | `ink_containment` | Zero ink pixels found outside a node's own bounds within an 8px margin, excluding pixels that fall inside an adjacent node's own (ADR-014-disjoint) bounds. | Every compiled node | 8px search margin |
 | `text_contrast` | The best tenth of a text node's drawn pixels, and at least eight, reaches 4.5:1 (WCAG 2 ratio, provisional) against its local background. An empty text input is skipped. | Every node that draws text | ratio ≥ 4.5 |
 
+### Ground-based checks (every backend, every run)
+
+These three call a pixel *painted* when it differs in any channel from the **ground**, which the
+driver takes from the compiled screen (the colour of the `Panel` under the node, else the clear
+colour) and never from the frame. Their exact arithmetic is
+[ADR-026 §7](../adr/ADR-026-locally-versioned-observation-profiles.md).
+
+| Check | What it measures | Applies to | Findings |
+|---|---|---|---|
+| `extent_equality` | The painted extent inside the golden rectangle equals that rectangle. | `Bounds` golden references of `Button`, `CriticalButton`, `Image` | `region_outside_frame`, `nothing_painted`, `bounds_differ` |
+| `tint_composition` | Every painted pixel of the golden rectangle could be a blend of the ground and the colour token (one UNORM step allowed), and one pixel is exactly the tint. | `ColorHash` golden references of `Label` | `no_tint_to_compare`, `region_outside_frame`, `nothing_painted`, `foreign_colour`, `tint_absent` |
+| `region_painted` | At least one pixel of the node differs from the ground. | `SignalTrace`, `VulkanViewport`, `NumericDisplay`, `Clock`, `TextInput`, in scenario step captures only | `region_outside_frame`, `nothing_painted` |
+
+Their limits:
+
+- `extent_equality` does not look outside the rectangle: content that fills it and also spills out
+  passes. It judges extent only, not what fills it, so a wrong image of the right size passes.
+- It is not run on `Label`, whose rectangle is a text budget larger than the ink of any one locale.
+- `tint_composition` is not run on buttons, which paint two colours, nor on dynamic content. It
+  does not know which glyphs were drawn: any shape in the right tint that reaches full coverage
+  passes.
+- `region_painted` is the weakest claim: not what was drawn. A `TextInput` passes on its own field
+  face with no text. A screen without scenarios gets no `region_painted` check, so `hello_world`'s
+  viewport is not covered by it.
+- The ground is a single colour: the run stops if a node lies partly on a panel.
+
 ### Tier 2: `color_hash` (exact, lavapipe-only)
 
 `ColorHash` is a SHA-256 of the golden rect's raw RGBA bytes at the authored extent — an *exact*
@@ -149,10 +175,10 @@ Each entry in `checks[]`:
 |---|---|
 | `check_id` | `"<node-id>::<check-kind>"`, or `"<scenario-id>::<step-label>::<node-id>::<check-kind>"` for a scenario-step check |
 | `node_id` | the compiled node this check ran against |
-| `kind` | one of `golden_bounds`, `chrome_color`, `text_presence`, `ink_containment`, `text_contrast`, `color_hash` |
+| `kind` | one of `golden_bounds`, `chrome_color`, `text_presence`, `ink_containment`, `text_contrast`, `color_hash`, `extent_equality`, `tint_composition`, `region_painted` |
 | `requirement_id` | the node's `requirement:` property, or `null` for kinds that don't declare one (e.g. `VulkanViewport`) |
 | `outcome` | `pass`, `fail`, or `no_baseline` (`color_hash` only) |
-| `payload` | outcome-specific measured/expected values — shape varies by `kind`, see the worked example below |
+| `payload` | outcome-specific measured/expected values — shape varies by `kind`, see the worked example below; the three ground-based checks also carry `finding` (`null` on a pass) |
 
 `trace_rows[]` joins governed requirements to their verifications and the concrete checks that
 exercised them: `requirement_id`, `verification_ids[]` (from
@@ -164,8 +190,8 @@ pixels, exercised exactly which requirement.
 ### Worked example
 
 Produced by `cargo run -p hello_world -- --verify-ui=generated/verification --locales=en-US` on a
-real GPU backend (trimmed to two checks; a real report has one entry per applicable check per
-node):
+real GPU backend (trimmed to two checks, and predating the ground-based ones; a real report has one
+entry per applicable check per node):
 
 ```json
 {
