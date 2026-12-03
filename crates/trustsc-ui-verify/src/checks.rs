@@ -473,14 +473,12 @@ fn most_frequent_color(bounds: Rect, frame: &FramePixels) -> Option<[u8; 4]> {
 /// `None` for nodes that draw no text, and for a `TextInput` showing nothing. Any other text node
 /// with no pixel standing out fails.
 ///
-/// A control's face changes with its state (pressed button, focused field), so for `Button`,
-/// `CriticalButton` and `TextInput` the background is measured (the most frequent color in the
-/// bounds) instead of derived from tokens. A `TextInput` is empty only if nothing at all stands on
-/// its fill, however faintly, apart from the caret: that solid quad in the declared `color` is not
-/// text and must not vouch for it.
+/// The background is measured, as the most frequent color in the node's bounds, never derived from
+/// tokens: a pressed button, a focused field or a wrongly filled panel is judged as displayed. A
+/// `TextInput` is empty only if nothing at all stands on its fill, however faintly, apart from the
+/// caret: that solid quad in the declared `color` is not text and must not vouch for it.
 pub(crate) fn text_contrast_check(
     node: &CompiledNode,
-    all_nodes: &[CompiledNode],
     frame: &FramePixels,
     expectations: &FrameExpectations,
     requirement_id: Option<String>,
@@ -501,15 +499,15 @@ pub(crate) fn text_contrast_check(
 
     let bounds = node.bounds;
     let fallback = expectations.background_rgba();
-    let (face, caret) = match node.kind {
-        CompiledNodeKind::TextInput(specification) => (
-            most_frequent_color(bounds, frame),
-            resolve_color_token(specification.color_token).map(theme_bytes),
-        ),
-        CompiledNodeKind::Button(_) | CompiledNodeKind::CriticalButton(_) => {
-            (most_frequent_color(bounds, frame), None)
+    let Some(background) = most_frequent_color(bounds, frame) else {
+        // Entirely outside the frame: nothing was drawn where this text belongs.
+        return Some(text_contrast_result(node, requirement_id, 100, fallback, fallback));
+    };
+    let caret = match node.kind {
+        CompiledNodeKind::TextInput(specification) => {
+            resolve_color_token(specification.color_token).map(theme_bytes)
         }
-        _ => (None, None),
+        _ => None,
     };
     // (ratio, pixel, background) of every drawn pixel, however faint: ranking only those past the
     // ink threshold would leave a few bright strays as the whole sample of otherwise faint text.
@@ -522,8 +520,6 @@ pub(crate) fn text_contrast_check(
             if caret.is_some_and(|caret| channelwise_max_delta(pixel, caret) <= CHROME_TOLERANCE) {
                 continue;
             }
-            let background =
-                face.unwrap_or_else(|| local_background_at(x, y, all_nodes, fallback));
             if channelwise_max_delta(pixel, background) > CHROME_TOLERANCE {
                 ink.push((contrast_ratio_x100(pixel, background), pixel, background));
             }
@@ -540,7 +536,23 @@ pub(crate) fn text_contrast_check(
         .copied()
         .unwrap_or((100, fallback, fallback));
 
-    Some(CheckResult {
+    Some(text_contrast_result(
+        node,
+        requirement_id,
+        ratio_x100,
+        foreground_rgba,
+        background_rgba,
+    ))
+}
+
+fn text_contrast_result(
+    node: &CompiledNode,
+    requirement_id: Option<String>,
+    ratio_x100: u32,
+    foreground_rgba: [u8; 4],
+    background_rgba: [u8; 4],
+) -> CheckResult {
+    CheckResult {
         check_id: format!("{}::text_contrast", node.id),
         node_id: node.id.to_string(),
         kind: CheckKind::TextContrast,
@@ -556,7 +568,7 @@ pub(crate) fn text_contrast_check(
             ratio_x100,
             minimum_x100: MIN_TEXT_CONTRAST_X100,
         },
-    })
+    }
 }
 
 /// Zero ink pixels outside `node`'s own bounds within a margin, except pixels that fall inside

@@ -700,9 +700,8 @@ fn contrast_of(background: [u8; 4], glyph: Option<[u8; 4]>, node: &CompiledNode)
     if let Some(glyph) = glyph {
         builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
     }
-    let nodes = [node.clone()];
     let expectations = FrameExpectations::new(background);
-    let result = crate::checks::text_contrast_check(node, &nodes, &builder.frame(), &expectations, None)?;
+    let result = crate::checks::text_contrast_check(node, &builder.frame(), &expectations, None)?;
     match result.payload {
         CheckPayload::TextContrast { ratio_x100, .. } => Some((result.outcome, ratio_x100)),
         other => panic!("expected TextContrast payload, got {other:?}"),
@@ -737,11 +736,10 @@ fn one_bright_pixel_cannot_vouch_for_faint_text() {
     // Fainter than the ink threshold, plus eight bright strays: still not legible.
     builder.fill_rect(Rect { x: 20, y: 12, width: 30, height: 12 }, [20, 28, 46, 255]);
     builder.fill_rect(Rect { x: 70, y: 15, width: 8, height: 1 }, [255, 255, 255, 255]);
-    let nodes = [label.clone()];
     let expectations = FrameExpectations::new(background);
 
     let result =
-        crate::checks::text_contrast_check(&label, &nodes, &builder.frame(), &expectations, None)
+        crate::checks::text_contrast_check(&label, &builder.frame(), &expectations, None)
             .expect("a text node");
 
     assert_eq!(result.outcome, CheckOutcome::Fail);
@@ -764,11 +762,10 @@ fn a_pressed_button_is_judged_against_the_face_it_shows() {
     let mut builder = FrameBuilder::new(200, 100, background);
     builder.fill_rect(bounds, [29, 78, 153, 255]);
     builder.fill_rect(Rect { x: 40, y: 20, width: 5, height: 10 }, [247, 250, 255, 255]);
-    let nodes = [button.clone()];
     let expectations = FrameExpectations::new(background);
 
     let result =
-        crate::checks::text_contrast_check(&button, &nodes, &builder.frame(), &expectations, None)
+        crate::checks::text_contrast_check(&button, &builder.frame(), &expectations, None)
             .expect("a text node");
 
     assert_eq!(result.outcome, CheckOutcome::Pass);
@@ -798,11 +795,10 @@ fn a_small_button_is_still_judged_against_its_own_face() {
     let mut builder = FrameBuilder::new(200, 100, background);
     builder.fill_rect(bounds, [240, 245, 255, 255]);
     builder.fill_rect(Rect { x: 20, y: 12, width: 5, height: 10 }, [255, 255, 255, 255]);
-    let nodes = [button.clone()];
     let expectations = FrameExpectations::new(background);
 
     let result =
-        crate::checks::text_contrast_check(&button, &nodes, &builder.frame(), &expectations, None)
+        crate::checks::text_contrast_check(&button, &builder.frame(), &expectations, None)
             .expect("a text node");
 
     assert_eq!(result.outcome, CheckOutcome::Fail);
@@ -831,9 +827,8 @@ fn text_contrast_of_an_input_ignores_the_caret_and_follows_the_focused_fill() {
         if let Some(glyph) = glyph {
             builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
         }
-        let nodes = [input.clone()];
-        let expectations = FrameExpectations::new([31, 46, 89, 255]);
-        crate::checks::text_contrast_check(&input, &nodes, &builder.frame(), &expectations, None)
+            let expectations = FrameExpectations::new([31, 46, 89, 255]);
+        crate::checks::text_contrast_check(&input, &builder.frame(), &expectations, None)
             .map(|result| result.outcome)
     };
 

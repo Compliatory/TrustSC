@@ -160,3 +160,11 @@ fn rejects_a_section_id_that_would_escape_the_image_directory() {
     let escaping = MANUAL.replace("id = \"overview\"", "id = \"../overview\"");
     assert!(failure("escape", &escaping).contains("must be unique"));
 }
+
+#[test]
+fn a_downscaled_region_covers_every_pixel_the_node_touches() {
+    let bounds = Bounds { x: 3, y: 4, width: 4, height: 1 };
+    let region = scaled_region(&bounds, 2);
+    assert_eq!((region.x, region.width), (1, 3));
+    assert_eq!((region.y, region.height), (2, 1));
+}

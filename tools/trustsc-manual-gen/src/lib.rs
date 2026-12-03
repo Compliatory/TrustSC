@@ -303,12 +303,7 @@ fn render_locale(
 
         let mut legend = String::new();
         let scale = i64::from(divisor);
-        let region_of = |bounds: &Bounds| Region {
-            x: i64::from(bounds.x) / scale,
-            y: i64::from(bounds.y) / scale,
-            width: i64::from(bounds.width) / scale,
-            height: i64::from(bounds.height) / scale,
-        };
+        let region_of = |bounds: &Bounds| scaled_region(bounds, scale);
         let node_regions: Vec<Region> = index
             .nodes
             .iter()
@@ -417,6 +412,18 @@ fn remove_undeclared_locales(manual: &Manual, out_dir: &Path) -> Result<(), Stri
         let _ = fs::remove_dir(&locale_dir);
     }
     Ok(())
+}
+
+/// The output pixels a node touches after downscaling: the near edge rounds down and the far edge
+/// up, so an outline drawn around the region never lands on the node itself.
+fn scaled_region(bounds: &Bounds, scale: i64) -> Region {
+    let span = |start: i64, length: i64| {
+        let near = start.div_euclid(scale);
+        (near, (start + length + scale - 1).div_euclid(scale) - near)
+    };
+    let (x, width) = span(i64::from(bounds.x), i64::from(bounds.width));
+    let (y, height) = span(i64::from(bounds.y), i64::from(bounds.height));
+    Region { x, y, width, height }
 }
 
 /// Removes exactly the images the previous run's `manual.md` embeds, so a renamed section leaves

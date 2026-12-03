@@ -102,8 +102,9 @@ vocabulary:
   local background. It judges the
   rendered bytes, so a color the renderer ignores is caught as surely as a badly chosen one. The
   threshold is provisional pending domain review; it is not a conformance claim. An empty text
-  input is skipped; any other text node showing nothing fails. A text input's background is
-  measured from the frame, since its fill changes with focus, and its caret is not counted as text.
+  input is skipped; any other text node showing nothing fails. The
+  background is measured from the frame (the most frequent color in the node's bounds), not derived
+  from tokens, and a text input's caret is not counted as text.
 - **ColorHash** — defined for the first time (§3).
 
 The crate also owns `emit_report_json(&VerificationReport) -> String`: a hand-rolled,

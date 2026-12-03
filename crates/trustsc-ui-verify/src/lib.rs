@@ -280,7 +280,6 @@ pub fn verify_frame(
 
         if let Some(result) = checks::text_contrast_check(
             node,
-            screen.nodes,
             &frame,
             expectations,
             requirement_id.clone(),
