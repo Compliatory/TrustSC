@@ -804,7 +804,7 @@ mod tests {
                 assert_eq!(body["code"], code, "{file}: {body}");
                 if code == "MEDUI-E004" {
                     assert_eq!(body["diagnostics"][0]["line"], 2);
-                    assert_eq!(body["diagnostics"][0]["column"], 0);
+                    assert!(body["diagnostics"][0]["column"].as_u64() > Some(0), "{file}: {body}");
                 }
             }
         }
@@ -1005,9 +1005,9 @@ mod tests {
         let diagnostics = body["diagnostics"].as_array().expect("diagnostics array");
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0]["line"], json!(2));
-        // In-memory source has a placeholder path, and an unknown column is 0 rather than null.
+        // In-memory source has a placeholder path; the column points at the unsupported kind.
         assert_eq!(diagnostics[0]["file"], json!("<memory>"));
-        assert_eq!(diagnostics[0]["column"], json!(0));
+        assert_eq!(diagnostics[0]["column"], json!(9));
         assert_eq!(diagnostics[0]["severity"], json!("error"));
     }
 

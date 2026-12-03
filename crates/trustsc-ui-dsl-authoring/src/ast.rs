@@ -5,6 +5,7 @@
 //! plain owned data (`String`/`Vec`-based) with `Clone, Debug, Eq, PartialEq` so a tool can diff,
 //! hash, or round-trip them freely.
 
+use crate::SourceSpans;
 use trustsc_ui::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -33,6 +34,8 @@ pub struct ScreenDefinition {
     /// configured surface.
     pub declared_surface: Option<(u32, u32)>,
     pub items: Vec<ScreenItem>,
+    /// Source positions of the header, `layout` and `surface`; ignored by equality.
+    pub spans: SourceSpans,
 }
 
 /// A top-level entry in the screen flow: either a leaf component, or a `Row` container laying
@@ -51,6 +54,8 @@ pub struct RowDefinition {
     /// Optional background color token: emits a synthetic Panel node spanning the row.
     pub background: Option<String>,
     pub children: Vec<NodeDefinition>,
+    /// Source positions; ignored by equality.
+    pub spans: SourceSpans,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -62,6 +67,8 @@ pub struct NodeDefinition {
     pub position: Option<(u32, u32)>,
     pub kind: NodeKind,
     pub safety_critical: Option<SafetyCriticalDefinition>,
+    /// Source positions; ignored by equality.
+    pub spans: SourceSpans,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

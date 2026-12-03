@@ -63,10 +63,8 @@ fn a_valid_screen_prints_ok_and_exits_zero() {
 
 #[test]
 fn an_unknown_color_token_prints_the_diagnostic_and_exits_nonzero() {
-    // A semantic error caught during compilation (post-parse), not a syntax error — its
-    // diagnostic has no line number (only *parse*-time diagnostics carry one; see
-    // `Diagnostic::from_validation_error`'s doc comment), so this test only checks the message.
-    // The next test covers the line-number path with a genuine syntax error.
+    // A semantic error caught during compilation (post-parse), not a syntax error: it points at
+    // the offending value just as a parse error does.
     let original = std::fs::read_to_string(repo_root().join("examples/hello_world/hello_world.medui"))
         .expect("hello_world.medui should read");
     let broken = original.replace("Theme.Colors.PrimaryAction", "Theme.Colors.NotARealToken");
@@ -78,14 +76,21 @@ fn an_unknown_color_token_prints_the_diagnostic_and_exits_nonzero() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("NotARealToken"), "stderr was: {stderr}");
+    let (index, line) = broken
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("NotARealToken"))
+        .expect("the broken line should exist");
+    let column = line.find("Theme.").expect("the token should start the value") + 1;
+    let position = format!(" {}:{column}: ", index + 1);
+    assert!(stderr.contains(&position), "expected {position:?} in: {stderr}");
 }
 
 #[test]
 fn a_syntax_error_prints_the_diagnostic_with_its_line_and_exits_nonzero() {
     let original = std::fs::read_to_string(repo_root().join("examples/hello_world/hello_world.medui"))
         .expect("hello_world.medui should read");
-    // An id containing a space is a parse-time error (`parse_identifier` rejects it), which
-    // — unlike the semantic color-token error above — does carry a line number.
+    // A second token after a complete value is a parse-time error.
     let broken = original.replace("hello-world-label", "hello world label");
     assert_ne!(original, broken, "the replacement should have matched something");
 
@@ -94,7 +99,7 @@ fn a_syntax_error_prints_the_diagnostic_with_its_line_and_exits_nonzero() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("unsupported characters"), "stderr was: {stderr}");
+    assert!(stderr.contains("expected `;`"), "stderr was: {stderr}");
     assert!(stderr.contains("line "), "stderr should carry a line number, was: {stderr}");
 }
 
@@ -257,5 +262,5 @@ fn invalid_utf8_is_a_positioned_encoding_diagnostic_not_an_io_failure() {
     let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(envelope["findings"][0]["code"], "MEDUI-E004");
     assert_eq!(envelope["findings"][0]["line"], 2);
-    assert_eq!(envelope["findings"][0]["column"], 0);
+    assert_eq!(envelope["findings"][0]["column"], 1);
 }
