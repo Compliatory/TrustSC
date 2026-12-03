@@ -327,6 +327,17 @@ obligations exist or their outcome; a changed count is a new version.
 | `StatusIndicator` | no: dynamic content | no: dynamic content | no: not among the data-driven kinds #78 names |
 | `Panel` | no: no golden reference | no: no golden reference | no |
 
+"Driven" is a property of the capture, not of the data: every node of the listed kinds is checked in
+every scenario step capture, whether or not that scenario fed its source, so the set of obligations
+does not depend on run data. The renderer paints each of these kinds even unfed (a flat trace or
+grid, a zero, a field face), so a pass does not show that the scenario exercised the node.
+
+`ExtentEquality` on `Image` requires an asset that paints all four of its edges. One with a margin
+that is transparent, or equal to its ground, fails `bounds_differ`; the compiler ties the rectangle
+to the asset's size, so the remedy is to crop the asset.
+
+A ground is resolved only for nodes to which one of the three checks can apply.
+
 No kind needs two composites today: no `TintComposition` node is drawn over a tinted field.
 
 Measured on lavapipe for the exclusions, with the checks forced onto every golden node of the two

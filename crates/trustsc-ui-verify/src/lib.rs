@@ -29,7 +29,7 @@ use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
 pub use capture_index::{CaptureEntry, CaptureIndex, CaptureNode, emit_capture_index_json};
 pub use report::{ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
 pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
-pub use painted::Finding;
+pub use painted::{Finding, needs_ground};
 pub use sha256::sha256_hex;
 
 /// This crate's identity as recorded in every [`VerificationReport`] it produces — `tool_version`

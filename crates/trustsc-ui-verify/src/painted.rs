@@ -4,7 +4,10 @@
 //! A pixel is *painted* when it differs, in any channel, from the ground the caller supplies for the
 //! node. The ground is never read from the frame and never the tint.
 
-use trustsc_ui::{CompiledNode, CompiledNodeKind, GoldenReferenceEntry, Rect, resolve_color_token};
+use trustsc_ui::{
+    CompiledNode, CompiledNodeKind, CompiledScreenPackage, CvCheckKind, GoldenReferenceEntry, Rect,
+    resolve_color_token,
+};
 
 use crate::arithmetic::could_be_blend;
 use crate::checks::theme_bytes;
@@ -38,6 +41,20 @@ impl Finding {
             Finding::TintAbsent => "tint_absent",
         }
     }
+}
+
+/// Whether any ground-based check can apply to `node`, so that its ground has to be resolved.
+/// `driven_captures` says whether the run has captures in which scenarios drive content.
+pub fn needs_ground(screen: &CompiledScreenPackage, node: &CompiledNode, driven_captures: bool) -> bool {
+    let asks = |check: CvCheckKind| {
+        screen
+            .golden_references
+            .iter()
+            .any(|entry| entry.node_id == node.id && entry.cv_checks.contains(&check))
+    };
+    (driven_captures && region_painted_applies(&node.kind))
+        || (asks(CvCheckKind::Bounds) && extent_equality_applies(&node.kind))
+        || (asks(CvCheckKind::ColorHash) && tint_composites(&node.kind).is_some())
 }
 
 /// Whether `ExtentEquality` applies: the kinds whose static content fills their rectangle.

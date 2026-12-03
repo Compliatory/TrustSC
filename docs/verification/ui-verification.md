@@ -99,14 +99,15 @@ Their limits:
 
 - `extent_equality` does not look outside the rectangle: content that fills it and also spills out
   passes. It judges extent only, not what fills it, so a wrong image of the right size passes.
+- An image asset whose margin is transparent or equal to the ground fails it; crop the asset.
 - It is not run on `Label`, whose rectangle is a text budget larger than the ink of any one locale.
 - `tint_composition` is not run on buttons, which paint two colours, nor on dynamic content. It
   does not know which glyphs were drawn: any shape in the right tint that reaches full coverage
   passes.
 - `region_painted` is the weakest claim: not what was drawn. A `TextInput` passes on its own field
-  face with no text. A screen without scenarios gets no `region_painted` check, so `hello_world`'s
+  face with no text, and an unfed trace or viewport passes on its flat drawing. A screen without scenarios gets no `region_painted` check, so `hello_world`'s
   viewport is not covered by it.
-- The ground is a single colour: the run stops if a node lies partly on a panel.
+- The ground is a single colour: the run stops if a node that needs one lies partly on a panel.
 
 ### Tier 2: `color_hash` (exact, lavapipe-only)
 

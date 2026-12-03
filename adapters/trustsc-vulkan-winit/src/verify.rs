@@ -16,7 +16,8 @@ use trustsc::screen_text::ScreenTextLayout;
 use trustsc::verify_scenario::{ScenarioScript, ScenarioTrace, run_scenario};
 use trustsc_ui_verify::{
     CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, ScenarioTraceRow,
-    TOOL_NAME, TOOL_VERSION, VerificationReport, emit_report_json, sha256_hex, verify_frame,
+    TOOL_NAME, TOOL_VERSION, VerificationReport, emit_report_json, needs_ground, sha256_hex,
+    verify_frame,
 };
 
 use crate::offscreen::OffscreenRenderer;
@@ -160,13 +161,16 @@ pub(crate) fn run_verify(
             expectations = expectations.with_color_hash_baseline(node_id.clone(), hex.clone());
         }
 
+        let driven_captures = scenario_logic.is_some() && !scenarios_to_run.is_empty();
         for node in screen.nodes {
-            if !matches!(node.kind, CompiledNodeKind::Panel(_)) {
+            if needs_ground(screen, node, driven_captures) {
                 let ground = resolve_ground(screen.nodes, node, clear_color_bytes())?;
                 expectations = expectations.with_ground(node.id, ground);
             }
         }
-        // A scenario capture's data-driven content is fed by the application's replayed logic.
+        // In a scenario capture the application's replayed logic feeds the data-driven content. Every
+        // node is declared driven, whatever the scenario fed, so that the set of checks does not
+        // depend on run data; the engine keeps the kinds ADR-026 lists.
         let mut driven_expectations = expectations.clone();
         for node in screen.nodes {
             driven_expectations = driven_expectations.with_driven_node(node.id);

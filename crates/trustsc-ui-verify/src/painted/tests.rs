@@ -231,6 +231,17 @@ fn verify_frame_applies_each_check_to_its_node_kinds_only() {
 }
 
 #[test]
+fn a_ground_is_needed_only_where_a_check_can_apply() {
+    let needed = |screen: &CompiledScreenPackage, driven| {
+        NODES.iter().map(|node| needs_ground(screen, node, driven)).collect::<Vec<_>>()
+    };
+    assert_eq!(needed(&SCREEN, false), [true, true, false]);
+    assert_eq!(needed(&SCREEN, true), [true, true, true]);
+    let unreferenced = CompiledScreenPackage { golden_references: &[], ..SCREEN };
+    assert_eq!(needed(&unreferenced, true), [false, false, true]);
+}
+
+#[test]
 fn region_painted_needs_one_pixel_off_the_ground() {
     let node = &NODES[2];
     let blank = frame_with(&[]);
