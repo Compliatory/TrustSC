@@ -11,3 +11,16 @@ capabilities = ["syntax", "semantics", "layout", "safety"]
 # carries its 1-based line and UTF-8 byte column. The contract checks this declaration against the
 # pinned position of every claimed case.
 positions = "full"
+# Local dictionary extensions (ADR-025): what TrustSC accepts or emits and the release pinned above
+# does not define. One comment line per entry: the label keyword and a colon, the entry, then its
+# proposal reference, separated by single spaces. A comment, because the pinned manifest schema
+# refuses unknown keys (Compliatory/MedUI#33 proposes one). An entry is `Component`,
+# `Component.field`, `Component.field=Member` or `TRUSTSC-X###`, is no part of any claim above, and
+# must also appear in docs/dsl/conformance.md and docs/dsl/component-inventory.json.
+# local-extension: TRUSTSC-X001 TrustSC-DRAFT-DIAG
+# local-extension: TRUSTSC-X002 TrustSC-DRAFT-DIAG
+# local-extension: TRUSTSC-X003 TrustSC-DRAFT-DIAG
+# local-extension: TRUSTSC-X004 TrustSC-DRAFT-DIAG
+# local-extension: TRUSTSC-X005 TrustSC-DRAFT-DIAG
+# local-extension: TRUSTSC-X006 TrustSC-DRAFT-DIAG
+# local-extension: TRUSTSC-X007 TrustSC-DRAFT-DIAG

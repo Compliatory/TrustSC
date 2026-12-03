@@ -53,6 +53,15 @@ impl Diagnostic {
     }
 }
 
+/// Declares the constants and their list together, so that the list cannot fall behind.
+macro_rules! codes {
+    ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
+        $($(#[$doc])* pub const $name: &str = $value;)*
+        /// Every code of this registry, for comparison with the contract's or the local labels.
+        pub const ALL: &[&str] = &[$($name),*];
+    };
+}
+
 /// The `MEDUI-E###` identities from the pinned contract's `spec/diagnostics.md`, named by meaning
 /// so a raise site reads as the condition it detects.
 ///
@@ -63,15 +72,6 @@ impl Diagnostic {
 ///
 /// See `docs/dsl/conformance.md` for the coverage limits at the pinned contract.
 pub mod code {
-    /// Declares the constants and their list together, so that the list cannot fall behind.
-    macro_rules! codes {
-        ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
-            $($(#[$doc])* pub const $name: &str = $value;)*
-            /// Every code this crate declares, for comparison with the contract's registry.
-            pub const ALL: &[&str] = &[$($name),*];
-        };
-    }
-
     codes! {
         /// `MEDUI-E003` — the `.medui` source could not be read.
         SOURCE_UNREADABLE = "MEDUI-E003";
@@ -125,22 +125,24 @@ pub mod code {
 /// TrustSC-local conditions the pinned contract does not register. Each is a local extension: it
 /// is part of no conformance claim and never borrows or shadows a `MEDUI-E` number. The shared
 /// diagnostic envelope prints it unchanged, although the pinned `diagnostic.schema.json` only
-/// admits `MEDUI-E` codes.
+/// admits `MEDUI-E` codes. Every code here is labelled as `docs/dsl/conformance.md` describes.
 pub mod local_code {
-    /// The screen `layout` kind is not supported (the contract leaves this unassigned).
-    pub const UNSUPPORTED_LAYOUT: &str = "TRUSTSC-X001";
-    /// A numeric template identifier is defined by more than one display package.
-    pub const AMBIGUOUS_TEMPLATE: &str = "TRUSTSC-X002";
-    /// An `Image` node's size differs from the image's intrinsic size.
-    pub const IMAGE_SIZE_MISMATCH: &str = "TRUSTSC-X003";
-    /// `states` and `colors` of a `StatusIndicator` differ in length.
-    pub const STATE_COLOR_COUNT_MISMATCH: &str = "TRUSTSC-X004";
-    /// The build's surface is empty or disagrees with the screen's `surface:` declaration.
-    pub const SURFACE_CONFIGURATION: &str = "TRUSTSC-X005";
-    /// A baked package the compiler needs cannot be loaded, is incomplete or is inconsistent.
-    pub const UNUSABLE_PACKAGE: &str = "TRUSTSC-X006";
-    /// The generated module cannot be written.
-    pub const OUTPUT_UNWRITABLE: &str = "TRUSTSC-X007";
+    codes! {
+        /// The screen `layout` kind is not supported (the contract leaves this unassigned).
+        UNSUPPORTED_LAYOUT = "TRUSTSC-X001";
+        /// A numeric template identifier is defined by more than one display package.
+        AMBIGUOUS_TEMPLATE = "TRUSTSC-X002";
+        /// An `Image` node's size differs from the image's intrinsic size.
+        IMAGE_SIZE_MISMATCH = "TRUSTSC-X003";
+        /// `states` and `colors` of a `StatusIndicator` differ in length.
+        STATE_COLOR_COUNT_MISMATCH = "TRUSTSC-X004";
+        /// The build's surface is empty or disagrees with the screen's `surface:` declaration.
+        SURFACE_CONFIGURATION = "TRUSTSC-X005";
+        /// A baked package the compiler needs cannot be loaded, is incomplete or is inconsistent.
+        UNUSABLE_PACKAGE = "TRUSTSC-X006";
+        /// The generated module cannot be written.
+        OUTPUT_UNWRITABLE = "TRUSTSC-X007";
+    }
 }
 
 /// Raises an error carrying the stable identity of the condition that produced it.
@@ -162,6 +164,15 @@ pub(crate) fn coded_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_codes_never_shadow_the_contract_registry() {
+        for (index, local) in local_code::ALL.iter().enumerate() {
+            let number = local.strip_prefix("TRUSTSC-X").expect("the local namespace");
+            assert!(number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit()));
+            assert!(!local_code::ALL[..index].contains(local), "{local} is declared twice");
+        }
+    }
 
     #[test]
     fn diagnostic_uses_structured_position_instead_of_message_text() {

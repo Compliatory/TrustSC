@@ -134,6 +134,9 @@ register.
   boundary exists — read the relevant one before proposing a change that crosses the
   governed/adapter/tools line or alters a compile-time-only contract, and write a new ADR when a
   change moves such a boundary.
+- Anything accepted or emitted that the pinned MedUI release does not define (component, field,
+  named value, `TRUSTSC-X###` diagnostic) is labelled as a
+  [local extension](docs/adr/ADR-025-component-admission-criteria.md#local-extensions), or CI fails.
 - Naming: `UpperCamelCase` types, `snake_case` functions/variables/modules, crate names prefixed
   `trustsc-`.
 

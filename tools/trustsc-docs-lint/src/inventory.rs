@@ -8,7 +8,7 @@ use std::path::{Component, Path};
 use serde_json::{Map, Value};
 use trustsc_ui_dsl_authoring::{row_schema, widget_catalog};
 
-const INVENTORY: &str = "docs/dsl/component-inventory.json";
+pub(crate) const INVENTORY: &str = "docs/dsl/component-inventory.json";
 const SCHEMA: &str = "docs/dsl/schemas/component-inventory.schema.json";
 const ADR_DIR: &str = "docs/adr";
 /// Fixed here as well as declared in the inventory, so editing the file cannot lower it.
@@ -39,6 +39,7 @@ pub fn check(root: &Path) -> Vec<String> {
     };
 
     let mut issues = Vec::new();
+    let mut extension_issues = Vec::new();
     schema_issues(&schema, &schema, &inventory, "$", &mut issues);
     // A malformed document would only produce follow-on noise.
     if issues.is_empty() {
@@ -47,8 +48,14 @@ pub fn check(root: &Path) -> Vec<String> {
             Ok(text) => issues = content_issues(&inventory, &text, &compiler_components(), root),
             Err(issue) => issues.push(issue),
         }
+        // Names its own places, so it is not prefixed with the inventory's path.
+        extension_issues = crate::local_extensions::check(root, &inventory);
     }
-    issues.into_iter().map(|issue| format!("{INVENTORY}: {issue}")).collect()
+    issues
+        .into_iter()
+        .map(|issue| format!("{INVENTORY}: {issue}"))
+        .chain(extension_issues)
+        .collect()
 }
 
 /// The text of the one ADR file named `<decision>-*.md`.

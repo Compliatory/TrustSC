@@ -48,7 +48,7 @@ repository-relative path; findings about unsaved, in-memory source carry the pla
 | E000, E001, E002 | Not applicable: no recipe reader (screens are compiled from `build.rs`) |
 
 Conditions the contract does not register are local extensions with their own identity
-(`diagnostic::local_code`). They are part of no claim. The pinned `diagnostic.schema.json` admits
+(`diagnostic::local_code`). They are part of no claim and are labelled below. The pinned `diagnostic.schema.json` admits
 only `MEDUI-E` codes, so a finding carrying a local code does not validate against it.
 
 | Local code | Condition |
@@ -60,6 +60,36 @@ only `MEDUI-E` codes, so a finding carrying a local code does not validate again
 | `TRUSTSC-X005` | build surface empty or different from `surface:` |
 | `TRUSTSC-X006` | a required baked package cannot be loaded, is incomplete or is inconsistent |
 | `TRUSTSC-X007` | the generated module cannot be written |
+
+## Local dictionary extensions
+
+An entry TrustSC accepts or emits that the pinned release does not define is a local extension,
+defined in [ADR-025](../adr/ADR-025-component-admission-criteria.md#local-extensions). It is no part
+of any conformance claim. Each one is labelled here, by a comment line in
+[`medui-conformance.toml`](../../medui-conformance.toml) and in
+[`component-inventory.json`](component-inventory.json), with the same proposal reference;
+`trustsc-docs-lint check` fails when the three disagree.
+
+| Entry | Proposal | Upstream state | Introduced by |
+|---|---|---|---|
+| `TRUSTSC-X001` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+| `TRUSTSC-X002` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+| `TRUSTSC-X003` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+| `TRUSTSC-X004` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+| `TRUSTSC-X005` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+| `TRUSTSC-X006` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+| `TRUSTSC-X007` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+
+`TrustSC-DRAFT-DIAG` is a draft that has not been filed. It would ask the contract either to
+register a code for each condition in the local code table above or to leave the condition
+implementation-local. [Compliatory/MedUI#33](https://github.com/Compliatory/MedUI/issues/33)
+proposes how a consumer declares such a code, not these conditions.
+
+## Compiler behaviour notes
+
+A name that the pinned contract does not define and TrustSC has not labelled is refused like any
+unknown name: `MEDUI-E011` for a component, `MEDUI-E013` for a field, `MEDUI-E034` for a named
+value, whatever a newer contract release says about it.
 
 `on_press` and `format` accept only the contract's bare members (`NoOp`, `TriggerHalt`,
 `TimeSeconds`, `DateTimeSeconds`). The former `SystemEvent.` spelling is `MEDUI-E034`.

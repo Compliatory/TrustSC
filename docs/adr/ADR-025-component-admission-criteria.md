@@ -123,6 +123,42 @@ instance in every state and approved locale.
 The requirements the component satisfies and the hazards its failure modes relate to are recorded
 in `software_development_file/` before it is admitted.
 
+## Local extensions
+
+**An entry is a local extension when TrustSC accepts or emits it and the release pinned by
+`medui-conformance.toml` does not define it.** It takes one of four forms:
+
+| Entry | Form |
+|---|---|
+| a component | `Component` |
+| a field of a pinned component | `Component.field` |
+| a member of a pinned field's closed set | `Component.field=Member` |
+| a diagnostic | `TRUSTSC-X###` |
+
+Three places label it and must agree on the entry and its proposal reference (an upstream issue or a
+draft identifier):
+
+1. `medui-conformance.toml`, by the line `# local-extension: <Entry> <proposal-ref>`. It is a comment
+   because the pinned manifest schema refuses unknown keys
+   ([Compliatory/MedUI#33](https://github.com/Compliatory/MedUI/issues/33) proposes a key).
+2. The [local dictionary extensions table](../dsl/conformance.md#local-dictionary-extensions).
+3. The component inventory: a component by `"contract": "local-extension"` and `proposal`, any other
+   entry by a row of `localEntries`.
+
+A local extension is no part of any conformance claim. Neither it nor a component owning a local
+entry is `admitted`, and both cite the table, and a local component also the manifest, as AC-01
+evidence. It is promoted by the re-pin that defines it, which removes its three labels in the same
+change. A local diagnostic is declared in `diagnostic::local_code`, never takes a `MEDUI-E` number
+and is printed unchanged by the shared diagnostic envelope, although the pinned envelope schema does
+not admit it. A name that is neither pinned nor labelled gets the code any unknown name gets
+(`MEDUI-E011`, `MEDUI-E013`, `MEDUI-E034`).
+
+The checks are split by what each can see. `trustsc-docs-lint` refuses disagreement between the
+three places, a label the compiler does not accept, an unlabelled local diagnostic and a label on a
+component the inventory records as `pinned`. It has no pinned specification: the shared-conformance
+test sets labelled entries aside before comparing the compiler's tables with it, and refuses a label
+on an entry the pin defines.
+
 ## The check
 
 `cargo run --locked -q -p trustsc-docs-lint -- check` validates the inventory against its schema
