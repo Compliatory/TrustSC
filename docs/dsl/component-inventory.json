@@ -1,0 +1,1164 @@
+{
+  "schemaVersion": 1,
+  "decision": "ADR-025",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "title": "Contract status"
+    },
+    {
+      "id": "AC-02",
+      "title": "Closed grammar and governed schema"
+    },
+    {
+      "id": "AC-03",
+      "title": "Declared worst-case cost"
+    },
+    {
+      "id": "AC-04",
+      "title": "Governed draw path"
+    },
+    {
+      "id": "AC-05",
+      "title": "Bounded binding"
+    },
+    {
+      "id": "AC-06",
+      "title": "Interaction"
+    },
+    {
+      "id": "AC-07",
+      "title": "Interaction and data-quality states"
+    },
+    {
+      "id": "AC-08",
+      "title": "Rendered verification"
+    },
+    {
+      "id": "AC-09",
+      "title": "International text"
+    },
+    {
+      "id": "AC-10",
+      "title": "Tests"
+    },
+    {
+      "id": "AC-11",
+      "title": "Authoring and tooling"
+    },
+    {
+      "id": "AC-12",
+      "title": "Lifecycle records"
+    }
+  ],
+  "floor": [
+    "AC-01",
+    "AC-02",
+    "AC-04",
+    "AC-05"
+  ],
+  "localEntries": [],
+  "components": [
+    {
+      "name": "CriticalButton",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/screen_text.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws a build-time label and face colour; no run-time value."
+        },
+        "AC-06": {
+          "status": "partial",
+          "note": "A press resolves to a closed SystemEvent, but occlusion is not resolved, the adapter executes TriggerHalt itself, and there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "closedBy": [
+            "#83",
+            "#84",
+            "#64"
+          ],
+          "evidence": [
+            "crates/trustsc/src/input.rs",
+            "adapters/trustsc-vulkan-winit/src/lib.rs"
+          ]
+        },
+        "AC-07": {
+          "status": "unmet",
+          "note": "No pressed, focused or disabled appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "met",
+          "evidence": [
+            "examples/hello_world/hello_world.medui",
+            "crates/trustsc-ui-verify/src/lib.rs",
+            "docs/verification/ui-verification.md"
+          ]
+        },
+        "AC-09": {
+          "status": "partial",
+          "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
+          "closedBy": "#111",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs"
+          ]
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no hand-assembled refusal for an empty field, allocation check or scenario step of its own. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "VulkanViewport",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "unmet",
+          "note": "An unfed or stale stream looks like a flat reading, and non-finite samples are accepted. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Bounds are golden-referenced, but a viewport that draws nothing passes.",
+          "closedBy": "#78",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "unmet",
+          "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
+          "closedBy": "#111"
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel test of the drawn heights. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "SignalTrace",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc/src/realtime.rs",
+            "adapters/trustsc-vulkan-winit/src/renderer.rs"
+          ]
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "unmet",
+          "note": "An unfed or stale trace looks like a flat reading, a saturated sample is not marked, and non-finite samples are accepted. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Bounds are golden-referenced, but a trace that draws nothing passes.",
+          "closedBy": "#78",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "unmet",
+          "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
+          "closedBy": "#111"
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel test of the drawn samples. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "Label",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc/src/screen_text.rs",
+            "adapters/trustsc-vulkan-winit/src/renderer.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws a build-time text key and binds nothing."
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "not-applicable",
+          "reason": "Neither actionable nor bound, so it has no state."
+        },
+        "AC-08": {
+          "status": "met",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs",
+            "docs/verification/ui-verification.md"
+          ]
+        },
+        "AC-09": {
+          "status": "partial",
+          "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
+          "closedBy": "#111",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs"
+          ]
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no hand-assembled refusal for each malformed field. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/screen_text.rs",
+            "tools/trustsc-alloc-check/tests/screen_text.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "Clock",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc/src/realtime.rs",
+            "crates/trustsc-text-static/src/layout.rs"
+          ]
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "unmet",
+          "note": "No stale or invalid time appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Bounds and ink are checked; the rendered time is not compared with a pinned clock.",
+          "closedBy": "#93",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "partial",
+          "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared. The date and time forms are fixed, not per locale.",
+          "closedBy": "#111",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs"
+          ]
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the digits. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "NumericDisplay",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc/src/realtime.rs",
+            "crates/trustsc-text-runtime/src/lib.rs"
+          ]
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "unmet",
+          "note": "A value never supplied is drawn as zero, and there is no stale, invalid or out-of-range appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Golden-referenced for bounds and colour hash; the value shown is not verified and no colour-hash baseline is committed.",
+          "closedBy": "#93",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "partial",
+          "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
+          "closedBy": "#111",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs"
+          ]
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the digits. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "StatusIndicator",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "unmet",
+          "note": "A state never supplied is drawn as state zero, and there is no stale or invalid appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Bounds and ink are checked; the active state's label and colour are not verified.",
+          "closedBy": "#93",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "partial",
+          "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
+          "closedBy": "#111",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs"
+          ]
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison per state. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/realtime.rs",
+            "examples/class_c_monitor/tests/scenarios.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "Image",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws a baked image package; no run-time value."
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "not-applicable",
+          "reason": "Neither actionable nor bound, so it has no state."
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Bounds are golden-referenced, but an image that is missing or wrong passes.",
+          "closedBy": "#78",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "unmet",
+          "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
+          "closedBy": "#111"
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison with the baked image. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "Button",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/screen_text.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws a build-time label and face; its source names an outbound event, not a drawn value."
+        },
+        "AC-06": {
+          "status": "partial",
+          "note": "A press resolves to its source, but occlusion is not resolved and there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "closedBy": [
+            "#83",
+            "#64"
+          ],
+          "evidence": [
+            "crates/trustsc/src/input.rs",
+            "adapters/trustsc-vulkan-winit/src/lib.rs"
+          ]
+        },
+        "AC-07": {
+          "status": "partial",
+          "note": "A pressed tint exists; no focused or disabled appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "met",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs",
+            "docs/verification/ui-verification.md"
+          ]
+        },
+        "AC-09": {
+          "status": "partial",
+          "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
+          "closedBy": "#111",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs"
+          ]
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: the allocation check covers only its label layout, not its face or input path. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "tools/trustsc-alloc-check/tests/screen_text.rs",
+            "examples/class_c_monitor/tests/scenarios.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "TextInput",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "adapters/trustsc-vulkan-winit/src/renderer.rs",
+            "crates/trustsc/src/realtime.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc/src/realtime.rs",
+            "crates/trustsc/src/input.rs"
+          ]
+        },
+        "AC-06": {
+          "status": "partial",
+          "note": "Pointer focus, bounded editing and keyboard entry exist; occlusion is not resolved and focus cannot be reached without a pointer. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "closedBy": [
+            "#83",
+            "#85",
+            "#64"
+          ],
+          "evidence": [
+            "crates/trustsc/src/input.rs",
+            "adapters/trustsc-vulkan-winit/src/lib.rs"
+          ]
+        },
+        "AC-07": {
+          "status": "partial",
+          "note": "A focus tint and caret exist; no disabled or invalid appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Bounds and field colour are checked; the echoed content is not verified.",
+          "closedBy": "#93",
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "partial",
+          "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared. Typed content is limited to the baked glyph set.",
+          "closedBy": "#111",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs"
+          ]
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the typed content. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc/src/realtime.rs",
+            "examples/class_c_monitor/tests/scenarios.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "Row",
+      "status": "provisional",
+      "contract": "pinned",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs",
+            "crates/trustsc-ui/src/lib.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No cost function and no screen budget check.",
+          "closedBy": [
+            "#97",
+            "#101"
+          ]
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs",
+            "adapters/trustsc-vulkan-winit/src/renderer.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws no run-time value."
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "not-applicable",
+          "reason": "Neither actionable nor bound, so it has no state."
+        },
+        "AC-08": {
+          "status": "partial",
+          "note": "Its background becomes a Panel whose fill is checked, but a Panel receives no golden reference.",
+          "closedBy": [
+            "#78",
+            "#64"
+          ],
+          "evidence": [
+            "examples/class_c_monitor/neurosense.medui",
+            "crates/trustsc-ui-verify/src/lib.rs"
+          ]
+        },
+        "AC-09": {
+          "status": "unmet",
+          "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
+          "closedBy": "#111"
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Unit tests and a lavapipe run exist; not all five elements: it resolves into children and a background Panel at build time, and has no pinned pixel test of its own. Pinned rendered-profile vectors are not run.",
+          "closedBy": [
+            "#75",
+            "#86",
+            "#101"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Documented, serialized and highlighted; not in a generated grammar file, no gallery instance, and Studio's palette lists leaf widgets only.",
+          "closedBy": [
+            "#115",
+            "#64"
+          ],
+          "evidence": [
+            "docs/dsl/component-dictionary.md",
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      },
+      "note": "Resolved entirely by the compiler into its children's rectangles and, with a background, one Panel node."
+    }
+  ]
+}

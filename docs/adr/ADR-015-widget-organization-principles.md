@@ -4,6 +4,9 @@
 
 Accepted
 
+> 2026-12-03: [ADR-025](ADR-025-component-admission-criteria.md) (Proposed) states what a component
+> must supply to enter the widget set and records the state of each existing one.
+
 ## Context
 
 The NeuroSense 500 monitor needs its first operator interactions: an acknowledge button and a
