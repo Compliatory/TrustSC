@@ -14,6 +14,7 @@ trustsc-ml-schema = { path = "../trustsc-ml-schema" }
 trustsc-text-authoring = { path = "../trustsc-text-authoring" }
 trustsc-text-runtime = { path = "../trustsc-text-runtime" }
 trustsc-text-schema = { path = "../trustsc-text-schema" }
+trustsc-text-static = { path = "../trustsc-text-static" }
 trustsc-ui = { path = "../trustsc-ui" }
 
 [build-dependencies]

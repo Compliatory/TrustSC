@@ -41,9 +41,8 @@ Both resolve each node through one shared function. The bounded form requires a 
 beforehand, because validation allocates; exceeding a capacity is an error, never a truncation.
 Error values still allocate their message, a repository-wide pattern left unchanged.
 
-This does **not** make TrustSC usable on a target with no allocator at all: `TextPackage` is
-heap-backed, package validation allocates, and the crates are not `no_std`. Those would each need
-their own decision. `tools/trustsc-alloc-check` verifies the zero-allocation claim; it lives in the
+Neither form serves a target with no allocator at all: `TextPackage` is heap-backed. That case has
+its own crate and package form, [ADR-024](ADR-024-no-allocator-text-path.md). `tools/trustsc-alloc-check` verifies the zero-allocation claim; it lives in the
 tools zone because a counting global allocator requires `unsafe`, which governed crates forbid.
 
 ## Consequences
