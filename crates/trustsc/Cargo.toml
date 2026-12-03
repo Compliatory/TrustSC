@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+arrayvec = "0.7"
 trustsc-core = { path = "../trustsc-core" }
 trustsc-governance = { path = "../trustsc-governance" }
 trustsc-image-schema = { path = "../trustsc-image-schema" }
