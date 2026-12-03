@@ -6,7 +6,7 @@ use trustsc_ui::{CvCheckKind, LayoutKind};
 use crate::{
     CompiledNodeSpec, CompiledScreenSpec, Diagnostic, Dimension, GoldenReferenceSpec,
     NodeDefinition, NodeKind, RectSpec, ScreenDefinition, ScreenItem, SourceSpans, Span, anchored,
-    code, diagnostic::coded_at, sort_diagnostics,
+    code, diagnostic::coded_at, local_code, sort_diagnostics,
 };
 use trustsc_core::{TrustScResult, ValidationError};
 
@@ -27,6 +27,17 @@ pub fn resolve_layout(screen: &ScreenDefinition, surface: Option<(u32, u32)>) ->
             diagnostics: sort_diagnostics(surface_independent_checks(screen)),
         };
     };
+    if surface.0 == 0 || surface.1 == 0 {
+        let error = coded_at(
+            screen.spans.value("surface"),
+            local_code::SURFACE_CONFIGURATION,
+            "surface dimensions must be greater than zero",
+        );
+        return LayoutOutcome {
+            screen: None,
+            diagnostics: vec![Diagnostic::from_validation_error(&error)],
+        };
+    }
     let placement = place(screen, surface);
     let diagnostics = sort_diagnostics(placement.errors);
     LayoutOutcome {
@@ -134,16 +145,8 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
         return placement;
     };
 
-    let first_row = screen.items.iter().find_map(|item| match item {
-        ScreenItem::Row(row) => Some(row.spans.keyword),
-        ScreenItem::Component(_) => None,
-    });
-    if let Some(span) = first_row.filter(|_| layout.kind != LayoutKind::Vertical) {
-        placement.report(coded_at(
-            span,
-            code::FORBIDDEN_CONSTRUCT,
-            "Row containers require a Vertical screen layout",
-        ));
+    if let Some(error) = row_outside_vertical_screen(screen) {
+        placement.report(error);
         return placement;
     }
 
@@ -313,7 +316,7 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
         }
     }
 
-    validate_unique_node_ids(&mut placement);
+    validate_unique_node_ids(screen, &mut placement);
     validate_no_overlap(&mut placement);
     placement
 }
@@ -426,8 +429,26 @@ fn surface_independent_checks(screen: &ScreenDefinition) -> Vec<Diagnostic> {
             }
         }
     }
+    if let Some(error) = row_outside_vertical_screen(screen) {
+        placement.report(error);
+    }
+    validate_unique_node_ids(screen, &mut placement);
     validate_no_overlap(&mut placement);
     placement.errors
+}
+
+fn row_outside_vertical_screen(screen: &ScreenDefinition) -> Option<ValidationError> {
+    if screen.layout.kind == LayoutKind::Vertical {
+        return None;
+    }
+    screen.items.iter().find_map(|item| match item {
+        ScreenItem::Row(row) => Some(coded_at(
+            row.spans.keyword,
+            code::FORBIDDEN_CONSTRUCT,
+            "Row containers require a Vertical screen layout",
+        )),
+        ScreenItem::Component(_) => None,
+    })
 }
 
 fn taller_than_row(child: &NodeDefinition, row_id: &str) -> ValidationError {
@@ -466,31 +487,41 @@ fn rects_strictly_overlap(a: RectSpec, b: RectSpec) -> bool {
 }
 
 /// Every compiled node id must be unique — including the synthesized `{row_id}-background`
-/// Panel ids, so a user id colliding with one is a compile error rather than silent.
-fn validate_unique_node_ids(placement: &mut Placement) {
-    let id_span = |placed: &PlacedNode| -> Option<Span> {
-        placed.node.spans.field("id").map(|field| field.value)
+/// Panel ids, so a user id colliding with one is a compile error rather than silent. Ids come
+/// from the screen, not from the placed nodes: they need no geometry.
+fn validate_unique_node_ids(screen: &ScreenDefinition, placement: &mut Placement) {
+    let authored = |node: &NodeDefinition| {
+        let span = node.spans.field("id").map(|field| field.value);
+        (node.id.clone(), span)
     };
+    let mut ids: Vec<(String, Option<Span>)> = Vec::new();
+    for item in &screen.items {
+        match item {
+            ScreenItem::Component(node) => ids.push(authored(node)),
+            ScreenItem::Row(row) => {
+                if row.background.is_some() {
+                    ids.push((format!("{}-background", row.id), None));
+                }
+                ids.extend(row.children.iter().map(authored));
+            }
+        }
+    }
     let mut seen = std::collections::BTreeSet::new();
-    let mut errors = Vec::new();
-    for placed in &placement.nodes {
-        if !seen.insert(placed.node.id.as_str()) {
+    for (id, span) in &ids {
+        if !seen.insert(id.as_str()) {
             // A collision with a synthetic Panel has only one authored side to point at.
-            let span = id_span(placed).or_else(|| {
-                placement
-                    .nodes
-                    .iter()
-                    .filter(|other| other.node.id == placed.node.id)
-                    .find_map(id_span)
+            let span = span.or_else(|| {
+                ids.iter()
+                    .filter(|(other, _)| other == id)
+                    .find_map(|(_, span)| *span)
             });
-            errors.push(coded_at(
+            placement.report(coded_at(
                 span,
                 code::DUPLICATE_NODE_ID,
-                format!("duplicate node id {} in compiled screen", placed.node.id),
+                format!("duplicate node id {id} in compiled screen"),
             ));
         }
     }
-    errors.into_iter().for_each(|error| placement.report(error));
 }
 
 /// ADR-014 verification rule 2: a positioned node must not overlap ANY other node, flow or

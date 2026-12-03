@@ -3876,6 +3876,23 @@ Screen InteractivePanel {
             resolve_layout(&wide, Some((100, 100))).diagnostics[0].code,
             code::SURFACE_EXCEEDED
         );
+        assert_eq!(
+            resolve_layout(&wide, Some((0, 100))).diagnostics[0].code,
+            local_code::SURFACE_CONFIGURATION
+        );
+        let mut twice = screen("Label {\nid: a;\nwidth: 9px;\nheight: 9px;\ntext: t(\"K\");\ncolor: Theme.Colors.Title;\n}\n");
+        let copy = twice.items[0].clone();
+        twice.items.push(copy);
+        assert_eq!(
+            resolve_layout(&twice, None).diagnostics[0].code,
+            code::DUPLICATE_NODE_ID
+        );
+        let mut horizontal = screen("Row {\nid: r;\nheight: 9px;\nLabel {\nid: a;\nwidth: 9px;\nheight: 9px;\ntext: t(\"K\");\ncolor: Theme.Colors.Title;\n}\n}\n");
+        horizontal.layout.kind = LayoutKind::Horizontal;
+        assert_eq!(
+            resolve_layout(&horizontal, None).diagnostics[0].code,
+            code::FORBIDDEN_CONSTRUCT
+        );
         let fill = screen("Label {\nid: a;\nwidth: Fill;\nheight: 10px;\nposition: 0px, 0px;\ntext: t(\"K\");\ncolor: Theme.Colors.Title;\n}\n");
         assert_eq!(
             resolve_layout(&fill, None).diagnostics[0].code,
