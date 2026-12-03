@@ -33,6 +33,7 @@ use std::{
 };
 
 use trustsc_text_static::layout::{clock_characters, date_characters};
+use trustsc_ui::ClockFormat;
 use trustsc_ui_dsl_authoring::{
     Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
     analyze, parse, resolve_layout, validate_safety,
@@ -128,8 +129,8 @@ fn run_case(case: &Case, manifest: &Manifest) {
 
 fn assert_case_observation(case: &Case, manifest: &Manifest, source: &[u8]) {
     let (screen, diagnostics) = observe(case, source);
-    for (format, rendering) in &case.clock_renderings {
-        assert_clock_rendering(case, format, rendering);
+    if !case.clock_renderings.is_empty() {
+        assert_clock_renderings(case, source, screen.as_ref());
     }
     if case.expect_valid {
         assert!(
@@ -147,10 +148,44 @@ fn assert_case_observation(case: &Case, manifest: &Manifest, source: &[u8]) {
     }
 }
 
-/// Checks a pinned `clockRenderings` entry against the character producers the text runtime
-/// renders a clock with. A `DateTimeSeconds` clock is drawn as a date run, one space advance, then
-/// a time run.
-fn assert_clock_rendering(case: &Case, format: &str, rendering: &str) {
+/// Checks the pinned `clockRenderings`: for every parsed `Clock`, the rendering pinned for the
+/// name the source spells must be what the runtime's character producers give for the
+/// [`ClockFormat`] the parser mapped that name to. Every pinned format must be exercised.
+fn assert_clock_renderings(case: &Case, source: &[u8], screen: Option<&ScreenDefinition>) {
+    let screen = screen.unwrap_or_else(|| panic!("{}: no screen to observe", case.id));
+    let source = std::str::from_utf8(source).expect("an observed source is UTF-8");
+    let mut observed = BTreeSet::new();
+    for item in &screen.items {
+        let ScreenItem::Component(node) = item else {
+            continue;
+        };
+        let NodeKind::Clock { format } = &node.kind else {
+            continue;
+        };
+        let span = node.spans.field("format").expect("a parsed clock").value;
+        let line = source
+            .lines()
+            .nth(span.line as usize - 1)
+            .expect("the span names a source line");
+        let name = line[span.column as usize - 1..].trim_end_matches(';').trim();
+        let (_, pinned) = case
+            .clock_renderings
+            .iter()
+            .find(|(pinned_name, _)| pinned_name == name)
+            .unwrap_or_else(|| panic!("{}: no pinned rendering for {name:?}", case.id));
+        assert_clock_rendering(case, *format, pinned);
+        observed.insert(name);
+    }
+    assert_eq!(
+        observed.len(),
+        case.clock_renderings.len(),
+        "{}: every pinned clock rendering must be observed, got {observed:?}",
+        case.id
+    );
+}
+
+/// A `DateTimeSeconds` clock is drawn as a date run, one space advance, then a time run.
+fn assert_clock_rendering(case: &Case, format: ClockFormat, rendering: &str) {
     let (year, month, day, hours, minutes, seconds) = (2031, 12, 28, 13, 45, 57);
     let time = String::from_iter(
         clock_characters(hours, minutes, seconds).expect("the sample time is valid"),
@@ -170,8 +205,8 @@ fn assert_clock_rendering(case: &Case, format: &str, rendering: &str) {
             .replace("DD", "28")
     };
     let (expected, produced) = match format {
-        "TimeSeconds" => (time_of(rendering), time),
-        "DateTimeSeconds" => {
+        ClockFormat::TimeSeconds => (time_of(rendering), time),
+        ClockFormat::DateTimeSeconds => {
             let (date_pattern, time_pattern) = rendering
                 .split_once(' ')
                 .unwrap_or_else(|| panic!("{}: no date and time in {rendering:?}", case.id));
@@ -180,9 +215,8 @@ fn assert_clock_rendering(case: &Case, format: &str, rendering: &str) {
                 format!("{date} {time}"),
             )
         }
-        other => panic!("{}: unknown clock format {other:?}", case.id),
     };
-    assert_eq!(produced, expected, "{}: {format} rendering", case.id);
+    assert_eq!(produced, expected, "{}: {format:?} rendering", case.id);
 }
 
 /// Runs the adapter of the case's phase.
@@ -994,4 +1028,25 @@ fn the_gate_rejects_a_safety_disagreement() {
         |case| case.expected.clear(),
         "unexpected diagnostic(s)",
     );
+}
+
+#[test]
+fn the_gate_rejects_a_clock_rendering_disagreement() {
+    let manifest = Manifest::read(&repo_root().join("medui-conformance.toml"));
+    let Some(root) = conformance_root() else {
+        return;
+    };
+    assert_checkout_matches(&root, &manifest.commit);
+    let mut case = load_cases(&root)
+        .into_iter()
+        .find(|case| !case.clock_renderings.is_empty())
+        .expect("the corpus should pin clock renderings");
+    let source = fs::read(&case.source).expect("the corpus source should read");
+    assert_case_observation(&case, &manifest, &source);
+    // Swapping the pinned renderings is what a swapped parser mapping would look like.
+    let first = case.clock_renderings[0].1.clone();
+    case.clock_renderings[0].1 = case.clock_renderings[1].1.clone();
+    case.clock_renderings[1].1 = first;
+    std::panic::catch_unwind(|| assert_case_observation(&case, &manifest, &source))
+        .expect_err("swapped renderings must fail");
 }
