@@ -7,6 +7,11 @@ use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty
 // Defined in the allocation-free crate so both forms of a package share them (ADR-024).
 pub use trustsc_text_static::{AtlasGlyph, CompiledGlyph, NumericGlyphEntry, TextRunBounds};
 pub use trustsc_text_static::{MAX_LOCALE_TAG_LENGTH, is_locale_tag};
+pub use trustsc_text_static::{PackageApproval, parse_sha256};
+use trustsc_text_static::{TextPackageHasher, is_font_package_id};
+
+/// [`ValidationError::code`] of a package a compiled screen does not approve.
+pub const PACKAGE_NOT_APPROVED: &str = "PackageNotApproved";
 
 /// [`ValidationError::code`] of a locale outside the grammar of [`is_locale_tag`].
 pub const MALFORMED_LOCALE_TAG: &str = "MalformedLocaleTag";
@@ -236,6 +241,102 @@ pub struct TextPackage {
 }
 
 impl TextPackage {
+    /// `<family>-<pixel height>px` of the first font asset: how an approval names this package.
+    pub fn package_id(&self) -> Option<String> {
+        self.fonts
+            .first()
+            .map(|font| format!("{}-{}px", font.family, font.pixel_height))
+    }
+
+    /// The SHA-256 of the content as it is now, in the form `evidence.package_sha256` records.
+    /// `None` when a field holds a delimiter of that form. Allocates nothing.
+    pub fn content_sha256(&self) -> Option<[u8; 32]> {
+        let mut hasher = TextPackageHasher::new();
+        for font in &self.fonts {
+            hasher.font(
+                &font.family,
+                &font.source_path,
+                &font.sha256,
+                font.face_index,
+                font.pixel_height,
+                font.locales.iter().map(String::as_str),
+            );
+        }
+        for string in &self.approved_strings {
+            hasher.approved_string(
+                &string.id,
+                &string.locale,
+                string.direction == TextDirection::RightToLeft,
+                &string.value,
+            );
+        }
+        for atlas in &self.atlases {
+            hasher.atlas(atlas.width, atlas.height, &atlas.pixels);
+        }
+        for glyph in &self.atlas_glyphs {
+            hasher.atlas_glyph(glyph);
+        }
+        for run in &self.runs {
+            hasher.run(
+                &run.id,
+                &run.source_string_id,
+                &run.locale,
+                run.bidi_level,
+                &run.glyphs,
+            );
+        }
+        for set in &self.numeric_glyph_sets {
+            hasher.glyph_set(&set.id, &set.locale, &set.entries);
+        }
+        for template in &self.numeric_templates {
+            hasher.template(
+                &template.id,
+                &template.locale,
+                template.prefix_run_id.as_deref(),
+                template.suffix_run_id.as_deref(),
+                &template.glyph_set_id,
+                template.max_chars,
+                template.allow_negative,
+            );
+        }
+        hasher.finish(
+            &self.evidence.toolchain_id,
+            &self.evidence.unicode_version,
+            &self.evidence.build_recipe_sha256,
+        )
+    }
+
+    /// The content digest, provided the determinism evidence records exactly it.
+    pub fn verified_sha256(&self) -> Option<[u8; 32]> {
+        self.content_sha256()
+            .filter(|digest| parse_sha256(&self.evidence.package_sha256) == Some(*digest))
+    }
+
+    /// Succeeds only when the content still matches the evidence and `approvals` holds exactly
+    /// this locale, package id and digest. Allocates only to describe a refusal.
+    pub fn require_approval(
+        &self,
+        approvals: &[PackageApproval],
+        locale: &str,
+    ) -> TrustScResult<()> {
+        let approved = self.verified_sha256().is_some_and(|digest| {
+            self.fonts.first().is_some_and(|font| {
+                approvals.iter().any(|approval| {
+                    approval.locale == locale
+                        && approval.sha256 == digest
+                        && is_font_package_id(approval.package_id, &font.family, font.pixel_height)
+                })
+            })
+        });
+        if approved {
+            return Ok(());
+        }
+        Err(ValidationError::with_code(
+            PACKAGE_NOT_APPROVED,
+            format!("text package is not approved for this screen in locale {locale:?}"),
+        ))
+    }
+
     pub fn find_approved_string(&self, string_id: &str, locale: &str) -> Option<&ApprovedString> {
         self.approved_strings
             .iter()

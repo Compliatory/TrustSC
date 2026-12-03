@@ -73,13 +73,13 @@ classification = "SOUP"
 supplier = "crates.io / RustCrypto maintainers"
 repository = "https://github.com/RustCrypto/hashes"
 license = "MIT OR Apache-2.0"
-usage = "Computes manifest, atlas, package, and report digests during deterministic host-side baking and verification. Also computes weights/package/report digests in crates/trustsc-ml-authoring and tools/trustsc-ml-baker (ADR-017), shader package/report digests in tools/trustsc-shader-baker (ADR-012), and the MedUI Studio server's `source_sha256` optimistic-concurrency check on `GET /api/screens/{id}` / `POST /api/proposals` (ADR-022 wave S15)."
-integration_path = "tools/trustsc-font-baker, crates/trustsc-text-authoring, crates/trustsc-ml-authoring, tools/trustsc-ml-baker, tools/trustsc-shader-baker, tools/trustsc-medui-studio"
-pinned_by = ["tools/trustsc-font-baker/Cargo.toml", "crates/trustsc-text-authoring/Cargo.toml", "crates/trustsc-ml-authoring/Cargo.toml", "tools/trustsc-ml-baker/Cargo.toml", "tools/trustsc-shader-baker/Cargo.toml", "tools/trustsc-medui-studio/Cargo.toml", "Cargo.lock"]
-runtime_deployment = false
+usage = "Computes manifest, atlas, package, and report digests during deterministic host-side baking and verification. Also computes weights/package/report digests in crates/trustsc-ml-authoring and tools/trustsc-ml-baker (ADR-017), shader package/report digests in tools/trustsc-shader-baker (ADR-012), and the MedUI Studio server's `source_sha256` optimistic-concurrency check on `GET /api/screens/{id}` / `POST /api/proposals` (ADR-022 wave S15). Since the package approvals of ADR-010, also recomputes text and image package content digests at bind time on the device path (crates/trustsc-text-static, no default features; crates/trustsc-image-schema)."
+integration_path = "tools/trustsc-font-baker, crates/trustsc-text-authoring, crates/trustsc-text-static, crates/trustsc-image-schema, crates/trustsc-ml-authoring, tools/trustsc-ml-baker, tools/trustsc-shader-baker, tools/trustsc-medui-studio"
+pinned_by = ["tools/trustsc-font-baker/Cargo.toml", "crates/trustsc-text-authoring/Cargo.toml", "crates/trustsc-text-static/Cargo.toml", "crates/trustsc-image-schema/Cargo.toml", "crates/trustsc-ml-authoring/Cargo.toml", "tools/trustsc-ml-baker/Cargo.toml", "tools/trustsc-shader-baker/Cargo.toml", "tools/trustsc-medui-studio/Cargo.toml", "Cargo.lock"]
+runtime_deployment = true
 yocto_target_dependency = false
 support_model = "Community-maintained crate; no medical-device qualification or vendor support agreement."
-boundary_rationale = "Digest values are consumed as evidence, but the hashing crate stays in host-side tooling and authoring flows."
+boundary_rationale = "Digest values are consumed as evidence by host tooling, and recomputed at bind time on the device path (ADR-010); no sha2 type crosses a public API of a governed crate."
 risk_controls = [
     "Keep the crate version pinned in Cargo.lock and review updates through normal dependency governance.",
     "Record resulting SHA-256 values in source manifests and generated reports for independent verification.",

@@ -389,6 +389,7 @@ version = "0.1.0"
 dependencies = [
  "trustsc",
  "trustsc-build",
+ "trustsc-text-static",
  "trustsc-ui-verify",
  "trustsc-vulkan-winit",
 ]
@@ -1877,7 +1878,9 @@ dependencies = [
 name = "trustsc-image-schema"
 version = "0.1.0"
 dependencies = [
+ "sha2",
  "trustsc-core",
+ "trustsc-text-static",
 ]
 
 [[package]]
@@ -2012,6 +2015,7 @@ name = "trustsc-text-static"
 version = "0.1.0"
 dependencies = [
  "arrayvec",
+ "sha2",
 ]
 
 [[package]]
@@ -2020,6 +2024,7 @@ version = "0.1.0"
 dependencies = [
  "trustsc-core",
  "trustsc-governance",
+ "trustsc-text-static",
 ]
 
 [[package]]

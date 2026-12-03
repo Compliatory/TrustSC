@@ -31,3 +31,34 @@ anything else; the `all` keyword is recognized before the grammar applies.
 
 The grammar admits either letter case, but approvals are compared byte-exactly: `en-US` and `en-us`
 are both well-formed and are different approvals. No tag is trimmed or case-folded.
+
+## Amendment 2026-12-04: the budget proof is bound to package digests (#89)
+
+A text budget is proven against particular packages. The compiled screen now records them as
+`PackageApproval { locale, package_id, sha256 }`, in three `&'static` lists, which are part of the
+canonical screen package and therefore of its digest:
+
+| List | Holds | `locale` |
+|---|---|---|
+| `approved_text_packages` | the standard package, when any node draws text | one entry per approved locale |
+| `approved_font_packages` | each display package a `NumericDisplay` resolved in | `""` |
+| `approved_image_packages` | each image package an `Image` node resolved to | `""` |
+
+- `sha256` is the package's `DeterminismEvidence.package_sha256`.
+- A text or display package has no id field, so its `package_id` is `<family>-<pixel height>px`
+  of its first font asset, both of which the digest covers. An image package uses its `id`.
+- `CompiledScreenPackage::validate_approvals` refuses a malformed locale, an empty text locale, an
+  empty package id, an all-zero digest, a repeated text locale, a repeated (locale, package id) in
+  the other two lists, and a screen that draws text with no text approval.
+- Every bind (`ScreenTextLayout::from_screen`, `BoundedScreenTextLayout`,
+  `ScreenBindings::from_screen`, `FrameworkBuilder::with_screen`) validates the approvals,
+  **recomputes the content digest**, requires it to equal the evidence digest, and compares locale,
+  id and digest exactly. Any difference is `PackageNotApproved`. Nothing allocates unless it fails.
+- A target with no allocator calls `ValidatedTextPackage::require_approval` with the screen's text
+  approvals. `trustsc-text-static` cannot see the screen, so that call is the application's
+  responsibility: rendering from a static package does not by itself prove it was made.
+- The canonical text form is line and `|` delimited. A package with a delimiter inside a field that
+  could be mistaken for a boundary has no digest, so it can be neither compiled nor bound.
+
+Re-baking a package changes its digest, so every screen compiled against it must be re-baked; the
+screen verify step and `MeduiScreen::compile` fail until it is.

@@ -241,6 +241,7 @@ fn settle_frame(
 
 #[cfg(test)]
 mod tests {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/test-support/approved.rs"));
     use super::*;
     use crate::realtime::ScreenBindings;
     use crate::{
@@ -290,11 +291,14 @@ mod tests {
             },
         ],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     fn bindings() -> ScreenBindings {
         ScreenBindings::from_screen(
-            &TEST_SCREEN,
+            approved(&TEST_SCREEN),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],

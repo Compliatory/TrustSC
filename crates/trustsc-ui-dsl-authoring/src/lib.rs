@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
     fs,
     path::Path,
@@ -9,7 +9,7 @@ use std::{
 
 use trustsc_core::TrustScResult;
 use trustsc_image_schema::ImagePackage;
-use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, TextPackage};
+use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, TextPackage, parse_sha256};
 use trustsc_ui::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent, THEME_COLORS};
 
 /// Glyph set the `Clock` widget renders from (digits, `-`, `:`, space in the standard package).
@@ -127,7 +127,7 @@ mod span;
 
 pub use ast::{
     CompiledNodeSpec, CompiledScreenSpec, Dimension, GoldenReferenceSpec, LayoutDefinition,
-    NodeDefinition, NodeKind, RectSpec, RowDefinition, SafetyCriticalDefinition, ScreenDefinition,
+    NodeDefinition, NodeKind, PackageApprovalSpec, RectSpec, RowDefinition, SafetyCriticalDefinition, ScreenDefinition,
     ScreenItem,
 };
 pub use canonical::{emit_screen_package_json, screen_digest};
@@ -1380,6 +1380,84 @@ fn anchored<T>(result: TrustScResult<T>, span: Option<Span>) -> TrustScResult<T>
     })
 }
 
+/// Records what the content checks ran against, so that a later bind to anything else is refused.
+/// Text: the standard package, once per approved locale. Font: each display package a
+/// `NumericDisplay` resolved in. Image: each image package an `Image` node resolved to.
+fn record_approvals(
+    compiled: &mut CompiledScreenSpec,
+    text_packages: TextPackages<'_>,
+    image_packages: ImagePackages<'_>,
+) -> TrustScResult<()> {
+    let approval = |locale: &str, package_id: String, evidence: &str| {
+        let sha256 = parse_sha256(evidence).ok_or_else(|| {
+            coded(
+                code::UNKNOWN_RESOURCE_ID,
+                format!("package {package_id} records no usable package_sha256"),
+            )
+        })?;
+        Ok::<_, trustsc_core::ValidationError>(PackageApprovalSpec {
+            locale: locale.to_string(),
+            package_id,
+            sha256,
+        })
+    };
+    let font_approval = |locale: &str, package: &TextPackage| {
+        let package_id = package.package_id().ok_or_else(|| {
+            coded(code::UNKNOWN_RESOURCE_ID, "text package declares no font")
+        })?;
+        approval(locale, package_id, &package.evidence.package_sha256)
+    };
+
+    let mut draws_text = false;
+    let mut fonts = BTreeMap::new();
+    let mut images = BTreeMap::new();
+    for node in &compiled.nodes {
+        match &node.kind {
+            NodeKind::NumericDisplay { template_id, .. } => {
+                draws_text = true;
+                let package =
+                    resolve_display_template(&node.id, template_id, text_packages.displays)?;
+                let entry = font_approval("", package)?;
+                fonts.insert((entry.package_id.clone(), entry.sha256), entry);
+            }
+            NodeKind::Image { image_id } => {
+                if let Some(package) = image_packages.find(image_id) {
+                    let entry =
+                        approval("", package.id.clone(), &package.evidence.package_sha256)?;
+                    images.insert(entry.package_id.clone(), entry);
+                }
+            }
+            NodeKind::CriticalButton { .. }
+            | NodeKind::Label { .. }
+            | NodeKind::Clock { .. }
+            | NodeKind::StatusIndicator { .. }
+            | NodeKind::Button { .. }
+            | NodeKind::TextInput { .. } => draws_text = true,
+            NodeKind::VulkanViewport { .. }
+            | NodeKind::SignalTrace { .. }
+            | NodeKind::Panel { .. } => {}
+        }
+    }
+    if draws_text {
+        compiled.approved_text_packages = text_packages
+            .standard
+            .locales()
+            .iter()
+            .map(|locale| font_approval(locale, text_packages.standard))
+            .collect::<TrustScResult<_>>()?;
+    }
+    // Two different packages under one id would be a screen no bind can accept.
+    if fonts.keys().zip(fonts.keys().skip(1)).any(|(a, b)| a.0 == b.0) {
+        return Err(coded(
+            code::UNKNOWN_RESOURCE_ID,
+            "two different display packages share one package id",
+        ));
+    }
+    compiled.approved_font_packages = fonts.into_values().collect();
+    compiled.approved_image_packages = images.into_values().collect();
+    Ok(())
+}
+
 /// The composition of the phases: configuration, [`analyze`], [`validate_safety`], then layout
 /// with the content checks that need the baked packages. It stops at the first that reports.
 fn compile_screen(
@@ -1429,7 +1507,9 @@ fn compile_screen(
         .collect::<Vec<_>>();
     content.into_iter().for_each(|error| placement.report(error));
     stop_on(sort_diagnostics(placement.errors))?;
-    Ok(layout::compiled(&screen, surface, &placement.nodes))
+    let mut compiled = layout::compiled(&screen, surface, &placement.nodes);
+    record_approvals(&mut compiled, text_packages, image_packages).map_err(configuration)?;
+    Ok(compiled)
 }
 
 /// What the baked packages offer the semantics phase, and nothing else.
@@ -1918,6 +1998,25 @@ fn emit_rust_module(compiled: &CompiledScreenSpec, crate_path: &str) -> String {
         let _ = writeln!(output, "        }},");
     }
     let _ = writeln!(output, "    ],");
+    for (field, approvals) in [
+        ("approved_text_packages", &compiled.approved_text_packages),
+        ("approved_font_packages", &compiled.approved_font_packages),
+        ("approved_image_packages", &compiled.approved_image_packages),
+    ] {
+        if approvals.is_empty() {
+            let _ = writeln!(output, "    {field}: &[],");
+            continue;
+        }
+        let _ = writeln!(output, "    {field}: &[");
+        for approval in approvals {
+            let _ = writeln!(
+                output,
+                "        {crate_path}::PackageApproval {{ locale: {:?}, package_id: {:?}, sha256: {:?} }},",
+                approval.locale, approval.package_id, approval.sha256
+            );
+        }
+        let _ = writeln!(output, "    ],");
+    }
     let _ = writeln!(output, "}};");
     let _ = writeln!(
         output,

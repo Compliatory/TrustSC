@@ -55,6 +55,8 @@ fn allocations_during<T>(work: impl FnOnce() -> T) -> (usize, T) {
 }
 
 // One top-left anchored node, one centered node and one node without text: every success path.
+include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/trustsc/test-support/approved.rs"));
+
 const SCREEN: CompiledScreenPackage = CompiledScreenPackage {
     screen_id: "AllocationCheck",
     layout: LayoutSpec {
@@ -90,14 +92,18 @@ const SCREEN: CompiledScreenPackage = CompiledScreenPackage {
         },
     ],
     golden_references: &[],
+    approved_text_packages: &[],
+    approved_font_packages: &[],
+    approved_image_packages: &[],
 };
 
 #[test]
 fn bounded_screen_text_layout_does_not_allocate() {
+    let screen = approved(&SCREEN);
     let package = default_standard_text_package().expect("standard package loads");
 
     let (allocations, layout) = allocations_during(|| {
-        BoundedScreenTextLayout::<2, 64>::from_validated_package(&SCREEN, &package, "en-US")
+        BoundedScreenTextLayout::<2, 64>::from_validated_package(screen, &package, "en-US")
     });
     let layout = layout.expect("bounded layout builds");
 
@@ -108,7 +114,7 @@ fn bounded_screen_text_layout_does_not_allocate() {
     // Control: the counter does observe the allocating form.
     let owned = package.clone();
     let (allocations, reference) =
-        allocations_during(|| ScreenTextLayout::from_screen(&SCREEN, owned, "en-US"));
+        allocations_during(|| ScreenTextLayout::from_screen(screen, owned, "en-US"));
     reference.expect("allocating layout builds");
     assert!(allocations > 0);
 }

@@ -51,6 +51,10 @@ impl ScreenTextLayout {
         package: TextPackage,
         locale: &str,
     ) -> TrustScResult<Self> {
+        screen.validate_approvals()?;
+        if screen.draws_text() {
+            package.require_approval(screen.approved_text_packages, locale)?;
+        }
         let mut runs = Vec::new();
         let runtime = TextRuntime::<MAX_GLYPH_COMMANDS_PER_RUN>::new(&package)?;
 
@@ -132,6 +136,10 @@ impl<'package, const MAX_NODES: usize, const MAX_COMMANDS: usize>
         package: &'package TextPackage,
         locale: &str,
     ) -> TrustScResult<Self> {
+        screen.validate_approvals()?;
+        if screen.draws_text() {
+            package.require_approval(screen.approved_text_packages, locale)?;
+        }
         let runtime = TextRuntime::<MAX_COMMANDS>::from_validated_package(package);
         let mut runs = ArrayVec::new();
 
@@ -219,6 +227,7 @@ fn resolve_node_run<'package, const MAX_COMMANDS: usize>(
 
 #[cfg(test)]
 mod tests {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/test-support/approved.rs"));
     use super::*;
     use crate::{
         CompiledNode, CompiledNodeKind, CriticalButtonSpec, DEFAULT_STANDARD_HELLO_WORLD_STRING_ID,
@@ -249,13 +258,16 @@ mod tests {
             }),
         }],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     #[test]
     fn resolves_a_run_and_commands_for_every_text_bearing_node() {
         let package = default_standard_text_package().expect("standard package should load");
         let layout =
-            ScreenTextLayout::from_screen(&SCREEN, package, "en-US").expect("layout should build");
+            ScreenTextLayout::from_screen(approved(&SCREEN), package, "en-US").expect("layout should build");
 
         let run = layout
             .find_run("greeting-label")
@@ -284,7 +296,7 @@ mod tests {
     fn critical_button_origin_centers_the_run_inside_its_bounds() {
         let package = default_standard_text_package().expect("standard package should load");
         let package_for_bounds = default_standard_text_package().expect("second load");
-        let layout = ScreenTextLayout::from_screen(&SCREEN, package, "en-US")
+        let layout = ScreenTextLayout::from_screen(approved(&SCREEN), package, "en-US")
             .expect("layout should build");
 
         let run = layout.find_run("greeting-label").expect("run should exist");
@@ -318,11 +330,14 @@ mod tests {
                 }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let package = default_standard_text_package().expect("standard package should load");
         let package_for_bounds = default_standard_text_package().expect("second load");
-        let layout = ScreenTextLayout::from_screen(&LABEL_SCREEN, package, "en-US")
+        let layout = ScreenTextLayout::from_screen(approved(&LABEL_SCREEN), package, "en-US")
             .expect("layout should build");
 
         let run = layout.find_run("greeting-label").expect("run should exist");
@@ -341,7 +356,7 @@ mod tests {
     #[test]
     fn resolve_label_returns_approved_string_value() {
         let package = default_standard_text_package().expect("standard package should load");
-        let layout = ScreenTextLayout::from_screen(&SCREEN, package, "en-US")
+        let layout = ScreenTextLayout::from_screen(approved(&SCREEN), package, "en-US")
             .expect("layout should build");
 
         let label = layout
@@ -354,10 +369,10 @@ mod tests {
     #[test]
     fn bounded_layout_matches_the_allocating_layout() {
         let package = default_standard_text_package().expect("standard package should load");
-        let reference = ScreenTextLayout::from_screen(&SCREEN, package.clone(), "en-US")
+        let reference = ScreenTextLayout::from_screen(approved(&SCREEN), package.clone(), "en-US")
             .expect("layout should build");
         let bounded = BoundedScreenTextLayout::<4, MAX_GLYPH_COMMANDS_PER_RUN>::from_validated_package(
-            &SCREEN, &package, "en-US",
+            approved(&SCREEN), &package, "en-US",
         )
         .expect("bounded layout should build");
 
@@ -375,13 +390,13 @@ mod tests {
         let package = default_standard_text_package().expect("standard package should load");
 
         let nodes = BoundedScreenTextLayout::<0, MAX_GLYPH_COMMANDS_PER_RUN>::from_validated_package(
-            &SCREEN, &package, "en-US",
+            approved(&SCREEN), &package, "en-US",
         )
         .expect_err("no room for the node");
         assert!(nodes.to_string().contains("more than 0 text-bearing nodes"));
 
         let commands = BoundedScreenTextLayout::<4, 1>::from_validated_package(
-            &SCREEN, &package, "en-US",
+            approved(&SCREEN), &package, "en-US",
         )
         .expect_err("no room for the glyphs");
         assert!(commands.to_string().contains("capacity exceeded"));
@@ -390,7 +405,7 @@ mod tests {
     #[test]
     fn errors_when_locale_has_no_compiled_run() {
         let package = default_standard_text_package().expect("standard package should load");
-        let error = ScreenTextLayout::from_screen(&SCREEN, package, "de-DE")
+        let error = ScreenTextLayout::from_screen(approved(&SCREEN), package, "de-DE")
             .expect_err("de-DE has no compiled run in the standard package");
 
         assert!(error.to_string().contains("de-DE"));

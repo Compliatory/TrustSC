@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "HelloWorld",
   "surface": {
     "width": 800,
@@ -53,5 +53,19 @@
         "ColorHash"
       ]
     }
-  ]
+  ],
+  "approvedTextPackages": [
+    {
+      "locale": "en-US",
+      "packageId": "Roboto-16px",
+      "sha256": "6b43d1192ba525ab67988e7046da82ec462dd128e2f00c74e1ddb7fc741bdbc1"
+    },
+    {
+      "locale": "fr-FR",
+      "packageId": "Roboto-16px",
+      "sha256": "6b43d1192ba525ab67988e7046da82ec462dd128e2f00c74e1ddb7fc741bdbc1"
+    }
+  ],
+  "approvedFontPackages": [],
+  "approvedImagePackages": []
 }

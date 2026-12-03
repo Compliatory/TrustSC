@@ -1,5 +1,5 @@
 pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = "hello-world-label";
-pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "590d674cc829fedf91d2e20fc54dfedb176484d7b67ccf20a243af53a9a51703";
+pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "e138ae6169ec16dadd47eabcc74951169bba4f775d37f7f87f088a9e2243b3ec";
 pub const GENERATED_MEDUI_SURFACE: (u32, u32) = (800, 480);
 pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc::CompiledScreenPackage {
     screen_id: "HelloWorld",
@@ -25,6 +25,12 @@ pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc:
             cv_checks: &[::trustsc::CvCheckKind::Bounds, ::trustsc::CvCheckKind::ColorHash],
         },
     ],
+    approved_text_packages: &[
+        ::trustsc::PackageApproval { locale: "en-US", package_id: "Roboto-16px", sha256: [107, 67, 209, 25, 43, 165, 37, 171, 103, 152, 142, 112, 70, 218, 130, 236, 70, 45, 209, 40, 226, 240, 12, 116, 225, 221, 183, 252, 116, 27, 219, 193] },
+        ::trustsc::PackageApproval { locale: "fr-FR", package_id: "Roboto-16px", sha256: [107, 67, 209, 25, 43, 165, 37, 171, 103, 152, 142, 112, 70, 218, 130, 236, 70, 45, 209, 40, 226, 240, 12, 116, 225, 221, 183, 252, 116, 27, 219, 193] },
+    ],
+    approved_font_packages: &[],
+    approved_image_packages: &[],
 };
 pub fn screen() -> &'static ::trustsc::CompiledScreenPackage { &GENERATED_MEDUI_PACKAGE }
 pub fn primary_text_node_id() -> &'static str { GENERATED_PRIMARY_TEXT_NODE_ID }

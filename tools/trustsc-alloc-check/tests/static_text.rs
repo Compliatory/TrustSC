@@ -92,6 +92,27 @@ fn validating_and_rendering_a_static_package_never_allocates() {
 }
 
 #[test]
+fn the_package_approval_check_never_allocates() {
+    for (package, heap) in packages() {
+        let digest = heap.verified_sha256().expect("committed digest");
+        assert_eq!(package.content_sha256(), Some(digest));
+        let approvals = [trustsc::PackageApproval {
+            locale: "en-US",
+            package_id: heap.package_id().expect("font").leak(),
+            sha256: digest,
+        }];
+        let (allocations, outcome) = allocations_during(|| {
+            (
+                package.require_approval(&approvals, "en-US"),
+                package.require_approval(&approvals, "fr-FR"),
+            )
+        });
+        assert_eq!(outcome, (Ok(()), Err(TextError::PackageNotApproved)));
+        assert_eq!(allocations, 0);
+    }
+}
+
+#[test]
 fn static_and_heap_paths_produce_the_same_commands() {
     for (fixed, heap) in packages() {
         let validated = fixed.validate().expect("approved package");

@@ -350,6 +350,9 @@ pub(crate) fn compiled(
             })
             .collect(),
         golden_references: placed.iter().filter_map(golden_reference).collect(),
+        approved_text_packages: Vec::new(),
+        approved_font_packages: Vec::new(),
+        approved_image_packages: Vec::new(),
     }
 }
 

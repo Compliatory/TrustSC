@@ -2,6 +2,8 @@
 
 use trustsc_core::{DeterminismPolicy, TrustScResult, Validates, ValidationError};
 use trustsc_governance::RequirementId;
+pub use trustsc_text_static::PackageApproval;
+use trustsc_text_static::is_locale_tag;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LayoutKind {
@@ -275,6 +277,12 @@ pub struct CompiledScreenPackage {
     pub layout: LayoutSpec,
     pub nodes: &'static [CompiledNode],
     pub golden_references: &'static [GoldenReferenceEntry],
+    /// The text packages the text budgets were proven against, one per approved locale.
+    pub approved_text_packages: &'static [PackageApproval],
+    /// The further font packages the screen draws from, with locale `""`.
+    pub approved_font_packages: &'static [PackageApproval],
+    /// The image packages its `Image` nodes were checked against, with locale `""`.
+    pub approved_image_packages: &'static [PackageApproval],
 }
 
 impl CompiledNodeKind {
@@ -342,7 +350,74 @@ pub fn resolve_color_token(token: &str) -> Option<[f32; 4]> {
         .map(|(_, rgba)| *rgba)
 }
 
+impl CompiledNodeKind {
+    /// Whether the node draws glyphs, statically or through the realtime path.
+    pub fn draws_text(&self) -> bool {
+        match self {
+            Self::CriticalButton(_)
+            | Self::Label(_)
+            | Self::Clock(_)
+            | Self::NumericDisplay(_)
+            | Self::StatusIndicator(_)
+            | Self::Button(_)
+            | Self::TextInput(_) => true,
+            Self::VulkanViewport(_) | Self::SignalTrace(_) | Self::Panel(_) | Self::Image(_) => {
+                false
+            }
+        }
+    }
+}
+
 impl CompiledScreenPackage {
+    pub fn draws_text(&self) -> bool {
+        self.nodes.iter().any(|node| node.kind.draws_text())
+    }
+
+    /// Refuses package approvals that are incomplete or ambiguous. Every bind of the screen to a
+    /// package calls this first. Allocates only to describe a refusal.
+    pub fn validate_approvals(&self) -> TrustScResult<()> {
+        let refuse = |code: &'static str, list: &str| {
+            Err(ValidationError::with_code(
+                code,
+                format!("screen {}: {code} in {list}", self.screen_id),
+            ))
+        };
+        for (list, approvals, locale_free) in [
+            ("approved_text_packages", self.approved_text_packages, false),
+            ("approved_font_packages", self.approved_font_packages, true),
+            ("approved_image_packages", self.approved_image_packages, true),
+        ] {
+            for (index, approval) in approvals.iter().enumerate() {
+                if approval.locale.is_empty() {
+                    if !locale_free {
+                        return refuse("EmptyApprovedLocale", list);
+                    }
+                } else if !is_locale_tag(approval.locale) {
+                    return refuse("MalformedLocaleTag", list);
+                }
+                if approval.package_id.is_empty() {
+                    return refuse("EmptyApprovedPackageId", list);
+                }
+                if approval.sha256 == [0; 32] {
+                    return refuse("EmptyApprovedPackageDigest", list);
+                }
+                let earlier = &approvals[..index];
+                // A text list holds one package per locale; the locale-free lists hold several
+                // packages, each once per locale.
+                if earlier.iter().any(|other| {
+                    other.locale == approval.locale
+                        && (!locale_free || other.package_id == approval.package_id)
+                }) {
+                    return refuse("DuplicateApprovedLocale", list);
+                }
+            }
+        }
+        if self.approved_text_packages.is_empty() && self.draws_text() {
+            return refuse("MissingTextPackageApproval", "approved_text_packages");
+        }
+        Ok(())
+    }
+
     pub fn find_node(&self, node_id: &str) -> Option<&CompiledNode> {
         self.nodes.iter().find(|node| node.id == node_id)
     }
@@ -693,6 +768,9 @@ mod tests {
                 },
             ],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let label = MONITOR_SCREEN.find_node("title").expect("label exists");
@@ -867,6 +945,9 @@ mod tests {
                 },
             ],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let button = SCREEN
@@ -878,5 +959,86 @@ mod tests {
             button.kind.text_key(),
             Some("STR-HELLO-WORLD")
         );
+    }
+}
+
+#[cfg(test)]
+mod approval_tests {
+    use super::*;
+
+    const fn approval(locale: &'static str) -> PackageApproval {
+        PackageApproval {
+            locale,
+            package_id: "Roboto-16px",
+            sha256: [1; 32],
+        }
+    }
+
+    const LABEL: &[CompiledNode] = &[CompiledNode {
+        id: "title",
+        bounds: Rect { x: 0, y: 0, width: 10, height: 10 },
+        kind: CompiledNodeKind::Label(LabelSpec {
+            text_key: "STR",
+            color_token: "Theme.Colors.Title",
+        }),
+    }];
+
+    fn screen(
+        text: &'static [PackageApproval],
+        font: &'static [PackageApproval],
+        image: &'static [PackageApproval],
+    ) -> CompiledScreenPackage {
+        CompiledScreenPackage {
+            screen_id: "Approvals",
+            layout: LayoutSpec { kind: LayoutKind::Vertical, spacing: 0, padding: 0 },
+            nodes: LABEL,
+            golden_references: &[],
+            approved_text_packages: text,
+            approved_font_packages: font,
+            approved_image_packages: image,
+        }
+    }
+
+    fn code(screen: CompiledScreenPackage) -> Option<&'static str> {
+        screen.validate_approvals().err().and_then(|error| error.code())
+    }
+
+    #[test]
+    fn every_incomplete_or_ambiguous_approval_is_refused() {
+        const GOOD: &[PackageApproval] = &[approval("en-US"), approval("fr-FR")];
+        const FREE: &[PackageApproval] = &[
+            approval(""),
+            PackageApproval { package_id: "Roboto-48px", ..approval("") },
+        ];
+        assert_eq!(code(screen(GOOD, FREE, FREE)), None);
+        assert_eq!(code(screen(&[], &[], &[])), Some("MissingTextPackageApproval"));
+
+        let one = |entry: PackageApproval| -> &'static [PackageApproval] {
+            Box::leak(Box::new([entry]))
+        };
+        let good = approval("en-US");
+        for (entry, expected) in [
+            (PackageApproval { locale: "en_US", ..good }, "MalformedLocaleTag"),
+            (PackageApproval { package_id: "", ..good }, "EmptyApprovedPackageId"),
+            (PackageApproval { sha256: [0; 32], ..good }, "EmptyApprovedPackageDigest"),
+        ] {
+            assert_eq!(code(screen(one(entry), &[], &[])), Some(expected));
+            assert_eq!(code(screen(GOOD, one(entry), &[])), Some(expected));
+            assert_eq!(code(screen(GOOD, &[], one(entry))), Some(expected));
+        }
+        assert_eq!(
+            code(screen(one(approval("")), &[], &[])),
+            Some("EmptyApprovedLocale")
+        );
+
+        // One text package per locale, whatever its id.
+        const TWICE: &[PackageApproval] = &[
+            approval("en-US"),
+            PackageApproval { package_id: "Roboto-48px", ..approval("en-US") },
+        ];
+        assert_eq!(code(screen(TWICE, &[], &[])), Some("DuplicateApprovedLocale"));
+        const SAME: &[PackageApproval] = &[approval(""), approval("")];
+        assert_eq!(code(screen(GOOD, SAME, &[])), Some("DuplicateApprovedLocale"));
+        assert_eq!(code(screen(GOOD, &[], SAME)), Some("DuplicateApprovedLocale"));
     }
 }
