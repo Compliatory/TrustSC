@@ -50,9 +50,9 @@ impl FrameBuilder {
 
 const BACKGROUND: [u8; 4] = [10, 10, 10, 255];
 
-// Theme.Colors.PrimaryAction = [0.16, 0.44, 0.86, 1.0] -> round(255 * component):
-// 0.16*255=40.8 -> 41, 0.44*255=112.2 -> 112, 0.86*255=219.3 -> 219, alpha -> 255.
-const PRIMARY_ACTION_RGBA: [u8; 4] = [41, 112, 219, 255];
+// Theme.Colors.PrimaryAction = [0.14, 0.40, 0.80, 1.0] -> round(255 * component):
+// 0.14*255=35.7 -> 36, 0.40*255=102 -> 102, 0.80*255=204 -> 204, alpha -> 255.
+const PRIMARY_ACTION_RGBA: [u8; 4] = [36, 102, 204, 255];
 
 // Theme.Colors.Neutral = [0.62, 0.66, 0.70, 1.0], scaled by 0.35 (unfocused TextInput field,
 // adapters/trustsc-vulkan-winit/src/renderer.rs `create_interactive_rect_resources`):
@@ -745,6 +745,39 @@ fn one_bright_pixel_cannot_vouch_for_faint_text() {
 }
 
 #[test]
+fn a_pressed_button_is_judged_against_the_face_it_shows() {
+    let bounds = Rect { x: 10, y: 10, width: 100, height: 40 };
+    let button = CompiledNode {
+        id: "ack",
+        bounds,
+        kind: CompiledNodeKind::Button(ButtonSpec {
+            text_key: "STR-ACK",
+            color_token: "Theme.Colors.PrimaryAction",
+            source: "ACK",
+            requirement_id: None,
+        }),
+    };
+    let background = [15, 23, 41, 255];
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(bounds, [29, 78, 153, 255]);
+    builder.fill_rect(Rect { x: 40, y: 20, width: 5, height: 10 }, [247, 250, 255, 255]);
+    let nodes = [button.clone()];
+    let expectations = FrameExpectations::new(background);
+
+    let result =
+        crate::checks::text_contrast_check(&button, &nodes, &builder.frame(), &expectations, None)
+            .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Pass);
+    match result.payload {
+        CheckPayload::TextContrast { background_rgba, .. } => {
+            assert_eq!(background_rgba, [29, 78, 153, 255]);
+        }
+        other => panic!("expected TextContrast payload, got {other:?}"),
+    }
+}
+
+#[test]
 fn a_small_button_is_still_judged_against_its_own_face() {
     // Too short for chrome sampling bands, drawn with a caption as light as its face.
     let bounds = Rect { x: 10, y: 10, width: 60, height: 14 };
@@ -802,6 +835,8 @@ fn text_contrast_of_an_input_ignores_the_caret_and_follows_the_focused_fill() {
     };
 
     assert_eq!(judge(None), None, "a caret alone is not text");
+    // Below the ink threshold, but still something other than an empty field.
+    assert_eq!(judge(Some([92, 98, 103, 255])), Some(CheckOutcome::Fail));
     assert_eq!(judge(Some([100, 106, 112, 255])), Some(CheckOutcome::Fail));
     assert_eq!(judge(Some([247, 250, 255, 255])), Some(CheckOutcome::Pass));
 }

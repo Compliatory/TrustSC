@@ -472,9 +472,11 @@ fn most_frequent_color(bounds: Rect, frame: &FramePixels) -> Option<[u8; 4]> {
 /// `None` for nodes that draw no text, and for a `TextInput` showing nothing. Any other text node
 /// with no pixel standing out fails.
 ///
-/// A `TextInput` needs two more precautions. Its fill changes with focus, so its background is
-/// measured (the most frequent color in its bounds) instead of derived from tokens. And its caret,
-/// a solid quad in the declared `color`, is left out: it is not text and must not vouch for it.
+/// A control's face changes with its state (pressed button, focused field), so for `Button`,
+/// `CriticalButton` and `TextInput` the background is measured (the most frequent color in the
+/// bounds) instead of derived from tokens. A `TextInput` is empty only if nothing at all stands on
+/// its fill, however faintly, apart from the caret: that solid quad in the declared `color` is not
+/// text and must not vouch for it.
 pub(crate) fn text_contrast_check(
     node: &CompiledNode,
     all_nodes: &[CompiledNode],
@@ -498,13 +500,17 @@ pub(crate) fn text_contrast_check(
 
     let bounds = node.bounds;
     let fallback = expectations.background_rgba();
-    let (field_background, caret) = match node.kind {
+    let (face, caret) = match node.kind {
         CompiledNodeKind::TextInput(specification) => (
             most_frequent_color(bounds, frame),
             resolve_color_token(specification.color_token).map(theme_bytes),
         ),
+        CompiledNodeKind::Button(_) | CompiledNodeKind::CriticalButton(_) => {
+            (most_frequent_color(bounds, frame), None)
+        }
         _ => (None, None),
     };
+    let mut anything_drawn = false;
     // (ratio, pixel, background) of every ink pixel.
     let mut ink: Vec<(u32, [u8; 4], [u8; 4])> = Vec::new();
     for y in bounds.y..(bounds.y + bounds.height as i32) {
@@ -516,13 +522,14 @@ pub(crate) fn text_contrast_check(
                 continue;
             }
             let background =
-                field_background.unwrap_or_else(|| local_background_at(x, y, all_nodes, fallback));
+                face.unwrap_or_else(|| local_background_at(x, y, all_nodes, fallback));
+            anything_drawn |= channelwise_max_delta(pixel, background) > CHROME_TOLERANCE;
             if is_ink(pixel, background) {
                 ink.push((contrast_ratio_x100(pixel, background), pixel, background));
             }
         }
     }
-    if may_be_empty && ink.is_empty() {
+    if may_be_empty && !anything_drawn {
         return None;
     }
 
