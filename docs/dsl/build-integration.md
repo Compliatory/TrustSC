@@ -53,8 +53,10 @@ cargo run --locked -p trustsc-screen-baker -- bake \
 `verify` takes the same arguments, recompiles and compares the bytes of both files; CI runs it for
 every screen. The recipe names the screen id, the `.medui` source (relative to the repository root,
 from which the tool is run) and the surface, which must match the application's `build.rs`.
-`MeduiScreen::compile` fails when a package for the screen, looked up in `generated/screens/` from
-`CARGO_MANIFEST_DIR` up to the directory holding `Cargo.lock`, differs from what it compiled.
+`MeduiScreen::compile` fails when `generated/screens/<screen-id>/package.json`, next to the nearest
+`Cargo.lock` at or above `CARGO_MANIFEST_DIR`, differs from what it compiled. A project with no
+`generated/` directory there has its build script rerun on every build, so that a package added
+later is not missed.
 
 The report records the tool, the source path and SHA-256, the recipe's SHA-256, the SHA-256 of
 every approved font and image package document offered to the compiler, and the screen digest. A

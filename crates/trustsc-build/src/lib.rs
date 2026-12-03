@@ -63,9 +63,8 @@ impl MeduiScreen {
     /// Parses, validates, and compiles the `.medui` file into
     /// `$OUT_DIR/trustsc_medui_screen.rs`, and emits `cargo:rerun-if-changed` for the source file.
     ///
-    /// Fails when `generated/screens/<screen-id>/package.json`, looked up from
-    /// `CARGO_MANIFEST_DIR` up to the directory holding `Cargo.lock`, exists and differs from what
-    /// was just compiled.
+    /// Fails when `generated/screens/<screen-id>/package.json`, next to the nearest `Cargo.lock`
+    /// at or above `CARGO_MANIFEST_DIR`, exists and differs from what was just compiled.
     pub fn compile(self) -> Result<(), DynError> {
         let width = self
             .surface_width
@@ -104,32 +103,44 @@ fn check_committed_package(
     manifest_dir: &Path,
     compiled: &CompiledScreenSpec,
 ) -> Result<(), DynError> {
-    for directory in manifest_dir.ancestors() {
-        let screens = directory.join("generated/screens");
-        if screens.is_dir() {
-            println!("cargo:rerun-if-changed={}", screens.display());
-        }
-        let package = screens.join(&compiled.id).join("package.json");
-        match fs::read(&package) {
-            Ok(committed) => {
-                if committed != emit_screen_package_json(compiled).as_bytes() {
-                    return Err(format!(
-                        "{} differs from the compiled screen {}: run the baker (cargo run -p trustsc-screen-baker -- bake <recipe.toml> <package.json> <report.json>) and commit the result",
-                        package.display(),
-                        compiled.id
-                    )
-                    .into());
-                }
-                return Ok(());
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("{}: {error}", package.display()).into()),
-        }
-        if directory.join("Cargo.lock").is_file() {
-            break;
-        }
+    let root = workspace_root(manifest_dir);
+    println!("cargo:rerun-if-changed={}", watched_path(root).display());
+    let package = root
+        .join("generated/screens")
+        .join(&compiled.id)
+        .join("package.json");
+    match fs::read(&package) {
+        Ok(committed) if committed == emit_screen_package_json(compiled).as_bytes() => Ok(()),
+        Ok(_) => Err(format!(
+            "{} differs from the compiled screen {}: run the baker (cargo run -p trustsc-screen-baker -- bake <recipe.toml> <package.json> <report.json>) and commit the result",
+            package.display(),
+            compiled.id
+        )
+        .into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("{}: {error}", package.display()).into()),
     }
-    Ok(())
+}
+
+/// The nearest directory from `manifest_dir` upwards holding `Cargo.lock`, else `manifest_dir`.
+fn workspace_root(manifest_dir: &Path) -> &Path {
+    manifest_dir
+        .ancestors()
+        .find(|directory| directory.join("Cargo.lock").is_file())
+        .unwrap_or(manifest_dir)
+}
+
+/// What Cargo has to watch so that a package created later is still checked: the screens
+/// directory, else `generated/`. With neither, the absent screens directory, which makes Cargo
+/// rerun the build script on every build; watching the root would scan `target/`.
+fn watched_path(root: &Path) -> PathBuf {
+    let screens = root.join("generated/screens");
+    let generated = root.join("generated");
+    if !screens.is_dir() && generated.is_dir() {
+        generated
+    } else {
+        screens
+    }
 }
 
 #[cfg(test)]
@@ -157,6 +168,12 @@ mod tests {
         fs::write(root.join("Cargo.lock"), "").expect("lock");
 
         check_committed_package(&manifest_dir, &compiled).expect("no committed package");
+        fs::remove_dir_all(root.join("generated")).expect("remove");
+        assert_eq!(watched_path(&root), root.join("generated/screens"));
+        fs::create_dir_all(root.join("generated")).expect("generated dir");
+        assert_eq!(watched_path(&root), root.join("generated"));
+        fs::create_dir_all(&directory).expect("package dir");
+        assert_eq!(watched_path(&root), root.join("generated/screens"));
         let package = directory.join("package.json");
         fs::write(&package, emit_screen_package_json(&compiled)).expect("write");
         check_committed_package(&manifest_dir, &compiled).expect("identical package");
