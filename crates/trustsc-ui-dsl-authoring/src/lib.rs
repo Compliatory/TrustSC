@@ -1576,6 +1576,15 @@ fn validate_static_text_budget(
     Ok(())
 }
 
+/// What each member of the closed `format` set renders, as the contract pins it. The text budget
+/// measures this shape with `0` for every digit.
+pub fn clock_rendering(format: ClockFormat) -> &'static str {
+    match format {
+        ClockFormat::TimeSeconds => "HH:MM:SS",
+        ClockFormat::DateTimeSeconds => "YYYY-MM-DD HH:MM:SS",
+    }
+}
+
 /// The clock renders a fixed glyph sequence (`HH:MM:SS`, optionally preceded by
 /// `YYYY-MM-DD `), so its budget is exactly computable from the glyph set's advances and
 /// glyph extents.
@@ -1594,16 +1603,19 @@ fn validate_clock_budget(
             ))
         })?;
 
-    let characters: &[char] = match format {
-        ClockFormat::TimeSeconds => &['0', '0', ':', '0', '0', ':', '0', '0'],
-        ClockFormat::DateTimeSeconds => &[
-            '0', '0', '0', '0', '-', '0', '0', '-', '0', '0', ' ', '0', '0', ':', '0', '0',
-            ':', '0', '0',
-        ],
-    };
+    let characters = clock_rendering(format)
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphabetic() {
+                '0'
+            } else {
+                character
+            }
+        })
+        .collect::<Vec<_>>();
 
     let (required_width, required_height) =
-        measure_glyph_run(node, glyph_set, characters, text_package)?;
+        measure_glyph_run(node, glyph_set, &characters, text_package)?;
 
     if required_width > bounds.width || required_height > bounds.height {
         return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(

@@ -51,6 +51,8 @@ un élément de preuve, plutôt que reconstituée au moment d'un audit.
 - Un modèle d'IHM en Rust pour les logiciels de classes B et C, avec profils Vulkan et Vulkan SC.
 - Le langage déclaratif `.medui`, compilé à la construction : ni analyse du DSL, ni résolution de
   mise en page, ni mise en forme de texte n'ont lieu sur la cible.
+- Les phases syntaxe, sémantique, mise en page et sûreté du contrat partagé MedUI épinglé, avec
+  position complète des diagnostics ([couverture et limites](docs/dsl/conformance.md)).
 - Des composants médicaux à structure statique — affichages numériques, états, panneaux, images,
   boutons critiques, champs bornés et vues Vulkan — dont les ressources et les interactions sont
   dimensionnées à l'avance.

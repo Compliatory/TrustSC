@@ -17,10 +17,13 @@
 //!   `spec/diagnostics.md`. A phase claimed at reduced precision is still claimed, and reporting
 //!   more position than declared is a failure, so precision cannot move without a manifest edit.
 //!
-//! Only the parse phase is observable here, which is why `capabilities` claims `syntax` alone.
-//! Claiming `semantics`, `layout`, or `safety` additionally requires driving
-//! `compile_medui_source` with the text and image packages a case declares in `inputs`, and this
-//! harness deliberately refuses such a claim until that adapter exists.
+//! One adapter per phase calls exactly the production entry points that phase names:
+//!
+//! - `syntax`: `parse`.
+//! - `semantics`: `parse`, then `analyze` with the case's `inputs` and nothing else.
+//! - `layout`: `parse`; then `analyze` over names collected from the source itself, so that it
+//!   cannot report a missing token or locale, then `resolve_layout` on the declared surface or none.
+//! - `safety`: `parse`, then `validate_safety` only.
 
 use std::{
     collections::BTreeSet,
@@ -29,11 +32,15 @@ use std::{
     process::Command,
 };
 
-use trustsc_ui_dsl_authoring::{Diagnostic, parse_medui_bytes};
+use trustsc_ui::ClockFormat;
+use trustsc_ui_dsl_authoring::{
+    Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
+    analyze, clock_rendering, parse, resolve_layout, validate_safety,
+};
 
 /// Phases this harness can genuinely observe. Anything else claimed in `medui-conformance.toml`
 /// is a claim without an adapter behind it.
-const RUNNABLE_CAPABILITIES: &[&str] = &["syntax"];
+const RUNNABLE_CAPABILITIES: &[&str] = &["syntax", "semantics", "layout", "safety"];
 
 #[test]
 fn pinned_shared_conformance_cases() {
@@ -73,6 +80,19 @@ fn pinned_shared_conformance_cases() {
         );
     }
 
+    let counts = RUNNABLE_CAPABILITIES
+        .iter()
+        .map(|phase| {
+            let count = cases
+                .iter()
+                .filter(|case| case.phase == *phase && manifest.capabilities.contains(&case.phase))
+                .count();
+            format!("{phase} {count}")
+        })
+        .collect::<Vec<_>>()
+        .join(" / ");
+    eprintln!("MedUI conformance: per phase: {counts}");
+
     eprintln!(
         "MedUI conformance: {} executed / {} compiler case(s) at {}; claimed {:?}; unclaimed and not asserted: {}",
         cases.len() - skipped.len(),
@@ -107,88 +127,167 @@ fn run_case(case: &Case, manifest: &Manifest) {
 }
 
 fn assert_case_observation(case: &Case, manifest: &Manifest, source: &[u8]) {
-    match parse_medui_bytes(source) {
-        Ok(_) => assert!(
-            case.expect_valid,
+    let (screen, diagnostics) = observe(case, source);
+    for (format, rendering) in &case.clock_renderings {
+        let format = match format.as_str() {
+            "TimeSeconds" => ClockFormat::TimeSeconds,
+            "DateTimeSeconds" => ClockFormat::DateTimeSeconds,
+            other => panic!("{}: unknown clock format {other:?}", case.id),
+        };
+        assert_eq!(clock_rendering(format), rendering, "{}: clock rendering", case.id);
+    }
+    if case.expect_valid {
+        assert!(
+            screen.is_some() && diagnostics.is_empty(),
+            "{}: this implementation rejected a source the pinned contract accepts: {diagnostics:?}",
+            case.id
+        );
+    } else {
+        assert!(
+            !diagnostics.is_empty(),
             "{}: this implementation accepted a source the pinned contract rejects",
             case.id
-        ),
-        Err(diagnostics) => {
-            assert!(
-                !case.expect_valid,
-                "{}: this implementation rejected a source the pinned contract accepts: {:?}",
-                case.id, diagnostics
-            );
-            assert_diagnostics(case, &diagnostics, manifest);
-        }
+        );
+        assert_diagnostics(case, &diagnostics, manifest);
     }
 }
 
-fn assert_diagnostics(case: &Case, actual: &[Diagnostic], manifest: &Manifest) {
-    assert_eq!(
-        actual.len(),
-        case.expected.len(),
-        "{}: expected {} diagnostic(s), got {:?}",
-        case.id,
-        case.expected.len(),
-        actual
-    );
+/// Runs the adapter of the case's phase.
+fn observe(case: &Case, source: &[u8]) -> (Option<ScreenDefinition>, Vec<Diagnostic>) {
+    let screen = match parse(source) {
+        Ok(screen) => screen,
+        Err(diagnostics) => return (None, diagnostics),
+    };
+    let diagnostics = match case.phase.as_str() {
+        "syntax" => Vec::new(),
+        "semantics" => analyze(&screen, &case.inputs),
+        "layout" => {
+            let mut diagnostics = analyze(&screen, &names_used_by(&screen));
+            diagnostics.extend(resolve_layout(&screen, None).diagnostics);
+            diagnostics
+        }
+        "safety" => validate_safety(&screen),
+        other => panic!("{}: no adapter for phase {other:?}", case.id),
+    };
+    (Some(screen), diagnostics)
+}
 
-    for (expected, actual) in case.expected.iter().zip(actual) {
-        assert_eq!(
-            actual.code, expected.code,
-            "{}: diagnostic code (message was {:?})",
-            case.id, actual.message
-        );
-        // `spec/diagnostics.md`, "Positions in conformance cases": a pinned position is matched
-        // as far as the declared precision goes, and reporting more than was declared fails. The
-        // declaration is checked rather than tolerated, so precision cannot move silently in
-        // either direction. `0` means unknown, which is how `None` maps.
-        match manifest.positions {
-            Positions::Full => {
-                assert_eq!(
-                    i64::from(actual.line.unwrap_or(0)),
-                    expected.line,
-                    "{}: diagnostic line",
-                    case.id
-                );
-                assert_eq!(
-                    i64::from(actual.column.unwrap_or(0)),
-                    expected.column,
-                    "{}: diagnostic column",
-                    case.id
-                );
+/// Every name the source itself uses, offered back as resolvable, in one approved locale.
+fn names_used_by(screen: &ScreenDefinition) -> SemanticInputs {
+    let mut inputs = SemanticInputs::default();
+    let mut keys = BTreeSet::new();
+    let mut nodes = Vec::new();
+    for item in &screen.items {
+        match item {
+            ScreenItem::Component(node) => nodes.push(node),
+            ScreenItem::Row(row) => {
+                inputs.theme_tokens.extend(row.background.clone());
+                nodes.extend(&row.children);
             }
-            Positions::LineOnly => {
-                assert_eq!(
-                    i64::from(actual.line.unwrap_or(0)),
-                    expected.line,
-                    "{}: diagnostic line",
-                    case.id
-                );
-                assert!(
-                    actual.column.is_none(),
-                    "{}: medui-conformance.toml declares positions = \"line-only\", but the parser \
-                     reported column {:?}. Raise the declaration to \"full\" so the pinned column \
-                     {} is checked.",
-                    case.id,
-                    actual.column,
-                    expected.column
-                );
-            }
-            Positions::None => assert!(
-                actual.line.is_none() && actual.column.is_none(),
-                "{}: medui-conformance.toml declares positions = \"none\", but the parser \
-                 reported {:?}:{:?}. Raise the declaration so the pinned position {}:{} is \
-                 checked.",
-                case.id,
-                actual.line,
-                actual.column,
-                expected.line,
-                expected.column
-            ),
         }
     }
+    for node in nodes {
+        match &node.kind {
+            NodeKind::CriticalButton {
+                label_text_key,
+                color_token,
+                ..
+            }
+            | NodeKind::Button {
+                label_text_key,
+                color_token,
+                ..
+            } => {
+                keys.insert(label_text_key.clone());
+                inputs.theme_tokens.push(color_token.clone());
+            }
+            NodeKind::Label {
+                text_key,
+                color_token,
+            } => {
+                keys.insert(text_key.clone());
+                inputs.theme_tokens.push(color_token.clone());
+            }
+            NodeKind::StatusIndicator {
+                state_text_keys,
+                color_tokens,
+                ..
+            } => {
+                keys.extend(state_text_keys.iter().cloned());
+                inputs.theme_tokens.extend(color_tokens.iter().cloned());
+            }
+            NodeKind::NumericDisplay {
+                template_id,
+                color_token,
+                ..
+            } => {
+                if !inputs.templates.contains(template_id) {
+                    inputs.templates.push(template_id.clone());
+                }
+                inputs.theme_tokens.push(color_token.clone());
+            }
+            NodeKind::Image { image_id } => inputs.image_ids.push(image_id.clone()),
+            NodeKind::SignalTrace { color_token, .. }
+            | NodeKind::TextInput { color_token, .. }
+            | NodeKind::Panel { color_token } => inputs.theme_tokens.push(color_token.clone()),
+            NodeKind::Clock { .. } | NodeKind::VulkanViewport { .. } => {}
+        }
+    }
+    inputs.text_packages.push(SemanticTextPackage {
+        locale: "source".to_string(),
+        keys,
+    });
+    inputs
+}
+
+/// Each expected diagnostic consumes the first unconsumed emitted one with its code; none may be
+/// left over.
+fn assert_diagnostics(case: &Case, actual: &[Diagnostic], manifest: &Manifest) {
+    let mut unconsumed = actual.iter().collect::<Vec<_>>();
+    for expected in &case.expected {
+        let index = unconsumed
+            .iter()
+            .position(|diagnostic| diagnostic.code == expected.code)
+            .unwrap_or_else(|| {
+                panic!(
+                    "{}: expected {}, got {actual:?}",
+                    case.id, expected.code
+                )
+            });
+        assert_position(case, expected, unconsumed.remove(index), manifest);
+    }
+    assert!(
+        unconsumed.is_empty(),
+        "{}: unexpected diagnostic(s) {unconsumed:?}",
+        case.id
+    );
+}
+
+/// `spec/diagnostics.md`, "Positions in conformance cases": a pinned position is matched as far as
+/// the declared precision goes, and reporting more than was declared fails. `0` means unknown,
+/// which is how `None` maps.
+fn assert_position(
+    case: &Case,
+    expected: &ExpectedDiagnostic,
+    actual: &Diagnostic,
+    manifest: &Manifest,
+) {
+    let line = i64::from(actual.line.unwrap_or(0));
+    let column = i64::from(actual.column.unwrap_or(0));
+    let pinned = match manifest.positions {
+        Positions::Full => (expected.line, expected.column),
+        Positions::LineOnly => (expected.line, 0),
+        Positions::None => (0, 0),
+    };
+    assert_eq!(
+        (line, column),
+        pinned,
+        "{}: position of {} at the declared precision {:?} (message was {:?})",
+        case.id,
+        expected.code,
+        manifest.positions,
+        actual.message
+    );
 }
 
 fn repo_root() -> PathBuf {
@@ -380,8 +479,10 @@ struct Case {
     id: String,
     phase: String,
     source: PathBuf,
+    inputs: SemanticInputs,
     expect_valid: bool,
     expected: Vec<ExpectedDiagnostic>,
+    clock_renderings: Vec<(String, String)>,
 }
 
 #[derive(Debug)]
@@ -442,9 +543,35 @@ impl Case {
             path.display()
         );
 
+        let inputs = json
+            .optional("inputs")
+            .map(|inputs| read_inputs(inputs, path))
+            .unwrap_or_default();
+        let clock_renderings = expected
+            .optional("observations")
+            .map(|observations| {
+                observations
+                    .members(path)
+                    .iter()
+                    .flat_map(|(name, value)| {
+                        assert_eq!(
+                            name,
+                            "clockRenderings",
+                            "{}: unknown observation",
+                            path.display()
+                        );
+                        value.members(path)
+                    })
+                    .map(|(format, rendering)| (format.clone(), rendering.string(path).to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
         Case {
             id,
             phase,
+            inputs,
+            clock_renderings,
             source: path.parent().expect("case has a parent").join(source),
             expect_valid: expected.get(path, "valid").boolean(path),
             expected: expected
@@ -459,6 +586,45 @@ impl Case {
                 .collect(),
         }
     }
+}
+
+/// A case's `inputs` object. An unknown key fails the case rather than being ignored.
+fn read_inputs(json: &Json, path: &Path) -> SemanticInputs {
+    let strings = |value: &Json| {
+        value
+            .array(path)
+            .iter()
+            .map(|entry| entry.string(path).to_string())
+            .collect::<Vec<_>>()
+    };
+    let mut inputs = SemanticInputs::default();
+    for (key, value) in json.members(path) {
+        match key.as_str() {
+            "themeTokens" => inputs.theme_tokens = strings(value),
+            "templates" => inputs.templates = strings(value),
+            "imageIds" => inputs.image_ids = strings(value),
+            "textPackages" => {
+                inputs.text_packages = value
+                    .array(path)
+                    .iter()
+                    .map(|package| {
+                        assert_eq!(
+                            package.members(path).len(),
+                            2,
+                            "{}: a text package has `locale` and `keys` only",
+                            path.display()
+                        );
+                        SemanticTextPackage {
+                            locale: package.get(path, "locale").string(path).to_string(),
+                            keys: strings(package.get(path, "keys")).into_iter().collect(),
+                        }
+                    })
+                    .collect();
+            }
+            other => panic!("{}: unknown inputs key {other:?}", path.display()),
+        }
+    }
+    inputs
 }
 
 // -------------------------------------------------------------------------------------------
@@ -501,6 +667,23 @@ impl Json {
                 .find(|(name, _)| name == key)
                 .map(|(_, value)| value)
                 .unwrap_or_else(|| panic!("{}: missing required member {key:?}", path.display())),
+            other => panic!("{}: expected an object, got {other:?}", path.display()),
+        }
+    }
+
+    fn optional(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Obj(members) => members
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value),
+            _ => None,
+        }
+    }
+
+    fn members(&self, path: &Path) -> &[(String, Json)] {
+        match self {
+            Json::Obj(members) => members,
             other => panic!("{}: expected an object, got {other:?}", path.display()),
         }
     }
@@ -692,7 +875,7 @@ fn parse_integer(bytes: &[u8], at: &mut usize, path: &Path) -> Json {
 #[should_panic(expected = "but this harness can only observe")]
 fn a_phase_without_an_adapter_cannot_be_claimed() {
     let mut manifest = Manifest::read(&repo_root().join("medui-conformance.toml"));
-    manifest.capabilities.push("semantics".to_string());
+    manifest.capabilities.push("rendering".to_string());
     assert_supported_claims(&manifest);
 }
 
@@ -725,5 +908,57 @@ fn the_gate_rejects_an_adapter_disagreement() {
             "{}: this implementation accepted a source the pinned contract rejects",
             case.id
         )
+    );
+}
+
+/// Tampers with a pinned expectation of `phase` and requires the gate to notice. The untampered
+/// case is run first, so neither a missing fixture nor an unrelated failure can pass for it.
+fn assert_inversion_is_rejected(phase: &str, tamper: impl FnOnce(&mut Case), expected: &str) {
+    let manifest = Manifest::read(&repo_root().join("medui-conformance.toml"));
+    let Some(root) = conformance_root() else {
+        return;
+    };
+    assert_checkout_matches(&root, &manifest.commit);
+    let mut case = load_cases(&root)
+        .into_iter()
+        .find(|case| case.phase == phase && !case.expect_valid)
+        .unwrap_or_else(|| panic!("the corpus should reject something in {phase}"));
+    let source = fs::read(&case.source).expect("the corpus source should read");
+    assert_case_observation(&case, &manifest, &source);
+    tamper(&mut case);
+    let panic = std::panic::catch_unwind(|| assert_case_observation(&case, &manifest, &source))
+        .expect_err("the tampered expectation must fail");
+    let message = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied())
+        .expect("the disagreement assertion must provide its message");
+    assert!(message.contains(expected), "{message}");
+}
+
+#[test]
+fn the_gate_rejects_a_semantics_disagreement() {
+    assert_inversion_is_rejected(
+        "semantics",
+        |case| case.expected[0].code = "MEDUI-E999".to_string(),
+        "expected MEDUI-E999",
+    );
+}
+
+#[test]
+fn the_gate_rejects_a_layout_disagreement() {
+    assert_inversion_is_rejected(
+        "layout",
+        |case| case.expected[0].column += 1,
+        "position of",
+    );
+}
+
+#[test]
+fn the_gate_rejects_a_safety_disagreement() {
+    assert_inversion_is_rejected(
+        "safety",
+        |case| case.expected.clear(),
+        "unexpected diagnostic(s)",
     );
 }
