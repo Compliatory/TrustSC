@@ -5,7 +5,7 @@ use std::cell::Cell;
 
 use trustsc::{TextPackage, TextRuntime};
 use trustsc_core::Validates;
-use trustsc_text_static::{StaticRun, StaticTextPackage, TextError};
+use trustsc_text_static::{StaticRun, StaticTemplate, StaticTextPackage, TextError};
 
 include!(concat!(env!("OUT_DIR"), "/standard_text.rs"));
 include!(concat!(env!("OUT_DIR"), "/display_text.rs"));
@@ -162,4 +162,38 @@ fn both_validators_refuse_the_same_broken_packages() {
     // Missing sections.
     assert!(StaticTextPackage { fonts: &[], ..valid }.validate().is_err());
     assert!(StaticTextPackage { atlases: &[], ..valid }.validate().is_err());
+}
+
+#[test]
+fn both_validators_refuse_a_template_with_a_dangling_reference() {
+    let heap = trustsc::default_display_text_package().expect("display");
+    let valid = DISPLAY_TEXT;
+    let first = valid.numeric_templates[0];
+    type Break = (fn(&mut StaticTemplate<'static>), fn(&mut trustsc::NumericTemplate));
+    let breaks: [Break; 3] = [
+        (
+            |fixed| fixed.glyph_set_id = "SET-ABSENT",
+            |owned| owned.glyph_set_id = "SET-ABSENT".to_string(),
+        ),
+        (
+            |fixed| fixed.prefix_run_id = Some("RUN-ABSENT"),
+            |owned| owned.prefix_run_id = Some("RUN-ABSENT".to_string()),
+        ),
+        (
+            |fixed| fixed.suffix_run_id = Some("RUN-ABSENT"),
+            |owned| owned.suffix_run_id = Some("RUN-ABSENT".to_string()),
+        ),
+    ];
+
+    for (break_fixed, break_owned) in breaks {
+        let mut template = first;
+        break_fixed(&mut template);
+        let templates = [template];
+        let broken = StaticTextPackage { numeric_templates: &templates, ..valid };
+        assert!(broken.validate().is_err());
+
+        let mut broken = heap.clone();
+        break_owned(&mut broken.numeric_templates[0]);
+        assert!(broken.validate().is_err());
+    }
 }

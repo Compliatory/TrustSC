@@ -124,6 +124,20 @@ pub(crate) fn package(package: &StaticTextPackage<'_>) -> Result<(), TextError> 
             "numeric template fields must not be empty",
         )?;
         require(template.max_chars > 0, "numeric template max_chars must be positive")?;
+        require(
+            [template.prefix_run_id, template.suffix_run_id]
+                .into_iter()
+                .flatten()
+                .all(|run_id| package.find_run(run_id).is_some()),
+            "numeric template references an unknown run",
+        )?;
+        require(
+            package
+                .numeric_glyph_sets
+                .iter()
+                .any(|set| set.id == template.glyph_set_id),
+            "numeric template references an unknown numeric glyph set",
+        )?;
     }
     require(
         is_sha256(package.package_sha256) && is_sha256(package.build_recipe_sha256),
