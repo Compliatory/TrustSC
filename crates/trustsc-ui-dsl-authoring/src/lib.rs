@@ -9,7 +9,7 @@ use std::{
 
 use trustsc_core::TrustScResult;
 use trustsc_image_schema::ImagePackage;
-use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, TextPackage, parse_sha256};
+use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, TextPackage};
 use trustsc_ui::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent, THEME_COLORS};
 
 /// Glyph set the `Clock` widget renders from (digits, `-`, `:`, space in the standard package).
@@ -1388,11 +1388,13 @@ fn record_approvals(
     text_packages: TextPackages<'_>,
     image_packages: ImagePackages<'_>,
 ) -> TrustScResult<()> {
-    let approval = |locale: &str, package_id: String, evidence: &str| {
-        let sha256 = parse_sha256(evidence).ok_or_else(|| {
+    // `verified`: the digest of the content the checks read, only if the evidence records it.
+    // Anything else would approve a package other than the one that was checked.
+    let approval = |locale: &str, package_id: String, verified: Option<[u8; 32]>| {
+        let sha256 = verified.ok_or_else(|| {
             coded(
                 code::UNKNOWN_RESOURCE_ID,
-                format!("package {package_id} records no usable package_sha256"),
+                format!("package {package_id} content does not match its package_sha256"),
             )
         })?;
         Ok::<_, trustsc_core::ValidationError>(PackageApprovalSpec {
@@ -1405,7 +1407,7 @@ fn record_approvals(
         let package_id = package.package_id().ok_or_else(|| {
             coded(code::UNKNOWN_RESOURCE_ID, "text package declares no font")
         })?;
-        approval(locale, package_id, &package.evidence.package_sha256)
+        approval(locale, package_id, package.verified_sha256())
     };
 
     let mut draws_text = false;
@@ -1422,8 +1424,7 @@ fn record_approvals(
             }
             NodeKind::Image { image_id } => {
                 if let Some(package) = image_packages.find(image_id) {
-                    let entry =
-                        approval("", package.id.clone(), &package.evidence.package_sha256)?;
+                    let entry = approval("", package.id.clone(), package.verified_sha256())?;
                     images.insert(entry.package_id.clone(), entry);
                 }
             }
@@ -2786,7 +2787,7 @@ Screen PositionedMonitor {
     }
 
     fn sample_image_package() -> ImagePackage {
-        ImagePackage {
+        let mut package = ImagePackage {
             id: "LOGO-TEST".to_string(),
             width: 144,
             height: 48,
@@ -2797,7 +2798,9 @@ Screen PositionedMonitor {
                 toolchain_id: "test".to_string(),
                 build_recipe_sha256: "2".repeat(64),
             },
-        }
+        };
+        package.evidence.package_sha256 = hex(package.content_sha256());
+        package
     }
 
     /// POSITIONED_MEDUI with the numeric display swapped for a positioned Image, compiled with
@@ -3063,7 +3066,7 @@ Screen InteractivePanel {
                 .collect(),
         };
 
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3116,7 +3119,7 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
     }
 
     /// Standard-package fixture for monitor screens: title and status strings in en-US and a
@@ -3200,7 +3203,7 @@ Screen InteractivePanel {
             advance_x: 8,
         });
 
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3252,7 +3255,7 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
     }
 
     /// Display-package fixture: 48px digits (26px advances) and the affixless sedation template.
@@ -3280,7 +3283,7 @@ Screen InteractivePanel {
             });
         }
 
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3339,11 +3342,36 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
+    }
+
+    fn hex(digest: [u8; 32]) -> String {
+        digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// A fixture package whose evidence records its content, as a baker's does.
+    fn sealed(mut package: TextPackage) -> TextPackage {
+        let digest = package.content_sha256().expect("unambiguous fixture");
+        package.evidence.package_sha256 = hex(digest);
+        package
+    }
+
+    #[test]
+    fn refuses_to_approve_a_package_whose_content_is_not_what_its_evidence_records() {
+        let mut stale = sample_text_package();
+        stale.atlas_glyphs[0].advance_x += 1;
+        let error = compile_medui_source_to_rust(
+            "Screen Probe {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Label {\n        id: title;\n        width: Fill;\n        height: 80px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n",
+            CompileOptions::new(800, 480),
+            TextPackages::standard_only(&stale),
+            ImagePackages::none(),
+        )
+        .expect_err("stale evidence");
+        assert!(error.to_string().contains("does not match its package_sha256"), "{error}");
     }
 
     fn sample_text_package() -> TextPackage {
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3436,7 +3464,7 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
     }
 
     const HELLO_WORLD_MEDUI: &str =

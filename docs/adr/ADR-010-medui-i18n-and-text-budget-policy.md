@@ -44,7 +44,8 @@ canonical screen package and therefore of its digest:
 | `approved_font_packages` | each display package a `NumericDisplay` resolved in | `""` |
 | `approved_image_packages` | each image package an `Image` node resolved to | `""` |
 
-- `sha256` is the package's `DeterminismEvidence.package_sha256`.
+- `sha256` is the package's `DeterminismEvidence.package_sha256`. The compiler records it only when the
+  content it checked hashes to it, and refuses the package otherwise.
 - A text or display package has no id field, so its `package_id` is `<family>-<pixel height>px`
   of its first font asset, both of which the digest covers. An image package uses its `id`.
 - `CompiledScreenPackage::validate_approvals` refuses a malformed locale, an empty text locale, an
