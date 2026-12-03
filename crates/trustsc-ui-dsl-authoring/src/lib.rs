@@ -1866,7 +1866,19 @@ fn validate_node_text_budget(
         NodeKind::NumericDisplay { .. } => "template",
         _ => "id",
     };
-    let result = match &node.kind {
+    // Anchored outside the measurement so that none of its early returns escapes unpositioned.
+    anchored(
+        measure_node_text_budget(node, bounds, text_packages),
+        node.spans.value(content_field),
+    )
+}
+
+fn measure_node_text_budget(
+    node: &NodeDefinition,
+    bounds: RectSpec,
+    text_packages: TextPackages<'_>,
+) -> TrustScResult<()> {
+    match &node.kind {
         NodeKind::CriticalButton { label_text_key, .. } => {
             validate_static_text_budget(node, label_text_key, bounds, text_packages.standard)
         }
@@ -1922,8 +1934,7 @@ fn validate_node_text_budget(
             validate_numeric_display_budget(node, template_id, bounds, display)
         }
         NodeKind::VulkanViewport { .. } | NodeKind::SignalTrace { .. } => Ok(()),
-    };
-    anchored(result, node.spans.value(content_field))
+    }
 }
 
 fn validate_static_text_budget(
@@ -4076,6 +4087,34 @@ Screen InteractivePanel {
             .expect_err("the surface height is invalid")
             .remove(0);
         assert_eq!((diagnostic.line, diagnostic.column), (Some(3), Some(16)));
+    }
+
+    #[test]
+    fn an_unknown_numeric_template_points_at_the_template_value() {
+        let display = display_text_package();
+        let displays = [&display];
+        let source = screen_with(
+            "NumericDisplay {\nid: n;\nwidth: 100px;\nheight: 100px;\nrequirement: \"R\";\ntemplate: \"TPL-NOPE\";\nsource: \"S\";\ncolor: Theme.Colors.Title;\n}\n",
+        );
+        let diagnostic = compile_medui_source(
+            &source,
+            &CompileOptions::new(800, 480),
+            TextPackages::with_displays(&sample_text_package(), &displays),
+            ImagePackages::none(),
+        )
+        .expect_err("unknown template")
+        .remove(0);
+        let line = source
+            .lines()
+            .position(|line| line.starts_with("template:"))
+            .unwrap() as u32
+            + 1;
+        assert_eq!(
+            (diagnostic.line, diagnostic.column),
+            (Some(line), Some(11)),
+            "{}",
+            diagnostic.message
+        );
     }
 
     #[test]
