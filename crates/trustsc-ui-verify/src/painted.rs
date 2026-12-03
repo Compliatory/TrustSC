@@ -102,25 +102,27 @@ pub(crate) fn region_painted_applies(kind: &CompiledNodeKind) -> bool {
     )
 }
 
-/// Every pixel of `rect` in row-major order, or `None` unless the frame holds all of them.
-fn region(frame: &FramePixels, rect: Rect) -> Option<Vec<PixelSample>> {
+/// Every pixel of `rect` in row-major order, or `None` unless the frame holds all of them. The
+/// pixels are read as they are consumed, so a large rectangle costs no memory.
+fn region<'a>(frame: &'a FramePixels, rect: Rect) -> Option<impl Iterator<Item = PixelSample> + 'a> {
     let right = i64::from(rect.x) + i64::from(rect.width);
     let bottom = i64::from(rect.y) + i64::from(rect.height);
     if rect.x < 0 || rect.y < 0 || right > i64::from(frame.width) || bottom > i64::from(frame.height) {
         return None;
     }
-    let mut samples = Vec::new();
-    for y in rect.y..bottom as i32 {
-        for x in rect.x..right as i32 {
-            samples.push(PixelSample { x, y, rgba: frame.pixel(x, y)? });
-        }
+    let (right, bottom) = (right as i32, bottom as i32);
+    // The last pixel is the furthest into the buffer: holding it means holding all of them.
+    if rect.width > 0 && rect.height > 0 {
+        frame.pixel(right - 1, bottom - 1)?;
     }
-    Some(samples)
+    Some((rect.y..bottom).flat_map(move |y| {
+        (rect.x..right).filter_map(move |x| frame.pixel(x, y).map(|rgba| PixelSample { x, y, rgba }))
+    }))
 }
 
-fn extent(samples: &[PixelSample], ground: [u8; 4]) -> Option<Rect> {
+fn extent(samples: impl Iterator<Item = PixelSample>, ground: [u8; 4]) -> Option<Rect> {
     let mut edges: Option<(i32, i32, i32, i32)> = None;
-    for sample in samples.iter().filter(|sample| sample.rgba != ground) {
+    for sample in samples.filter(|sample| sample.rgba != ground) {
         let (x0, y0, x1, y1) = edges.unwrap_or((sample.x, sample.y, sample.x, sample.y));
         edges = Some((x0.min(sample.x), y0.min(sample.y), x1.max(sample.x), y1.max(sample.y)));
     }
@@ -156,9 +158,10 @@ pub(crate) fn extent_equality_check(
     requirement_id: Option<String>,
 ) -> CheckResult {
     let samples = region(frame, entry.bounds);
-    let measured = samples.as_deref().and_then(|samples| extent(samples, ground));
-    let finding = match (&samples, measured) {
-        (None, _) => Some(Finding::RegionOutsideFrame),
+    let inside = samples.is_some();
+    let measured = samples.and_then(|samples| extent(samples, ground));
+    let finding = match (inside, measured) {
+        (false, _) => Some(Finding::RegionOutsideFrame),
         (_, None) => Some(Finding::NothingPainted),
         (_, Some(found)) if found != entry.bounds => Some(Finding::BoundsDiffer),
         _ => None,
@@ -190,14 +193,14 @@ pub(crate) fn tint_composition_check(
         (None, _) => Some(Finding::NoTintToCompare),
         (_, None) => Some(Finding::RegionOutsideFrame),
         (Some(tint), Some(samples)) => {
-            let mut painted = samples.iter().filter(|sample| sample.rgba != ground).peekable();
+            let mut painted = samples.filter(|sample| sample.rgba != ground).peekable();
             if painted.peek().is_none() {
                 Some(Finding::NothingPainted)
             } else {
                 let mut carries_tint = false;
                 for sample in painted {
                     if !could_be_blend(sample.rgba, ground, tint, composites) {
-                        foreign = Some(*sample);
+                        foreign = Some(sample);
                         break;
                     }
                     carries_tint |= sample.rgba == tint;
@@ -234,11 +237,10 @@ pub(crate) fn region_painted_check(
     requirement_id: Option<String>,
 ) -> CheckResult {
     let samples = region(frame, node.bounds);
-    let first = samples
-        .as_deref()
-        .and_then(|samples| samples.iter().find(|sample| sample.rgba != ground).copied());
-    let finding = match (&samples, first) {
-        (None, _) => Some(Finding::RegionOutsideFrame),
+    let inside = samples.is_some();
+    let first = samples.and_then(|mut samples| samples.find(|sample| sample.rgba != ground));
+    let finding = match (inside, first) {
+        (false, _) => Some(Finding::RegionOutsideFrame),
         (_, None) => Some(Finding::NothingPainted),
         _ => None,
     };
