@@ -287,6 +287,11 @@ fn toml_value(rest: &mut &str) -> Option<Json> {
             .unwrap_or(text.len());
         let (number, tail) = text.split_at(end);
         *rest = tail;
+        // TOML forbids leading zeroes, which `str::parse` accepts.
+        let magnitude = number.strip_prefix('-').unwrap_or(number);
+        if magnitude.len() > 1 && magnitude.starts_with('0') {
+            return None;
+        }
         number.parse().ok().map(Json::Int)
     }
 }
@@ -767,6 +772,9 @@ mod tests {
             "a = \"x\\n\"",
             "a = true",
             "a = 1.0",
+            "a = 01",
+            "a = -01",
+            "a = { version = 01 }",
             "a = [1,,2]",
             "a = [,]",
             "a = [1",
