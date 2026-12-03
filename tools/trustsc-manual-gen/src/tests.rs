@@ -98,6 +98,29 @@ fn generates_a_deterministic_manual_and_removes_orphan_images() {
     assert_eq!(fs::read(out.join("images/overview.png")).expect("png"), first);
 }
 
+#[test]
+fn removes_the_manual_of_a_locale_no_longer_declared_and_nothing_else() {
+    let workspace = Workspace::new("dropped", MANUAL);
+    let out = workspace.0.join("out");
+    let dropped = out.join("de-DE");
+    let foreign = out.join("notes");
+    fs::create_dir_all(dropped.join("images")).expect("dirs");
+    fs::create_dir_all(&foreign).expect("dirs");
+    fs::write(
+        dropped.join("manual.md"),
+        format!("{GENERATED_MARKER}\nold"),
+    )
+    .expect("old manual");
+    fs::write(dropped.join("images/old.png"), b"old").expect("old image");
+    fs::write(foreign.join("manual.md"), "hand written").expect("foreign");
+
+    workspace.generate().expect("generates");
+
+    assert!(!dropped.exists());
+    assert!(foreign.join("manual.md").exists());
+    assert!(out.join("en-US/manual.md").exists());
+}
+
 fn failure(name: &str, manual: &str) -> String {
     let workspace = Workspace::new(name, manual);
     let error = workspace.generate().expect_err("must fail");

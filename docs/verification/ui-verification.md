@@ -263,6 +263,9 @@ ids to call out in numbering order, and per-locale heading, body and one descrip
 (uncompressed) PNGs small. The tool refuses unknown nodes or captures, missing or extra
 descriptions, and a captured locale the manual does not declare.
 
+Regenerating into an existing directory removes unreferenced images and the manual of any locale
+the recipe no longer declares.
+
 The prose is host documentation, outside the approved-string boundary; on-screen wording quoted in
 the legends comes from the approved strings.
 
