@@ -236,6 +236,44 @@ against that step's frame, writing `step-<scenario-id>-<label>.ppm` alongside th
 and prefixing every check's `check_id` with `<scenario-id>::<label>::`. A scenario step's own
 expected/observed state assertion (independent of the pixel checks) lands in `scenario_traces[]`.
 
+## Manual generation (ADR-016 §7)
+
+The user manual is generated in two stages, so that what it shows cannot drift from what the
+device renders.
+
+```sh
+# 1. in-app: per locale, the base screen and every scenario capture, plus capture-index.json
+cargo run -p class_c_monitor -- --manual-capture=generated/manual-capture --locales=all
+# 2. host tool: numbered callouts, PNG encoding, Markdown
+cargo run -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml \
+    generated/manual-capture/neurosense-ui generated/manual/class_c_monitor
+```
+
+`--manual-capture` accepts the same `--locales` and `--scenario` flags as `--verify-ui`, is
+exclusive with it and with `--headless-smoke`, and fails if a replayed scenario fails.
+It first removes the indexes an earlier run left for this software item and the captures they list,
+so the generator only ever sees the captures of the latest run.
+`capture-index.json` lists the screen id, locale, surface extent, backend, every compiled node
+(id, bounds, resolved approved label and status-state labels, requirement id) and every capture.
+
+`manual.toml` declares the locales (title, introduction, the phrase introducing status states) and
+the sections. Each section names a capture (`base`, or `<scenario-id>/<capture-label>`), the node
+ids to call out in numbering order, and per-locale heading, body and one description per callout.
+`image_scale_divisor` optionally box-filters captures by an integer factor to keep the stored
+(uncompressed) PNGs small. The tool refuses unknown nodes or captures, missing or extra
+descriptions, and a captured locale the manual does not declare.
+
+Regenerating into an existing directory removes the images the previous manual embedded and the
+manual of any locale the recipe no longer declares; other files are left alone.
+
+The prose is host documentation, outside the approved-string boundary; on-screen wording quoted in
+the legends comes from the approved strings.
+
+The committed `generated/manual/class_c_monitor/` is the **lavapipe** rendering, which CI
+regenerates and byte-compares. A run on another backend differs in antialiasing, so do not commit
+its output: after an intentional change, take the `user-manual-regenerated` artifact of the CI run
+and commit that. A Mesa upgrade on the CI image can require the same refresh.
+
 ## CI
 
 `.github/workflows/ci.yml` installs lavapipe, then runs `hello_world` and `class_c_monitor`

@@ -1,0 +1,105 @@
+# User manual of the NeuroSense 500 demo (ADR-016 §7). This prose is host documentation: the device
+# never renders it, so it is deliberately outside the approved-string boundary. Everything quoted
+# from the screen in the generated manual comes from the capture index instead.
+#
+# Regenerate (the committed copy is the lavapipe rendering CI byte-compares):
+#   cargo run -p class_c_monitor -- --manual-capture=generated/manual-capture --locales=all
+#   cargo run -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml \
+#       generated/manual-capture/neurosense-ui generated/manual/class_c_monitor
+image_scale_divisor = 2
+
+[locales.en-US]
+title = "NeuroSense 500 — User manual (demonstration)"
+intro = "This manual illustrates the NeuroSense 500 demonstration application. It is generated from the application's own rendering. NeuroSense 500 is a demonstration with simulated signals: it is not a medical device and must not be used on patients."
+states_heading = "Possible states:"
+
+[locales.fr-FR]
+title = "NeuroSense 500 — Manuel utilisateur (démonstration)"
+intro = "Ce manuel illustre l'application de démonstration NeuroSense 500. Il est généré à partir du rendu de l'application elle-même. NeuroSense 500 est une démonstration à signaux simulés : ce n'est pas un dispositif médical et il ne doit pas être utilisé sur des patients."
+states_heading = "États possibles :"
+
+[[section]]
+id = "overview"
+capture = "base"
+callouts = ["system-status", "sedation-index", "eeg-dsa", "eeg-trace", "wall-clock"]
+
+[section.text.en-US]
+heading = "Monitoring screen"
+body = "The monitoring screen at start-up, before any signal has been received."
+
+[section.text.en-US.callouts]
+system-status = "System status, permanently visible."
+sedation-index = "Sedation index."
+eeg-dsa = "Density spectral array of the EEG, scrolling over time."
+eeg-trace = "Raw EEG waveform."
+wall-clock = "Date and time."
+
+[section.text.fr-FR]
+heading = "Écran de surveillance"
+body = "L'écran de surveillance au démarrage, avant la réception du moindre signal."
+
+[section.text.fr-FR.callouts]
+system-status = "État du système, visible en permanence."
+sedation-index = "Indice de sédation."
+eeg-dsa = "Matrice spectrale de densité de l'EEG, défilant dans le temps."
+eeg-trace = "Tracé EEG brut."
+wall-clock = "Date et heure."
+
+[[section]]
+id = "patient-identifier"
+capture = "ack-flow/typed"
+callouts = ["patient-id-input"]
+
+[section.text.en-US]
+heading = "Entering the patient identifier"
+body = "Click the identifier field, or press Tab, then type. The field accepts at most 16 characters from the approved character set."
+
+[section.text.en-US.callouts]
+patient-id-input = "Patient identifier field."
+
+[section.text.fr-FR]
+heading = "Saisir l'identifiant du patient"
+body = "Cliquez sur le champ d'identifiant, ou appuyez sur Tab, puis saisissez. Le champ accepte au plus 16 caractères du jeu de caractères approuvé."
+
+[section.text.fr-FR.callouts]
+patient-id-input = "Champ d'identifiant du patient."
+
+[[section]]
+id = "burst-suppression-alert"
+capture = "burst-suppression-alert/latched-after-episode"
+callouts = ["system-status", "ack-button"]
+
+[section.text.en-US]
+heading = "Burst-suppression alert"
+body = "When burst suppression is detected, the system status changes and stays latched, even after the episode has ended, until it is acknowledged."
+
+[section.text.en-US.callouts]
+system-status = "Latched alert status."
+ack-button = "Press to acknowledge the alert."
+
+[section.text.fr-FR]
+heading = "Alerte de suppression de bouffées"
+body = "Lorsqu'une suppression de bouffées est détectée, l'état du système change et reste verrouillé, même après la fin de l'épisode, jusqu'à son acquittement."
+
+[section.text.fr-FR.callouts]
+system-status = "État d'alerte verrouillé."
+ack-button = "Appuyez pour acquitter l'alerte."
+
+[[section]]
+id = "after-acknowledgment"
+capture = "burst-suppression-alert/acknowledged"
+callouts = ["system-status"]
+
+[section.text.en-US]
+heading = "After acknowledgment"
+body = "Once the alert has been acknowledged and the episode is over, the system status returns to nominal."
+
+[section.text.en-US.callouts]
+system-status = "System status back to nominal."
+
+[section.text.fr-FR]
+heading = "Après acquittement"
+body = "Une fois l'alerte acquittée et l'épisode terminé, l'état du système revient à la normale."
+
+[section.text.fr-FR.callouts]
+system-status = "État du système revenu à la normale."

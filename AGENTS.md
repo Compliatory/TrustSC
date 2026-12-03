@@ -64,6 +64,9 @@ cargo run --locked -q -p hello_world -- --headless-smoke
 cargo run --locked -q -p class_c_monitor -- --headless-smoke
 cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=en-US
 cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all
+cargo run --locked -q -p class_c_monitor -- --manual-capture=generated/manual-capture --locales=all
+cargo run --locked -q -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml generated/manual-capture/neurosense-ui generated/manual-regenerated
+diff -r generated/manual/class_c_monitor generated/manual-regenerated   # byte-identical on lavapipe only
 ```
 
 ## The regulatory reference corpus — how to use `docs/`

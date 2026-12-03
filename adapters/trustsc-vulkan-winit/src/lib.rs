@@ -13,6 +13,7 @@
 //! # }
 //! ```
 
+mod manual_capture;
 mod offscreen;
 mod renderer;
 mod verify;
@@ -57,10 +58,13 @@ pub struct RunOptions {
     /// screen offscreen per locale, run the `trustsc-ui-verify` check suite, and write evidence
     /// reports under this directory. `None` means the flag was not passed (normal windowed run).
     pub verify_ui: Option<PathBuf>,
-    /// Which locales to verify when `verify_ui` is set. Ignored otherwise.
+    /// Run the ADR-016 §7 manual-capture path instead of opening a window: write per-locale PPM
+    /// captures plus `capture-index.json` under this directory, for `trustsc-manual-gen`.
+    pub manual_capture: Option<PathBuf>,
+    /// Which locales `verify_ui` or `manual_capture` loops over. Ignored otherwise.
     pub locales: LocaleSelection,
     /// Narrows verification to one registered scenario by id. `None` runs every scenario
-    /// [`App::with_scenarios`] registered. Ignored when `verify_ui` is not set.
+    /// [`App::with_scenarios`] registered. Ignored by the windowed and headless-smoke modes.
     pub scenario_filter: Option<String>,
 }
 
@@ -147,12 +151,13 @@ impl App {
     }
 
     /// Parses `--headless-smoke`, `--auto-close-ms=<millis>`, `--verify-ui=<dir>`,
-    /// `--locales=all|<comma-separated list>` and `--scenario=<id>` from `std::env::args()` and
-    /// calls [`run`](Self::run).
+    /// `--manual-capture=<dir>`, `--locales=all|<comma-separated list>` and `--scenario=<id>` from
+    /// `std::env::args()` and calls [`run`](Self::run).
     pub fn run_from_env(self) -> Result<(), BoxError> {
         let mut headless_smoke = false;
         let mut auto_close_after = None;
         let mut verify_ui = None;
+        let mut manual_capture = None;
         let mut locales = LocaleSelection::Default;
         let mut scenario_filter = None;
 
@@ -166,6 +171,8 @@ impl App {
                 auto_close_after = Some(Duration::from_millis(millis));
             } else if let Some(value) = argument.strip_prefix("--verify-ui=") {
                 verify_ui = Some(PathBuf::from(value));
+            } else if let Some(value) = argument.strip_prefix("--manual-capture=") {
+                manual_capture = Some(PathBuf::from(value));
             } else if let Some(value) = argument.strip_prefix("--locales=") {
                 locales = if value.trim() == "all" {
                     LocaleSelection::All
@@ -190,6 +197,7 @@ impl App {
             headless_smoke,
             auto_close_after,
             verify_ui,
+            manual_capture,
             locales,
             scenario_filter,
         })
@@ -203,9 +211,15 @@ impl App {
     /// `Runtime` audit event is recorded before anything renders, so every preview execution is
     /// self-documenting in the exported audit log. No governed validation is relaxed.
     pub fn run(mut self, options: RunOptions) -> Result<(), BoxError> {
-        if options.headless_smoke && options.verify_ui.is_some() {
+        let exclusive_modes = [
+            options.headless_smoke,
+            options.verify_ui.is_some(),
+            options.manual_capture.is_some(),
+        ];
+        if exclusive_modes.iter().filter(|selected| **selected).count() > 1 {
             return Err(
-                "--headless-smoke and --verify-ui are mutually exclusive run modes".into(),
+                "--headless-smoke, --verify-ui and --manual-capture are mutually exclusive run modes"
+                    .into(),
             );
         }
 
@@ -244,6 +258,15 @@ impl App {
 
         if let Some(dir) = options.verify_ui {
             return verify::run_verify(
+                self,
+                &dir,
+                &options.locales,
+                options.scenario_filter.as_deref(),
+            );
+        }
+
+        if let Some(dir) = options.manual_capture {
+            return manual_capture::run_manual_capture(
                 self,
                 &dir,
                 &options.locales,

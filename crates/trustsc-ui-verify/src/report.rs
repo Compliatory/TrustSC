@@ -59,7 +59,7 @@ pub struct VerificationReport {
     pub trace_rows: Vec<TraceRow>,
 }
 
-fn indent(level: usize) -> String {
+pub(crate) fn indent(level: usize) -> String {
     "  ".repeat(level)
 }
 
@@ -81,22 +81,22 @@ fn escape(value: &str) -> String {
     out
 }
 
-fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     format!("\"{}\"", escape(value))
 }
 
-fn str_value(value: &str) -> String {
+pub(crate) fn str_value(value: &str) -> String {
     quoted(value)
 }
 
-fn opt_str_value(value: &Option<String>) -> String {
+pub(crate) fn opt_str_value(value: &Option<String>) -> String {
     match value {
         Some(inner) => quoted(inner),
         None => "null".to_string(),
     }
 }
 
-fn int_value(value: impl std::fmt::Display) -> String {
+pub(crate) fn int_value(value: impl std::fmt::Display) -> String {
     value.to_string()
 }
 
@@ -110,13 +110,13 @@ fn rgba_value(rgba: [u8; 4]) -> String {
 
 /// One `"key": value` line at `level`, without a trailing comma — callers join sibling fields
 /// with `",\n"`.
-fn field(level: usize, key: &str, raw_value: String) -> String {
+pub(crate) fn field(level: usize, key: &str, raw_value: String) -> String {
     format!("{}{}: {}", indent(level), quoted(key), raw_value)
 }
 
 /// Renders an object whose opening brace sits on the line at `closing_level` and whose fields
 /// (already rendered at `closing_level + 1`) close back at `closing_level`. `{}` for no fields.
-fn render_object(closing_level: usize, fields: Vec<String>) -> String {
+pub(crate) fn render_object(closing_level: usize, fields: Vec<String>) -> String {
     if fields.is_empty() {
         return "{}".to_string();
     }
@@ -126,7 +126,7 @@ fn render_object(closing_level: usize, fields: Vec<String>) -> String {
 /// Renders an array whose opening bracket sits on the line at `closing_level`; each item is
 /// prefixed with `closing_level + 1` indentation on its first line (later lines, for
 /// object/array items, already carry their own absolute indentation). `[]` for no items.
-fn render_array(closing_level: usize, items: Vec<String>) -> String {
+pub(crate) fn render_array(closing_level: usize, items: Vec<String>) -> String {
     if items.is_empty() {
         return "[]".to_string();
     }
@@ -139,7 +139,7 @@ fn render_array(closing_level: usize, items: Vec<String>) -> String {
     format!("[\n{}\n{}]", prefixed, indent(closing_level))
 }
 
-fn render_rect(level: usize, rect: Rect) -> String {
+pub(crate) fn render_rect(level: usize, rect: Rect) -> String {
     render_object(
         level,
         vec![

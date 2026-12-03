@@ -12,6 +12,7 @@
 //! applicable check against a captured frame; [`emit_report_json`] renders a
 //! [`VerificationReport`] as byte-reproducible JSON with no serde in governed code.
 
+mod capture_index;
 mod checks;
 mod report;
 mod sha256;
@@ -20,6 +21,7 @@ use std::collections::HashMap;
 
 use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
 
+pub use capture_index::{CaptureEntry, CaptureIndex, CaptureNode, emit_capture_index_json};
 pub use report::{ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
 pub use sha256::sha256_hex;
 

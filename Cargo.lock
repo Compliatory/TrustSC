@@ -1862,6 +1862,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "trustsc-manual-gen"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "trustsc-medui-check"
 version = "0.1.0"
 dependencies = [
