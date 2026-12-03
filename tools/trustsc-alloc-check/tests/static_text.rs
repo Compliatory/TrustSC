@@ -217,3 +217,23 @@ fn origins_at_the_edge_of_the_coordinate_range_fail_instead_of_wrapping() {
         Err(TextError::CoordinateOverflow)
     );
 }
+
+#[test]
+fn both_validators_refuse_a_malformed_locale() {
+    let heap = trustsc::default_standard_text_package().expect("standard");
+    let valid = STANDARD_TEXT;
+
+    let mut runs = valid.runs.to_vec();
+    runs[0].locale = "en_US";
+    let mut broken_heap = heap.clone();
+    broken_heap.runs[0].locale = "en_US".to_string();
+
+    assert_eq!(
+        StaticTextPackage { runs: &runs, ..valid }.validate().err(),
+        Some(TextError::MalformedLocaleTag)
+    );
+    assert_eq!(
+        broken_heap.validate().expect_err("malformed locale").code(),
+        Some(trustsc::MALFORMED_LOCALE_TAG)
+    );
+}

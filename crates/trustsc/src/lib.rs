@@ -28,6 +28,7 @@ pub use trustsc_text_runtime::{GlyphDrawCommand, TextRuntime};
 pub use trustsc_text_schema::{
     ApprovedString, AtlasGlyph, CompiledGlyph, CompiledTextRun, DeterminismEvidence, FontAsset,
     NumericGlyphEntry, NumericGlyphSet, NumericTemplate, TextDirection, TextPackage, TextureAtlas,
+    MALFORMED_LOCALE_TAG, MAX_LOCALE_TAG_LENGTH, is_locale_tag, validate_locale_tag,
 };
 pub use trustsc_image_schema::{ImageEvidence, ImagePackage};
 pub use trustsc_ml_authoring::{

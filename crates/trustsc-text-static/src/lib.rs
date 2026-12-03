@@ -8,12 +8,14 @@
 #![forbid(unsafe_code)]
 
 pub mod layout;
+mod locale;
 mod package;
 mod validate;
 
 use core::fmt;
 
 pub use arrayvec::ArrayVec;
+pub use locale::{MAX_LOCALE_TAG_LENGTH, is_locale_tag};
 pub use package::{
     StaticApprovedString, StaticAtlas, StaticFont, StaticGlyphSet, StaticRun, StaticTemplate,
     StaticTextPackage, ValidatedTextPackage,
@@ -87,6 +89,8 @@ impl TextRunBounds {
 pub enum TextError {
     /// A package rule is broken; the text names it.
     InvalidPackage(&'static str),
+    /// A package carries a locale outside the grammar of [`is_locale_tag`].
+    MalformedLocaleTag,
     UnknownRun,
     UnknownTemplate,
     UnknownGlyphSet,
@@ -109,6 +113,7 @@ impl fmt::Display for TextError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
             Self::InvalidPackage(rule) => rule,
+            Self::MalformedLocaleTag => "malformed locale tag",
             Self::UnknownRun => "unknown text run id",
             Self::UnknownTemplate => "unknown numeric template id",
             Self::UnknownGlyphSet => "unknown numeric glyph set",

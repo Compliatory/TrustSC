@@ -191,20 +191,7 @@ impl App {
             } else if let Some(value) = argument.strip_prefix("--manual-capture=") {
                 manual_capture = Some(PathBuf::from(value));
             } else if let Some(value) = argument.strip_prefix("--locales=") {
-                locales = if value.trim() == "all" {
-                    LocaleSelection::All
-                } else {
-                    let list: Vec<String> = value
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|entry| !entry.is_empty())
-                        .map(str::to_string)
-                        .collect();
-                    if list.is_empty() {
-                        return Err(format!("--locales={value} resolved to no locales").into());
-                    }
-                    LocaleSelection::List(list)
-                };
+                locales = verify::parse_locale_selection(value)?;
             } else if let Some(value) = argument.strip_prefix("--scenario=") {
                 scenario_filter = Some(value.to_string());
             }

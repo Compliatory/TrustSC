@@ -6,6 +6,22 @@ use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty
 
 // Defined in the allocation-free crate so both forms of a package share them (ADR-024).
 pub use trustsc_text_static::{AtlasGlyph, CompiledGlyph, NumericGlyphEntry, TextRunBounds};
+pub use trustsc_text_static::{MAX_LOCALE_TAG_LENGTH, is_locale_tag};
+
+/// [`ValidationError::code`] of a locale outside the grammar of [`is_locale_tag`].
+pub const MALFORMED_LOCALE_TAG: &str = "MalformedLocaleTag";
+
+/// Refuses a locale outside the grammar of [`is_locale_tag`] with an error tagged
+/// [`MALFORMED_LOCALE_TAG`]. `field` names what carried it.
+pub fn validate_locale_tag(field: &str, value: &str) -> TrustScResult<()> {
+    if is_locale_tag(value) {
+        return Ok(());
+    }
+    Err(ValidationError::with_code(
+        MALFORMED_LOCALE_TAG,
+        format!("{field} {value:?} is not a well-formed locale tag"),
+    ))
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextDirection {
@@ -42,7 +58,7 @@ impl Validates for FontAsset {
             ));
         }
         for locale in &self.locales {
-            validate_non_empty("font locale", locale)?;
+            validate_locale_tag("font locale", locale)?;
         }
         Ok(())
     }
@@ -59,7 +75,7 @@ pub struct ApprovedString {
 impl Validates for ApprovedString {
     fn validate(&self) -> TrustScResult<()> {
         validate_non_empty("approved string id", &self.id)?;
-        validate_non_empty("approved string locale", &self.locale)?;
+        validate_locale_tag("approved string locale", &self.locale)?;
         validate_non_empty("approved string value", &self.value)?;
         Ok(())
     }
@@ -107,7 +123,7 @@ impl Validates for CompiledTextRun {
     fn validate(&self) -> TrustScResult<()> {
         validate_non_empty("compiled text run id", &self.id)?;
         validate_non_empty("compiled text run source_string_id", &self.source_string_id)?;
-        validate_non_empty("compiled text run locale", &self.locale)?;
+        validate_locale_tag("compiled text run locale", &self.locale)?;
         if self.glyphs.is_empty() {
             return Err(ValidationError::new(
                 "compiled text run must contain at least one glyph",
@@ -127,7 +143,7 @@ pub struct NumericGlyphSet {
 impl Validates for NumericGlyphSet {
     fn validate(&self) -> TrustScResult<()> {
         validate_non_empty("numeric glyph set id", &self.id)?;
-        validate_non_empty("numeric glyph set locale", &self.locale)?;
+        validate_locale_tag("numeric glyph set locale", &self.locale)?;
         if self.entries.is_empty() {
             return Err(ValidationError::new(
                 "numeric glyph set must contain at least one entry",
@@ -165,7 +181,7 @@ pub struct NumericTemplate {
 impl Validates for NumericTemplate {
     fn validate(&self) -> TrustScResult<()> {
         validate_non_empty("numeric template id", &self.id)?;
-        validate_non_empty("numeric template locale", &self.locale)?;
+        validate_locale_tag("numeric template locale", &self.locale)?;
         if let Some(prefix_run_id) = &self.prefix_run_id {
             validate_non_empty("numeric template prefix_run_id", prefix_run_id)?;
         }
@@ -455,6 +471,42 @@ fn is_sha256(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_tag_grammar() {
+        let longest = "en-aaaaaaaa-bbbbbbbb-cccccccc-ddddd";
+        assert_eq!(longest.len(), MAX_LOCALE_TAG_LENGTH);
+        for tag in ["en", "fra", "en-US", "en-us", "zh-Hans-CN", "es-419", "de-DE-1996", longest] {
+            assert!(is_locale_tag(tag), "{tag:?} should be accepted");
+        }
+
+        let too_long = format!("{longest}d");
+        assert_eq!(too_long.len(), 36);
+        for tag in [
+            "", "e", "en_US", "en-", "-US", "en-U", "english", "engl", &too_long, "en US",
+            "EN-us ", " en", "en--US", "e1", "en-ABCDEFGHI", "en/US", "../etc", "en\nUS",
+            "en\0US", "\u{e9}n",
+        ] {
+            assert!(!is_locale_tag(tag), "{tag:?} should be rejected");
+            let error = validate_locale_tag("locale", tag).expect_err(tag);
+            assert_eq!(error.code(), Some(MALFORMED_LOCALE_TAG));
+        }
+    }
+
+    #[test]
+    fn package_validation_refuses_a_malformed_locale_wherever_it_appears() {
+        let breakages: [fn(&mut TextPackage); 3] = [
+            |package| package.fonts[0].locales.push("en_US".to_string()),
+            |package| package.approved_strings[0].locale = "en_US".to_string(),
+            |package| package.runs[0].locale = "en_US".to_string(),
+        ];
+        for breakage in breakages {
+            let mut package = minimal_package();
+            breakage(&mut package);
+            let error = package.validate().expect_err("malformed locale");
+            assert_eq!(error.code(), Some(MALFORMED_LOCALE_TAG));
+        }
+    }
 
     #[test]
     fn rejects_invalid_sha256() {

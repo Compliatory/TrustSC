@@ -17,6 +17,9 @@ result against real rendered pixels.
 
 ## Running it
 
+`--locales=` takes the keyword `all` or comma-separated locale tags, taken as written: a space, an
+empty entry or a tag outside the grammar of ADR-010 (amendment of 2026-12-04) is refused.
+
 ```sh
 # a single locale (defaults to the app's configured locale if --locales is omitted)
 cargo run -p hello_world -- --verify-ui=generated/verification --locales=en-US
