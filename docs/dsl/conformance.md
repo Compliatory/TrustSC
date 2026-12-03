@@ -26,6 +26,15 @@ has no adapter or no cases, or an observation disagrees with the corpus. Regress
 exercise a deliberately inverted corpus expectation and an unsupported phase claim. CI exposes
 this gate as a named step before the broader test suite.
 
+## Machine-readable diagnostics
+
+`trustsc-medui-check --format=json` is the tool that emits the shared `{tool, findings}` envelope
+of `schemas/diagnostic.schema.json`. MedUI Studio's HTTP API is not an envelope producer: its
+responses embed `diagnostics` arrays whose members follow the envelope's finding shape
+(`fixHint`, lowercase `severity`, `0` for an unknown position). Findings about a file carry its
+repository-relative path; findings about unsaved, in-memory source have an empty `file`, so those
+alone would not validate against the schema's `minLength: 1`.
+
 ## Known diagnostic gaps at this pin
 
 The diagnostic constants are an implementation subset, not a complete registry. E000/E001/E002

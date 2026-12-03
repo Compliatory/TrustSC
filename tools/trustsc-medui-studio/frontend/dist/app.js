@@ -70,18 +70,18 @@ function renderDiagnostics(container, diagnostics) {
         return;
     }
     const items = diagnostics.map((diagnostic) => {
-        const position = diagnostic.line === null
+        const position = diagnostic.line === 0
             ? ""
-            : `line ${diagnostic.line}${diagnostic.column === null ? "" : `, column ${diagnostic.column}`}`;
+            : `line ${diagnostic.line}${diagnostic.column === 0 ? "" : `, column ${diagnostic.column}`}`;
         const source = [diagnostic.file, position].filter(Boolean).join(": ");
         const identity = diagnostic.code ? `[${diagnostic.code}]` : "";
         const prefix = [identity, source].filter(Boolean).join(" ");
-        const hint = diagnostic.fix_hint ? ` Fix: ${diagnostic.fix_hint}` : "";
+        const hint = diagnostic.fixHint ? ` Fix: ${diagnostic.fixHint}` : "";
         return el("li", {}, [`${prefix ? `${prefix}: ` : ""}${diagnostic.message}${hint}`]);
     });
-    const severity = diagnostics.some((diagnostic) => diagnostic.severity === "Error")
+    const severity = diagnostics.some((diagnostic) => diagnostic.severity === "error")
         ? "error"
-        : diagnostics.some((diagnostic) => diagnostic.severity === "Warning")
+        : diagnostics.some((diagnostic) => diagnostic.severity === "warning")
             ? "warning"
             : "note";
     container.className = `diagnostics diagnostics--${severity}`;
@@ -270,10 +270,10 @@ async function renderScreenView(screenId, requestedLocale) {
                         code: "MEDUI-E010",
                         file: "",
                         message,
-                        line: null,
-                        column: null,
-                        severity: "Error",
-                        fix_hint: "",
+                        line: 0,
+                        column: 0,
+                        severity: "error",
+                        fixHint: "",
                     }]);
                 proposeButton.disabled = true;
             },

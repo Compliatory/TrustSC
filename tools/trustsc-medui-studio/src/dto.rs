@@ -585,6 +585,7 @@ pub fn contains_panel(screen: &ScreenDefinitionDto) -> bool {
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SeverityDto {
     Error,
     Warning,
@@ -601,13 +602,18 @@ impl From<Severity> for SeverityDto {
     }
 }
 
+/// One finding, member for member the item shape of the shared `diagnostic.schema.json` envelope
+/// pinned by `medui-conformance.toml`. `line`/`column` are 1-based and `0` means unknown
+/// (`spec/diagnostics.md`). `file` is the repository-relative screen path; it is empty only for
+/// source that exists in memory, such as an unsaved edit, which has no path to report.
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiagnosticDto {
     pub code: String,
     pub file: String,
     pub message: String,
-    pub line: Option<u32>,
-    pub column: Option<u32>,
+    pub line: u32,
+    pub column: u32,
     pub severity: SeverityDto,
     pub fix_hint: String,
 }
@@ -618,8 +624,8 @@ impl From<Diagnostic> for DiagnosticDto {
             code: value.code.to_string(),
             file: value.file,
             message: value.message,
-            line: value.line,
-            column: value.column,
+            line: value.line.unwrap_or(0),
+            column: value.column.unwrap_or(0),
             severity: value.severity.into(),
             fix_hint: value.fix_hint,
         }

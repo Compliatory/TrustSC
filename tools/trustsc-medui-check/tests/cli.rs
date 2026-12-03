@@ -45,6 +45,14 @@ fn json_mode_envelopes_source_read_failures() {
 }
 
 #[test]
+fn json_mode_never_emits_an_empty_file_member() {
+    let output = run_json(Path::new(""));
+    assert!(!output.status.success());
+    let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(envelope["findings"][0]["file"], "<arguments>");
+}
+
+#[test]
 fn a_valid_screen_prints_ok_and_exits_zero() {
     let path = repo_root().join("examples/hello_world/hello_world.medui");
     let output = run(&path);
