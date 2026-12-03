@@ -45,7 +45,11 @@ reference lives in `docs/dsl/`:
 
 ## After editing a screen
 
+A screen with a committed package under `generated/screens/` must be re-baked (any source edit,
+comments included), or the build or CI fails:
+
 ```bash
+cargo run --locked -q -p trustsc-screen-baker -- bake tools/trustsc-screen-baker/fixtures/<name>.toml generated/screens/<screen-id>/package.json generated/screens/<screen-id>/report.json
 cargo build --locked -p <app>          # recompiles the .medui; DSL errors surface here
 cargo run --locked -q -p <app> -- --headless-smoke
 cargo run --locked -q -p <app> -- --verify-ui=generated/verification --locales=all

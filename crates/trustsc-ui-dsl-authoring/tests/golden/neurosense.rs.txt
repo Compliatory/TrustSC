@@ -1,4 +1,5 @@
 pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = "";
+pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "6965bcebcdf42e0aeef24f255e9036b6a2f9cb0d6e553d346bc1584f8bc0cf27";
 pub const GENERATED_MEDUI_SURFACE: (u32, u32) = (1920, 1080);
 pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc::CompiledScreenPackage {
     screen_id: "NeuroSense500",

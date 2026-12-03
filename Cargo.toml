@@ -29,6 +29,7 @@ members = [
     "tools/trustsc-medui-check",
     "tools/trustsc-medui-studio",
     "tools/trustsc-ml-baker",
+    "tools/trustsc-screen-baker",
     "tools/trustsc-shader-baker",
 ]
 resolver = "2"

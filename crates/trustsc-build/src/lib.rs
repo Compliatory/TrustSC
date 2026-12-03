@@ -20,7 +20,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use trustsc_ui_dsl_authoring::{CompileOptions, ImagePackages, TextPackages};
+use trustsc_ui_dsl_authoring::{
+    CompileOptions, CompiledScreenSpec, ImagePackages, TextPackages, emit_screen_package_json,
+};
 
 mod model;
 mod scenario;
@@ -60,6 +62,10 @@ impl MeduiScreen {
 
     /// Parses, validates, and compiles the `.medui` file into
     /// `$OUT_DIR/trustsc_medui_screen.rs`, and emits `cargo:rerun-if-changed` for the source file.
+    ///
+    /// Fails when `generated/screens/<screen-id>/package.json`, looked up from
+    /// `CARGO_MANIFEST_DIR` up to the directory holding `Cargo.lock`, exists and differs from what
+    /// was just compiled.
     pub fn compile(self) -> Result<(), DynError> {
         let width = self
             .surface_width
@@ -82,7 +88,7 @@ impl MeduiScreen {
         let display_packages = trustsc::default_display_text_packages()?;
         let display_refs = display_packages.iter().collect::<Vec<_>>();
         let image_packages = trustsc::default_image_packages()?;
-        trustsc_ui_dsl_authoring::compile_medui_file_to_rust_module(
+        let compiled = trustsc_ui_dsl_authoring::compile_medui_file_to_rust_module(
             &medui_path,
             &generated_path,
             CompileOptions::new(width, height),
@@ -90,6 +96,73 @@ impl MeduiScreen {
             ImagePackages::new(&image_packages),
         )?;
 
-        Ok(())
+        check_committed_package(&manifest_dir, &compiled)
+    }
+}
+
+fn check_committed_package(
+    manifest_dir: &Path,
+    compiled: &CompiledScreenSpec,
+) -> Result<(), DynError> {
+    for directory in manifest_dir.ancestors() {
+        let screens = directory.join("generated/screens");
+        if screens.is_dir() {
+            println!("cargo:rerun-if-changed={}", screens.display());
+        }
+        let package = screens.join(&compiled.id).join("package.json");
+        match fs::read(&package) {
+            Ok(committed) => {
+                if committed != emit_screen_package_json(compiled).as_bytes() {
+                    return Err(format!(
+                        "{} differs from the compiled screen {}: run the baker (cargo run -p trustsc-screen-baker -- bake <recipe.toml> <package.json> <report.json>) and commit the result",
+                        package.display(),
+                        compiled.id
+                    )
+                    .into());
+                }
+                return Ok(());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("{}: {error}", package.display()).into()),
+        }
+        if directory.join("Cargo.lock").is_file() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trustsc_ui_dsl_authoring::compile_medui_source;
+
+    #[test]
+    fn a_committed_package_that_differs_fails_the_build() {
+        let standard = trustsc::default_standard_text_package().expect("text package");
+        let source = "Screen Probe {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    VulkanViewport {\n        id: view;\n        width: Fill;\n        height: 100px;\n        stream_source: \"SIM\";\n    }\n}\n";
+        let compiled = compile_medui_source(
+            source,
+            &CompileOptions::new(800, 480),
+            TextPackages::standard_only(&standard),
+            ImagePackages::none(),
+        )
+        .expect("compiles");
+
+        let root = env::temp_dir().join(format!("trustsc-build-{}", std::process::id()));
+        let manifest_dir = root.join("app");
+        let directory = root.join("generated/screens/Probe");
+        fs::create_dir_all(&manifest_dir).expect("app dir");
+        fs::create_dir_all(&directory).expect("package dir");
+        fs::write(root.join("Cargo.lock"), "").expect("lock");
+
+        check_committed_package(&manifest_dir, &compiled).expect("no committed package");
+        let package = directory.join("package.json");
+        fs::write(&package, emit_screen_package_json(&compiled)).expect("write");
+        check_committed_package(&manifest_dir, &compiled).expect("identical package");
+        fs::write(&package, "{}\n").expect("write");
+        let error = check_committed_package(&manifest_dir, &compiled).expect_err("stale");
+        assert!(error.to_string().contains("run the baker"), "{error}");
+        fs::remove_dir_all(&root).expect("cleanup");
     }
 }

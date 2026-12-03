@@ -1957,6 +1957,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "trustsc-screen-baker"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+ "trustsc",
+ "trustsc-ui-dsl-authoring",
+ "trustsc-ui-verify",
+]
+
+[[package]]
 name = "trustsc-shader-baker"
 version = "0.1.0"
 dependencies = [
@@ -2021,6 +2033,7 @@ dependencies = [
  "trustsc-text-schema",
  "trustsc-text-static",
  "trustsc-ui",
+ "trustsc-ui-verify",
 ]
 
 [[package]]

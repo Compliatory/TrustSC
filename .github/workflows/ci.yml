@@ -94,6 +94,12 @@ jobs:
       - name: Verify generated eeg-demo ML model artifacts
         run: cargo run --locked -q -p trustsc-ml-baker -- verify tools/trustsc-ml-baker/fixtures/eeg-demo.toml generated/models/eeg-demo/package.json generated/models/eeg-demo/report.json
 
+      - name: Verify the committed hello world compiled screen
+        run: cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/hello-world.toml generated/screens/HelloWorld/package.json generated/screens/HelloWorld/report.json
+
+      - name: Verify the committed Class C monitor compiled screen
+        run: cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/neurosense.toml generated/screens/NeuroSense500/package.json generated/screens/NeuroSense500/report.json
+
       - name: Run headless hello world smoke test
         run: cargo run --locked -q -p hello_world -- --headless-smoke
 

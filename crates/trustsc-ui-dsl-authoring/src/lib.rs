@@ -116,6 +116,7 @@ impl<'a> ImagePackages<'a> {
 }
 
 mod ast;
+mod canonical;
 mod catalog;
 mod diagnostic;
 mod layout;
@@ -129,6 +130,7 @@ pub use ast::{
     NodeDefinition, NodeKind, RectSpec, RowDefinition, SafetyCriticalDefinition, ScreenDefinition,
     ScreenItem,
 };
+pub use canonical::{emit_screen_package_json, screen_digest};
 pub use catalog::{
     ImageInfo, LocaleEntry, NumericTemplateInfo, PropDomain, PropSchema, TextKeyInfo,
     WidgetSchema, enumerate_images, enumerate_numeric_templates, enumerate_text_keys, row_schema,
@@ -149,7 +151,7 @@ pub fn compile_medui_file_to_rust_module(
     options: CompileOptions,
     text_packages: TextPackages<'_>,
     image_packages: ImagePackages<'_>,
-) -> TrustScResult<()> {
+) -> TrustScResult<CompiledScreenSpec> {
     let input_path = input_path.as_ref();
     let output_path = output_path.as_ref();
     let bytes = fs::read(input_path).map_err(|error| {
@@ -159,8 +161,8 @@ pub fn compile_medui_file_to_rust_module(
         ))
     })?;
     let source = decode_medui_source(&bytes)?;
-    let generated =
-        compile_medui_source_to_rust(source, options, text_packages, image_packages)?;
+    let compiled = compile_reporting_one_error(source, &options, text_packages, image_packages)?;
+    let generated = emit_rust_module(&compiled, options.crate_path);
 
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent).map_err(|error| {
@@ -177,7 +179,7 @@ pub fn compile_medui_file_to_rust_module(
         ))
     })?;
 
-    Ok(())
+    Ok(compiled)
 }
 
 pub fn compile_medui_source_to_rust(
@@ -186,7 +188,17 @@ pub fn compile_medui_source_to_rust(
     text_packages: TextPackages<'_>,
     image_packages: ImagePackages<'_>,
 ) -> TrustScResult<String> {
-    let compiled = compile_medui_source(source, &options, text_packages, image_packages)
+    let compiled = compile_reporting_one_error(source, &options, text_packages, image_packages)?;
+    Ok(emit_rust_module(&compiled, options.crate_path))
+}
+
+fn compile_reporting_one_error(
+    source: &str,
+    options: &CompileOptions,
+    text_packages: TextPackages<'_>,
+    image_packages: ImagePackages<'_>,
+) -> TrustScResult<CompiledScreenSpec> {
+    compile_medui_source(source, options, text_packages, image_packages)
         .map_err(|diagnostics| {
             // A single diagnostic keeps its own identity: this string-returning entry point is
             // what `build.rs` and the CLI use, and collapsing every failure to one catch-all code
@@ -209,8 +221,7 @@ pub fn compile_medui_source_to_rust(
                 )
                 .with_position(first.line, first.column),
             }
-        })?;
-    Ok(emit_rust_module(&compiled, options.crate_path))
+        })
 }
 
 /// What [`parse`] produces: the screen, or why there is none.
@@ -1837,6 +1848,11 @@ fn emit_rust_module(compiled: &CompiledScreenSpec, crate_path: &str) -> String {
     let _ = writeln!(
         output,
         "pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = {primary_text_node_id:?};"
+    );
+    let _ = writeln!(
+        output,
+        "pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = {:?};",
+        screen_digest(compiled)
     );
     let _ = writeln!(
         output,

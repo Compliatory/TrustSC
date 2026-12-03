@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "HelloWorld",
+  "surface": {
+    "width": 800,
+    "height": 480
+  },
+  "layout": {
+    "kind": "Vertical",
+    "spacing": 16,
+    "padding": 24
+  },
+  "nodes": [
+    {
+      "id": "hello-world-label",
+      "kind": "CriticalButton",
+      "bounds": {
+        "x": 24,
+        "y": 24,
+        "width": 752,
+        "height": 48
+      },
+      "requirementId": "REQ-HELLO-001",
+      "textKey": "STR-HELLO-WORLD",
+      "colorToken": "Theme.Colors.PrimaryAction",
+      "onPress": "NoOp"
+    },
+    {
+      "id": "hello-world-viewport",
+      "kind": "VulkanViewport",
+      "bounds": {
+        "x": 24,
+        "y": 88,
+        "width": 752,
+        "height": 280
+      },
+      "streamSource": "HELLO_WORLD_SIM"
+    }
+  ],
+  "goldenReferences": [
+    {
+      "nodeId": "hello-world-label",
+      "bounds": {
+        "x": 24,
+        "y": 24,
+        "width": 752,
+        "height": 48
+      },
+      "textKey": "STR-HELLO-WORLD",
+      "colorToken": "Theme.Colors.PrimaryAction",
+      "cvChecks": [
+        "Bounds",
+        "ColorHash"
+      ]
+    }
+  ]
+}

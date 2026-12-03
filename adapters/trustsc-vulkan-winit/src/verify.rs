@@ -17,7 +17,7 @@ use trustsc::verify_scenario::{ScenarioScript, ScenarioStep, ScenarioTrace, run_
 use trustsc_ui_verify::evidence::{Asset, Producer, aggregate_evidence};
 use trustsc_ui_verify::{
     CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, Observation,
-    PlannedCapture, RunIdentity, SCREEN_DIGEST_PLACEHOLDER, ScenarioTraceRow, TOOL_NAME,
+    PlannedCapture, RunIdentity, ScenarioTraceRow, TOOL_NAME,
     TOOL_VERSION, VerificationReport, derive_evidence, emit_evidence_json, emit_report_json,
     needs_ground, sha256_hex, verify_frame,
 };
@@ -81,6 +81,7 @@ pub(crate) fn run_verify(
     let App {
         framework,
         screen,
+        screen_digest,
         locale: default_locale,
         scenarios,
         scenario_logic,
@@ -366,7 +367,9 @@ pub(crate) fn run_verify(
 
     // Reported, never part of the exit code: the checks above are the verdict of the run.
     if let (Some(path), Some(backend)) = (&evidence_path, evidence_backend) {
-        let run = run_identity(&backend, config.width, config.height);
+        // Without a digest the identity is malformed, and the derivation refuses.
+        let artifact = screen_digest.unwrap_or_default();
+        let run = run_identity(artifact, &backend, config.width, config.height);
         let written = derive_evidence(screen, &run, &planned, &observations)
             .map_err(BoxError::from)
             .and_then(|evidence| {
@@ -378,7 +381,7 @@ pub(crate) fn run_verify(
             });
         match written {
             Ok(evidence) => println!(
-                "medui-evidence screen={} obligations={} rows={} excluded={} aggregate={:?} artifact=placeholder(#88) file={}",
+                "medui-evidence screen={} obligations={} rows={} excluded={} aggregate={:?} artifact={artifact} file={}",
                 screen.screen_id,
                 evidence.obligations.len(),
                 evidence.rows.len(),
@@ -448,7 +451,7 @@ fn observe(observations: &mut Vec<Observation>, capture: &PlannedCapture, checks
     }));
 }
 
-fn run_identity(backend: &str, width: u32, height: u32) -> RunIdentity {
+fn run_identity(artifact: &str, backend: &str, width: u32, height: u32) -> RunIdentity {
     let assets = trustsc::PACKAGE_DOCUMENTS
         .iter()
         .chain(SHADER_ARTIFACTS.iter())
@@ -468,7 +471,7 @@ fn run_identity(backend: &str, width: u32, height: u32) -> RunIdentity {
             version: TOOL_VERSION.to_string(),
             source: env!("TRUSTSC_BUILD_COMMIT").to_string(),
         },
-        artifact: SCREEN_DIGEST_PLACEHOLDER.to_string(),
+        artifact: artifact.to_string(),
         assets,
         backend: backend.to_string(),
         configuration: sha256_hex(configuration.as_bytes()),
@@ -753,14 +756,14 @@ mod tests {
 
     #[test]
     fn the_run_identity_is_well_formed() {
-        let run = run_identity("lavapipe", 800, 480);
+        let run = run_identity("", "lavapipe", 800, 480);
         assert_eq!(run.contract.len(), 40);
         let mut ids: Vec<&str> = run.assets.iter().map(|asset| asset.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), run.assets.len());
         assert!(ids.contains(&"image/acme-logo"));
-        assert_ne!(run.configuration, run_identity("lavapipe", 801, 480).configuration);
+        assert_ne!(run.configuration, run_identity("", "lavapipe", 801, 480).configuration);
     }
 
     #[test]

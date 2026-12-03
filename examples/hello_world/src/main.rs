@@ -37,5 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_screen(screen)
         .build()?;
 
-    trustsc_vulkan_winit::App::new(framework, screen).run_from_env()
+    trustsc_vulkan_winit::App::new(framework, screen)
+        .with_screen_digest(medui_screen::GENERATED_MEDUI_SCREEN_DIGEST)
+        .run_from_env()
 }

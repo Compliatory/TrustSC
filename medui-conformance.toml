@@ -16,7 +16,7 @@ positions = "full"
 # `trustsc_ui_verify::arithmetic`; it says nothing about the `--verify-ui` checks (ADR-026).
 # EVIDENCE (E01-E03) is run by `shared_evidence_profile.rs` against
 # `trustsc_ui_verify::evidence::aggregate_evidence`. The `--verify-ui` envelope is no part of the
-# claim: its screen digest is a placeholder until TrustSC #88.
+# claim, although its `artifact` is the digest of the committed screen package.
 profiles = [{ id = "MEDUI-PROFILE-RENDERED", version = 1 }, { id = "MEDUI-PROFILE-EVIDENCE", version = 1 }]
 # Local dictionary extensions (ADR-025): what TrustSC accepts or emits and the release pinned above
 # does not define. One comment line per entry: the label keyword and a colon, the entry, then its

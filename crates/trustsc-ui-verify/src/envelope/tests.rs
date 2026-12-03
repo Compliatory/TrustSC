@@ -42,7 +42,7 @@ fn run() -> RunIdentity {
             version: "1".to_string(),
             source: "b".repeat(40),
         },
-        artifact: SCREEN_DIGEST_PLACEHOLDER.to_string(),
+        artifact: "ab".repeat(32),
         assets: vec![asset("shader/b"), asset("font/a"), asset("shader/b")],
         backend: "lavapipe".to_string(),
         configuration: "e".repeat(64),

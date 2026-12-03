@@ -11,16 +11,12 @@ use crate::evidence::{Asset, Identity, Producer, Row, RowOutcome, Versioned};
 use crate::report::{field, int_value, render_array, render_object, str_value};
 use crate::{CandidateProfile, CheckKind, CheckOutcome, canonical_rendered_check_for, painted};
 
-/// The `artifact` of every identity until the compiled screen has a package digest (#88). It is
-/// not the digest of anything: an envelope carrying it does not identify the screen it observed.
-pub const SCREEN_DIGEST_PLACEHOLDER: &str =
-    "0000000000000000000000000000000000000000000000000000000000000000";
-
 /// What every identity of one run shares.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RunIdentity {
     pub contract: String,
     pub producer: Producer,
+    /// The compiled screen's package digest.
     pub artifact: String,
     /// In any order, possibly repeating an `{ id, digest }` pair.
     pub assets: Vec<Asset>,
@@ -81,7 +77,7 @@ impl fmt::Display for EvidenceError {
             }
             Self::MalformedIdentity { node } => write!(
                 f,
-                "malformed identity (node {node}): check the build commit, contract commit and asset ids"
+                "malformed identity (node {node}): check the build commit, contract commit, screen digest and asset ids"
             ),
         }
     }

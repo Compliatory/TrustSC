@@ -1,6 +1,6 @@
 ---
 name: evidence-pipeline
-description: Regenerate or verify the deterministic evidence artifacts under generated/ and adapters/trustsc-vulkan-winit/shaders/generated/ (fonts, images, shaders, ML model packages). Use when a change touches any baked artifact, a baker fixture/recipe, a shader source, a vendored asset, or when CI's verify steps fail.
+description: Regenerate or verify the deterministic evidence artifacts under generated/ and adapters/trustsc-vulkan-winit/shaders/generated/ (fonts, images, shaders, ML model packages, compiled screens). Use when a change touches any baked artifact, a baker fixture/recipe, a shader source, a vendored asset, or when CI's verify steps fail.
 ---
 
 # Evidence pipeline
@@ -13,7 +13,7 @@ artifact plus a `report.json`, and CI re-verifies the committed bytes on every p
 — always regenerate through the baker, then commit the changed bytes together with the recipe
 change that caused them.
 
-## The four bakers
+## The five bakers
 
 | Baker | Recipe fixtures | Output |
 |---|---|---|
@@ -21,6 +21,7 @@ change that caused them.
 | `trustsc-image-baker` | `tools/trustsc-image-baker/fixtures/*.toml` | `generated/images/<id>/{package.json,report.json}` |
 | `trustsc-shader-baker` | `tools/trustsc-shader-baker/fixtures/text-shaders.toml` | `adapters/trustsc-vulkan-winit/shaders/generated/*.spv` + `report.json` |
 | `trustsc-ml-baker` | `tools/trustsc-ml-baker/fixtures/*.toml` | `generated/models/<id>/{package.json,report.json}` |
+| `trustsc-screen-baker` | `tools/trustsc-screen-baker/fixtures/*.toml` | `generated/screens/<screen-id>/{package.json,report.json}` |
 
 Two subcommands each:
 - `bake <recipe> <out...>` — regenerate the artifact (run after changing a recipe, GLSL source,

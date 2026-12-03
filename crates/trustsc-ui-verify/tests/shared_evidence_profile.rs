@@ -131,9 +131,13 @@ fn derived_envelope() {
     let typed = |value: &Json| {
         let identity = identity(value).expect("identity");
         assert_eq!(identity.contract, manifest.commit);
-        // Until #88 gives the screen a digest, the envelope identifies no screen package and
-        // supports no claim. Replacing the placeholder must revisit this gate and the documents.
-        assert_eq!(identity.artifact, trustsc_ui_verify::SCREEN_DIGEST_PLACEHOLDER);
+        // The artifact is the committed package of the screen the identity names.
+        let package = repo_root()
+            .join("generated/screens")
+            .join(&identity.screen)
+            .join("package.json");
+        let bytes = fs::read(&package).unwrap_or_else(|e| panic!("{}: {e}", package.display()));
+        assert_eq!(identity.artifact, trustsc_ui_verify::sha256_hex(&bytes));
         identity
     };
     let obligations: Vec<Identity> =

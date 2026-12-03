@@ -84,11 +84,11 @@ fn escape(value: &str) -> String {
     out
 }
 
-pub(crate) fn quoted(value: &str) -> String {
+pub fn quoted(value: &str) -> String {
     format!("\"{}\"", escape(value))
 }
 
-pub(crate) fn str_value(value: &str) -> String {
+pub fn str_value(value: &str) -> String {
     quoted(value)
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn opt_str_value(value: &Option<String>) -> String {
     }
 }
 
-pub(crate) fn int_value(value: impl std::fmt::Display) -> String {
+pub fn int_value(value: impl std::fmt::Display) -> String {
     value.to_string()
 }
 
@@ -113,13 +113,13 @@ fn rgba_value(rgba: [u8; 4]) -> String {
 
 /// One `"key": value` line at `level`, without a trailing comma — callers join sibling fields
 /// with `",\n"`.
-pub(crate) fn field(level: usize, key: &str, raw_value: String) -> String {
+pub fn field(level: usize, key: &str, raw_value: String) -> String {
     format!("{}{}: {}", indent(level), quoted(key), raw_value)
 }
 
 /// Renders an object whose opening brace sits on the line at `closing_level` and whose fields
 /// (already rendered at `closing_level + 1`) close back at `closing_level`. `{}` for no fields.
-pub(crate) fn render_object(closing_level: usize, fields: Vec<String>) -> String {
+pub fn render_object(closing_level: usize, fields: Vec<String>) -> String {
     if fields.is_empty() {
         return "{}".to_string();
     }
@@ -129,7 +129,7 @@ pub(crate) fn render_object(closing_level: usize, fields: Vec<String>) -> String
 /// Renders an array whose opening bracket sits on the line at `closing_level`; each item is
 /// prefixed with `closing_level + 1` indentation on its first line (later lines, for
 /// object/array items, already carry their own absolute indentation). `[]` for no items.
-pub(crate) fn render_array(closing_level: usize, items: Vec<String>) -> String {
+pub fn render_array(closing_level: usize, items: Vec<String>) -> String {
     if items.is_empty() {
         return "[]".to_string();
     }

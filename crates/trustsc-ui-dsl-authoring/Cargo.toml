@@ -9,6 +9,7 @@ publish = false
 trustsc-core = { path = "../trustsc-core" }
 trustsc-image-schema = { path = "../trustsc-image-schema" }
 trustsc-ui = { path = "../trustsc-ui" }
+trustsc-ui-verify = { path = "../trustsc-ui-verify" }
 trustsc-text-schema = { path = "../trustsc-text-schema" }
 
 [dev-dependencies]

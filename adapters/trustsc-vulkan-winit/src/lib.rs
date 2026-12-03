@@ -76,6 +76,7 @@ pub struct RunOptions {
 pub struct App {
     framework: Framework,
     screen: &'static CompiledScreenPackage,
+    screen_digest: Option<&'static str>,
     locale: String,
     realtime: Option<Box<dyn FnMut(&mut FrameInputs)>>,
     input: Option<Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>>,
@@ -88,12 +89,21 @@ impl App {
         Self {
             framework,
             screen,
+            screen_digest: None,
             locale: "en-US".to_string(),
             realtime: None,
             input: None,
             scenarios: &[],
             scenario_logic: None,
         }
+    }
+
+    /// The package digest of `screen`, which the generated module exposes as
+    /// `medui_screen::GENERATED_MEDUI_SCREEN_DIGEST`. `--medui-evidence-out` names the observed
+    /// screen by it and writes no envelope without it.
+    pub fn with_screen_digest(mut self, digest: &'static str) -> Self {
+        self.screen_digest = Some(digest);
+        self
     }
 
     /// Overrides the locale used to resolve the screen's approved text (default `en-US`).
