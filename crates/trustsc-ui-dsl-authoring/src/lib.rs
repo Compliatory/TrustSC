@@ -1805,12 +1805,25 @@ impl CompileContext<'_, '_> {
 }
 
 /// `@safety_critical` promotes an otherwise optional `requirement` to mandatory. Kinds whose
-/// `requirement` is always mandatory report `MEDUI-E012` from the parser and never reach this.
+/// `requirement` is always mandatory report `MEDUI-E012`; the parser guarantees that for source
+/// text, and this does for a directly built AST.
 fn validate_requirement_promotion(node: &NodeDefinition) -> TrustScResult<()> {
-    let (NodeKind::Button { requirement_id, .. } | NodeKind::TextInput { requirement_id, .. }) =
-        &node.kind
-    else {
-        return Ok(());
+    let requirement_id = match &node.kind {
+        NodeKind::Button { requirement_id, .. } | NodeKind::TextInput { requirement_id, .. } => {
+            requirement_id
+        }
+        NodeKind::CriticalButton { requirement_id, .. }
+        | NodeKind::NumericDisplay { requirement_id, .. }
+        | NodeKind::StatusIndicator { requirement_id, .. }
+            if requirement_id.trim().is_empty() =>
+        {
+            return Err(coded_at(
+                node.spans.value("requirement"),
+                code::MISSING_FIELD,
+                format!("component {} must declare `requirement`", node.id),
+            ));
+        }
+        _ => return Ok(()),
     };
     let traced = requirement_id
         .as_deref()
@@ -4282,6 +4295,29 @@ Screen InteractivePanel {
             compile(&critical).expect_err("missing field")[0].code,
             code::MISSING_FIELD
         );
+    }
+
+    #[test]
+    fn a_blank_mandatory_requirement_in_a_built_ast_does_not_compile() {
+        let mut screen = parse_medui_source(&screen_with(
+            "CriticalButton {\nid: c;\nrequirement: \"R\";\nwidth: 340px;\nheight: 48px;\nlabel: t(\"STR-HELLO-WORLD\");\ncolor: Theme.Colors.Title;\non_press: NoOp;\n}\n",
+        ))
+        .expect("source should parse");
+        let ScreenItem::Component(node) = &mut screen.items[0] else {
+            panic!("expected a component");
+        };
+        let NodeKind::CriticalButton { requirement_id, .. } = &mut node.kind else {
+            panic!("expected a CriticalButton");
+        };
+        *requirement_id = "  ".to_string();
+        let diagnostics = compile_screen_definition(
+            screen,
+            &CompileOptions::new(800, 480),
+            TextPackages::standard_only(&sample_text_package()),
+            ImagePackages::none(),
+        )
+        .expect_err("a blank requirement is no traceability identifier");
+        assert_eq!(diagnostics[0].code, code::MISSING_FIELD);
     }
 
     #[test]
