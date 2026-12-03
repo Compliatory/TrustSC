@@ -14,6 +14,7 @@
 
 mod capture_index;
 mod checks;
+mod contrast;
 mod report;
 mod sha256;
 
@@ -23,6 +24,7 @@ use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
 
 pub use capture_index::{CaptureEntry, CaptureIndex, CaptureNode, emit_capture_index_json};
 pub use report::{ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
+pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
 pub use sha256::sha256_hex;
 
 /// This crate's identity as recorded in every [`VerificationReport`] it produces — `tool_version`
@@ -64,6 +66,7 @@ pub enum CheckKind {
     ChromeColor,
     TextPresence,
     InkContainment,
+    TextContrast,
     ColorHash,
 }
 
@@ -74,6 +77,7 @@ impl CheckKind {
             CheckKind::ChromeColor => "chrome_color",
             CheckKind::TextPresence => "text_presence",
             CheckKind::InkContainment => "ink_containment",
+            CheckKind::TextContrast => "text_contrast",
             CheckKind::ColorHash => "color_hash",
         }
     }
@@ -131,6 +135,15 @@ pub enum CheckPayload {
     },
     InkContainment {
         outside_ink_pixels: u32,
+    },
+    TextContrast {
+        /// The local background of the pixel that contrasts most with it.
+        background_rgba: [u8; 4],
+        /// That pixel: for solid text, the color the glyphs were drawn in.
+        foreground_rgba: [u8; 4],
+        /// WCAG 2 contrast ratio times 100, rounded down.
+        ratio_x100: u32,
+        minimum_x100: u32,
     },
     ColorHash {
         /// `None` exactly when the outcome is [`CheckOutcome::NoBaseline`].
@@ -263,6 +276,16 @@ pub fn verify_frame(
                 expectations,
                 requirement_id.clone(),
             ));
+        }
+
+        if let Some(result) = checks::text_contrast_check(
+            node,
+            screen.nodes,
+            &frame,
+            expectations,
+            requirement_id.clone(),
+        ) {
+            results.push(result);
         }
 
         if let Some(glyph_count) = expectations.glyph_count(node.id) {

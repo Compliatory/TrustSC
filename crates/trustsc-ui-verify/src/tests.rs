@@ -508,9 +508,9 @@ fn color_hash_check_reports_no_baseline_and_it_is_never_a_pass() {
 
 #[test]
 fn golden_bounds_and_text_presence_use_the_panel_fill_as_local_background() {
-    // Theme.Colors.TopbarBackground = [0.82, 0.84, 0.86, 1.0] -> round(255 * component):
-    // 0.82*255=209.1 -> 209, 0.84*255=214.2 -> 214, 0.86*255=219.3 -> 219.
-    const PANEL_FILL: [u8; 4] = [209, 214, 219, 255];
+    // Theme.Colors.TopbarBackground = [0.06, 0.09, 0.16, 1.0] -> round(255 * component):
+    // 0.06*255=15.3 -> 15, 0.09*255=22.95 -> 23, 0.16*255=40.8 -> 41.
+    const PANEL_FILL: [u8; 4] = [15, 23, 41, 255];
     let panel = CompiledNode {
         id: "topbar-background",
         bounds: Rect { x: 0, y: 0, width: 300, height: 200 },
@@ -641,12 +641,12 @@ const INTEGRATION_SCREEN: CompiledScreenPackage = CompiledScreenPackage {
 
 #[test]
 fn verify_frame_skips_ink_containment_for_panels_and_runs_every_other_check() {
-    // Theme.Colors.TopbarBackground = [0.82, 0.84, 0.86, 1.0] -> round(255 * component):
-    // 0.82*255=209.1 -> 209, 0.84*255=214.2 -> 214, 0.86*255=219.3 -> 219.
-    let mut builder = FrameBuilder::new(300, 200, [209, 214, 219, 255]);
+    // Theme.Colors.TopbarBackground = [0.06, 0.09, 0.16, 1.0] -> round(255 * component):
+    // 0.06*255=15.3 -> 15, 0.09*255=22.95 -> 23, 0.16*255=40.8 -> 41.
+    let mut builder = FrameBuilder::new(300, 200, [15, 23, 41, 255]);
     builder.fill_rect(BUTTON_BOUNDS, PRIMARY_ACTION_RGBA);
 
-    let expectations = FrameExpectations::new([209, 214, 219, 255])
+    let expectations = FrameExpectations::new([15, 23, 41, 255])
         .with_color_hash_baseline("ack-button", color_hash(builder.frame(), BUTTON_BOUNDS));
 
     let results = verify_frame(&INTEGRATION_SCREEN, builder.frame(), &expectations);
@@ -680,4 +680,64 @@ fn verify_frame_skips_ink_containment_for_panels_and_runs_every_other_check() {
         .find(|result| result.node_id == "ack-button" && result.kind == crate::CheckKind::ColorHash)
         .expect("golden reference declares ColorHash");
     assert_eq!(hash_check.outcome, CheckOutcome::Pass);
+}
+
+// ---- TextContrast -------------------------------------------------------------------------------
+
+fn title_label() -> CompiledNode {
+    CompiledNode {
+        id: "device-title",
+        bounds: Rect { x: 10, y: 10, width: 100, height: 20 },
+        kind: CompiledNodeKind::Label(LabelSpec {
+            text_key: "STR-TITLE",
+            color_token: "Theme.Colors.Title",
+        }),
+    }
+}
+
+fn contrast_of(background: [u8; 4], glyph: Option<[u8; 4]>, node: &CompiledNode) -> Option<(CheckOutcome, u32)> {
+    let mut builder = FrameBuilder::new(200, 100, background);
+    if let Some(glyph) = glyph {
+        builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
+    }
+    let nodes = [node.clone()];
+    let expectations = FrameExpectations::new(background);
+    let result = crate::checks::text_contrast_check(node, &nodes, &builder.frame(), &expectations, None)?;
+    match result.payload {
+        CheckPayload::TextContrast { ratio_x100, .. } => Some((result.outcome, ratio_x100)),
+        other => panic!("expected TextContrast payload, got {other:?}"),
+    }
+}
+
+#[test]
+fn text_contrast_judges_what_was_drawn_against_what_is_behind_it() {
+    let (light_bar, white) = ([209, 214, 219, 255], [247, 250, 255, 255]);
+    let label = title_label();
+
+    // Near-white on the former light top bar, the defect this check exists to catch.
+    let (outcome, ratio) = contrast_of(light_bar, Some(white), &label).expect("a text node");
+    assert_eq!((outcome, ratio), (CheckOutcome::Fail, 139));
+
+    let (outcome, _) = contrast_of([15, 23, 41, 255], Some(white), &label).expect("a text node");
+    assert_eq!(outcome, CheckOutcome::Pass);
+
+    // Mandatory text that is missing altogether is a failure, not a vacuous pass.
+    let (outcome, ratio) = contrast_of(light_bar, None, &label).expect("a text node");
+    assert_eq!((outcome, ratio), (CheckOutcome::Fail, 100));
+}
+
+#[test]
+fn text_contrast_skips_an_empty_input_field() {
+    let input = CompiledNode {
+        id: "patient-id-input",
+        bounds: Rect { x: 10, y: 10, width: 100, height: 20 },
+        kind: CompiledNodeKind::TextInput(TextInputSpec {
+            source: "PATIENT_ID",
+            max_length: 16,
+            glyph_set_id: "SET-ASCII-TEXT",
+            color_token: "Theme.Colors.Title",
+            requirement_id: None,
+        }),
+    };
+    assert!(contrast_of([54, 59, 62, 255], None, &input).is_none());
 }

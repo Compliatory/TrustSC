@@ -5,7 +5,10 @@
 
 use trustsc_ui::{CompiledNode, CompiledNodeKind, CvCheckKind, GoldenReferenceEntry, Rect, resolve_color_token};
 
-use crate::{CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, color_hash};
+use crate::{
+    CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels,
+    MIN_TEXT_CONTRAST_X100, color_hash, contrast_ratio_x100,
+};
 
 /// Per-channel background-differencing threshold used by [`GoldenBounds`](CheckKind::GoldenBounds)
 /// and [`InkContainment`](CheckKind::InkContainment) to decide whether a pixel is "ink" (part of
@@ -427,6 +430,74 @@ pub(crate) fn text_presence_check(
             expected_max_ppm,
         },
     }
+}
+
+/// The best contrast any pixel of a text node reaches against its local background must meet
+/// [`MIN_TEXT_CONTRAST_X100`]. Antialiased edge pixels fall short of the glyph color, glyph cores
+/// reach it, so the best pixel is what was actually drawn, whatever the screen declared.
+///
+/// `None` for nodes that draw no text, and for a `TextInput` showing nothing. Any other text node
+/// with no pixel standing out fails.
+pub(crate) fn text_contrast_check(
+    node: &CompiledNode,
+    all_nodes: &[CompiledNode],
+    frame: &FramePixels,
+    expectations: &FrameExpectations,
+    requirement_id: Option<String>,
+) -> Option<CheckResult> {
+    let may_be_empty = match node.kind {
+        CompiledNodeKind::TextInput(_) => true,
+        CompiledNodeKind::Label(_)
+        | CompiledNodeKind::Button(_)
+        | CompiledNodeKind::CriticalButton(_)
+        | CompiledNodeKind::Clock(_)
+        | CompiledNodeKind::NumericDisplay(_)
+        | CompiledNodeKind::StatusIndicator(_) => false,
+        CompiledNodeKind::Panel(_)
+        | CompiledNodeKind::Image(_)
+        | CompiledNodeKind::VulkanViewport(_)
+        | CompiledNodeKind::SignalTrace(_) => return None,
+    };
+
+    let bounds = node.bounds;
+    let fallback = expectations.background_rgba();
+    let mut best: Option<(u32, [u8; 4], [u8; 4])> = None;
+    let mut has_ink = false;
+    for y in bounds.y..(bounds.y + bounds.height as i32) {
+        for x in bounds.x..(bounds.x + bounds.width as i32) {
+            let Some(pixel) = frame.pixel(x, y) else {
+                continue;
+            };
+            let background = local_background_at(x, y, all_nodes, fallback);
+            has_ink |= is_ink(pixel, background);
+            let ratio = contrast_ratio_x100(pixel, background);
+            if best.is_none_or(|(highest, ..)| ratio > highest) {
+                best = Some((ratio, pixel, background));
+            }
+        }
+    }
+    if may_be_empty && !has_ink {
+        return None;
+    }
+
+    let (ratio_x100, foreground_rgba, background_rgba) = best.unwrap_or((100, fallback, fallback));
+    Some(CheckResult {
+        check_id: format!("{}::text_contrast", node.id),
+        node_id: node.id.to_string(),
+        kind: CheckKind::TextContrast,
+        requirement_id,
+        outcome: if ratio_x100 >= MIN_TEXT_CONTRAST_X100 {
+            CheckOutcome::Pass
+        } else {
+            CheckOutcome::Fail
+        },
+        payload: CheckPayload::TextContrast {
+            background_rgba,
+            foreground_rgba,
+            ratio_x100,
+            minimum_x100: MIN_TEXT_CONTRAST_X100,
+        },
+    })
 }
 
 /// Zero ink pixels outside `node`'s own bounds within a margin, except pixels that fall inside
