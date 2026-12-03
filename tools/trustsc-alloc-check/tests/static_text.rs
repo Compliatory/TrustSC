@@ -197,3 +197,23 @@ fn both_validators_refuse_a_template_with_a_dangling_reference() {
         assert!(broken.validate().is_err());
     }
 }
+
+#[test]
+fn origins_at_the_edge_of_the_coordinate_range_fail_instead_of_wrapping() {
+    let validated = STANDARD_TEXT.validate().expect("approved package");
+    let run = STANDARD_TEXT.runs[0].id;
+    let digits = trustsc::DEFAULT_STANDARD_DIGITS_GLYPH_SET_ID;
+    assert_eq!(
+        validated.render_run::<CAPACITY>(run, i32::MAX, 0),
+        Err(TextError::CoordinateOverflow)
+    );
+    assert_eq!(
+        validated.render_clock::<CAPACITY>(digits, 1, 2, 3, i32::MAX, 0),
+        Err(TextError::CoordinateOverflow)
+    );
+    let bounds = validated.measure_run_bounds(run).expect("bounds");
+    assert_eq!(
+        trustsc_text_static::layout::place_in((i32::MAX, 0, u32::MAX, 10), bounds, true),
+        Err(TextError::CoordinateOverflow)
+    );
+}

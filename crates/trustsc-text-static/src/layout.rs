@@ -24,15 +24,25 @@ pub fn append_run<'a, const MAX_COMMANDS: usize>(
                 .try_push(GlyphDrawCommand {
                     atlas_index: compiled.atlas_index,
                     glyph_id: compiled.glyph_id,
-                    x: origin_x + compiled.x,
-                    y: origin_y + compiled.y,
+                    x: add(origin_x, compiled.x)?,
+                    y: add(origin_y, compiled.y)?,
                     width: atlas_glyph.width,
                     height: atlas_glyph.height,
                 })
                 .map_err(|_| TextError::CapacityExceeded)?;
         }
     }
-    Ok(origin_x + glyphs.iter().map(|compiled| compiled.advance_x).sum::<i32>())
+    add(origin_x, advance_width(glyphs)?)
+}
+
+fn add(left: i32, right: i32) -> Result<i32, TextError> {
+    left.checked_add(right).ok_or(TextError::CoordinateOverflow)
+}
+
+fn advance_width(glyphs: &[CompiledGlyph]) -> Result<i32, TextError> {
+    glyphs
+        .iter()
+        .try_fold(0, |width, compiled| add(width, compiled.advance_x))
 }
 
 /// Appends characters from a glyph set and returns the cursor after them.
@@ -70,13 +80,13 @@ pub fn append_characters<'a, const MAX_COMMANDS: usize>(
                     atlas_index: entry.atlas_index,
                     glyph_id: entry.glyph_id,
                     x: cursor_x,
-                    y: origin_y + (set_ascent - i32::from(atlas_glyph.bearing_y)),
+                    y: add(origin_y, set_ascent - i32::from(atlas_glyph.bearing_y))?,
                     width: atlas_glyph.width,
                     height: atlas_glyph.height,
                 })
                 .map_err(|_| TextError::CapacityExceeded)?;
         }
-        cursor_x += entry.advance_x;
+        cursor_x = add(cursor_x, entry.advance_x)?;
     }
     Ok(cursor_x)
 }
@@ -89,7 +99,7 @@ pub fn run_bounds<'a>(
     let mut bounds = TextRunBounds {
         min_x: 0,
         min_y: 0,
-        max_x: glyphs.iter().map(|compiled| compiled.advance_x).sum(),
+        max_x: advance_width(glyphs)?,
         max_y: 0,
     };
     for compiled in glyphs {
@@ -125,8 +135,9 @@ pub fn place_in(
         .checked_sub(bounds.min_y)
         .ok_or(TextError::CoordinateOverflow)?;
     if centered {
-        origin_x += (width.saturating_sub(bounds.width()) / 2) as i32;
-        origin_y += (height.saturating_sub(bounds.height()) / 2) as i32;
+        // Half a u32 always fits in an i32.
+        origin_x = add(origin_x, (width.saturating_sub(bounds.width()) / 2) as i32)?;
+        origin_y = add(origin_y, (height.saturating_sub(bounds.height()) / 2) as i32)?;
     }
     Ok((origin_x, origin_y))
 }
