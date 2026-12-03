@@ -71,8 +71,12 @@ So one compiled screen, one layout proof and one set of golden *geometry* serve 
 product needing larger text for one mode authors a second screen; per-theme layout is out of scope.
 
 Radius and stroke must be drawn entirely within the node bounds, and a stroke may not reduce the
-content box that budgets were computed against: the largest stroke of any shipped theme is
-reserved at compile time for any element that has one.
+content box that budgets were computed against. The space is reserved from a product-wide,
+theme-invariant **stroke ceiling**, one `Theme.Stroke` step declared with the product's typography
+and spacing: screen compilation reserves the ceiling for every element that declares a stroke,
+whatever themes exist, and a theme whose stroke values exceed it is refused at bake time. Adding a
+theme therefore never recompiles a screen; raising the ceiling is a product change that does, with
+new layout proofs and digests.
 
 ### 3. Vocabulary
 
@@ -128,6 +132,7 @@ All fail closed, with a typed error and no substitution:
 | index in the set but not shipped by the product | selection |
 | package bytes do not match their recorded digest | load |
 | a token of a varying family is missing, duplicated or unknown | bake and load |
+| a theme stroke value exceeds the product's stroke ceiling | bake and load |
 | the loaded screen's digest is not listed by the package | load |
 
 All shipped themes are validated at startup, so selecting one at run time is a switch between
