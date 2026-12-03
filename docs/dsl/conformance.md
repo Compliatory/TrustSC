@@ -14,7 +14,7 @@ harness. This adoption is tracked by [MduX #335](https://github.com/Compliatory/
 | Layout | All 3, through `parse`, `analyze` over the source's own names, then `resolve_layout` on the declared surface | The corpus has no text-budget or image case. |
 | Safety | All 2, through `parse` then `validate_safety` | |
 | Diagnostic positions | `full` | 1-based line and UTF-8 byte column are checked against every case. Conditions with no source anchor (build options, an edited AST) report neither. |
-| RENDERED, EVIDENCE | Unclaimed | Native verification checks/reports are not complete implementations of these observation profiles. No profile or pixel-equivalence claim follows from the compiler cases. |
+| Observation profiles | RENDERED claimed; the others not | See [Profiles](#profiles). No profile or pixel-equivalence claim follows from the compiler cases. |
 
 The new pin adds three syntax cases to the two previously checked. Duplicate authored IDs now fail
 while parsing, across root components, Rows and their children; the compiled-node check remains
@@ -27,6 +27,34 @@ cases execute. It fails if the checkout is absent in CI, its revision differs fr
 claimed phase has no adapter or no cases, or an observation disagrees with the corpus. Regression
 tests tamper with one expectation per phase and claim an unsupported phase. CI exposes this gate as
 a named step before the broader test suite.
+
+## Profiles
+
+Observation profiles are optional claims, separate from the compiler capabilities, made by the
+`profiles` array of [`medui-conformance.toml`](../../medui-conformance.toml). A claim requires every
+vector of that profile.
+
+| Profile | Claim | Gate |
+|---|---|---|
+| `MEDUI-PROFILE-RENDERED` version 1 | Claimed | All 33 pinned vectors, rules R01 to R04, in `crates/trustsc-ui-verify/tests/shared_rendered_profile.rs` |
+| EVIDENCE, INTERACTION, BINDING, PRESENTATION, PIXELS | Unclaimed | No adapter; a claim fails the suite |
+
+What the RENDERED claim covers: the vectors' public observations judged through
+`trustsc_ui_verify::arithmetic` (`rect_contained_by`, `inflate`, `could_be_blend`, `roi_digest`).
+The decisions around those functions (empty ink, exact extent, a tint-exact sample, a missing
+baseline, identity equality) are made by the test adapter.
+
+What it does not cover: the `--verify-ui` checks. None of them is a shared rule
+([ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md) §3), and no report carries a
+shared profile identity. The profile is a candidate upstream, and the claim says nothing about
+captured pixels of any backend.
+
+The adapter fails if the corpus is absent in CI, its revision differs from the manifest, the number
+of vectors is not 33, a rule listed in `profiles/registry.json` has no vector, or an outcome
+disagrees. The committed fixtures under
+`crates/trustsc-ui-verify/tests/fixtures/rendered-wrong-outcome/` state wrong outcomes that it must
+report. Both harnesses read the manifest and the corpus through the development-only crate
+`tools/trustsc-conformance-support`.
 
 ## Machine-readable diagnostics
 
@@ -110,13 +138,15 @@ Check out the exact MedUI commit above, then run from TrustSC:
 ```sh
 export MEDUI_CONFORMANCE_DIR=/path/to/pinned/MedUI
 CI=1 cargo test --locked -p trustsc-ui-dsl-authoring --test shared_conformance -- --nocapture
+CI=1 cargo test --locked -p trustsc-ui-verify --test shared_rendered_profile -- --nocapture
 cargo test --locked -p trustsc-ui-dsl-authoring -p trustsc-medui-check
 ```
 
 Paired consumer heads and results belong in
 [MduX's results table](https://github.com/Compliatory/MduX/blob/develop/docs/roadmap.md#314-per-capability-conformance-results).
-A shared pin permits a shared baseline for the four compiler phases at full position precision. It
-substantiates neither observation profile; MduX additionally claims both.
+A shared pin permits a shared baseline for the four compiler phases at full position precision and
+for the RENDERED profile, which both claim. MduX additionally claims EVIDENCE, which TrustSC does
+not.
 Joint maintainer review of the paired results is still required before MduX #335 is signed off.
 
 Impact is potentially safety-relevant: the compiler now refuses a `@safety_critical` `Button` or

@@ -1,7 +1,9 @@
 //! The integer arithmetic of the rendered checks: rectangle containment, inflation, blend
 //! feasibility, the blend itself and the raw-pixel digest of a region. Pure and allocation-free,
 //! so that the shared `MEDUI-PROFILE-RENDERED` vectors and the product checks can run the same
-//! functions. Calling them claims no support for that profile (ADR-026).
+//! functions. The claim of that profile in `medui-conformance.toml` rests on
+//! `tests/shared_rendered_profile.rs` running the vectors over these functions; calling them from a
+//! product check claims no support for it (ADR-026).
 
 #![deny(clippy::float_arithmetic)]
 

@@ -5,12 +5,16 @@ version = "0.3.0-rc.1"
 # workflow and the harness cannot drift apart.
 commit = "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb"
 # Each claimed phase has an adapter in `shared_conformance.rs` calling that phase's own entry
-# point. The RENDERED and EVIDENCE profiles are not claimed.
+# point.
 capabilities = ["syntax", "semantics", "layout", "safety"]
 # Diagnostic position precision, per `spec/diagnostics.md`: every diagnostic with a source anchor
 # carries its 1-based line and UTF-8 byte column. The contract checks this declaration against the
 # pinned position of every claimed case.
 positions = "full"
+# Optional observation profiles (MEDUI-DEC-007), as the pinned schema's `{ id, version }` objects.
+# RENDERED (R01-R04) is run by `crates/trustsc-ui-verify/tests/shared_rendered_profile.rs` against
+# `trustsc_ui_verify::arithmetic`; it says nothing about the `--verify-ui` checks (ADR-026).
+profiles = [{ id = "MEDUI-PROFILE-RENDERED", version = 1 }]
 # Local dictionary extensions (ADR-025): what TrustSC accepts or emits and the release pinned above
 # does not define. One comment line per entry: the label keyword and a colon, the entry, then its
 # proposal reference, separated by single spaces. A comment, because the pinned manifest schema

@@ -1,0 +1,9 @@
+[package]
+name = "trustsc-conformance-support"
+version = "0.1.0"
+edition = "2024"
+license = "EUPL-1.2"
+publish = false
+
+# A dev-dependency of the shared-conformance tests only; dependency-free on purpose.
+[dependencies]
