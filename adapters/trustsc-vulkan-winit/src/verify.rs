@@ -289,9 +289,7 @@ pub(crate) fn run_verify(
     let mut scenario_verifications = Vec::new();
     if let Some(root) = &scenario_verification_dir {
         for scenario in &scenarios_to_run {
-            let path = root
-                .join(sanitize_path_component(scenario.id))
-                .join("scenario-verification.json");
+            let path = scenario_verification_path(root, scenario.id)?;
             let plan = plan_verification_file(
                 screen,
                 screen_digest,
@@ -689,6 +687,18 @@ pub(crate) fn run_verify(
     }
 
     Ok(())
+}
+
+/// `<root>/<id>/scenario-verification.json`. The id is the directory name as written: one that
+/// would have to be rewritten is refused, since two such ids could then share a file.
+fn scenario_verification_path(root: &Path, id: &str) -> Result<PathBuf, BoxError> {
+    if sanitize_path_component(id) != id {
+        return Err(format!(
+            "scenario id {id:?} cannot name its evidence directory: use letters, digits, `-` and `_`"
+        )
+        .into());
+    }
+    Ok(root.join(id).join("scenario-verification.json"))
 }
 
 /// What a run is to do with the screen's committed `verification.json`.
@@ -1250,6 +1260,18 @@ mod tests {
         assert!(matches!(plan(Some("ab"), &all, true), Ok(VerificationFile::Bake { .. })));
         assert!(matches!(plan(Some("ab"), &all[..1], true), Err(2)));
         assert!(matches!(plan(None, &all, true), Err(3)));
+    }
+
+    #[test]
+    fn a_scenario_id_names_its_directory_as_written_or_is_refused() {
+        let root = Path::new("r");
+        assert_eq!(
+            scenario_verification_path(root, "ack-flow_2").expect("plain id"),
+            Path::new("r/ack-flow_2/scenario-verification.json")
+        );
+        for id in ["a/b", "a.b", "..", ""] {
+            assert!(scenario_verification_path(root, id).is_err(), "{id:?}");
+        }
     }
 
     #[test]

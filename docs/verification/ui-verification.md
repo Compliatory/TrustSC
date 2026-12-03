@@ -438,7 +438,8 @@ directory with `App::with_scenario_verification_dir`, and passes the screen dige
 pixel-free and follows the [screen file](#committed-verification-file-verificationjson): compared
 by every `--verify-ui` run over all approved locales, written by `--bake-verification` from a
 passing run only, and one entry per line. With `--scenario=<id>`, only that file is compared or
-written. A test of `class_c_monitor` requires exactly one file per compiled scenario.
+written. A test of `class_c_monitor` requires exactly one file per compiled scenario. The id names
+the directory as written, so one with other characters than letters, digits, `-` and `_` is refused.
 
 Per scenario and per locale, a run owes:
 
