@@ -31,6 +31,7 @@ adapter/tools boundary, or alter a compile-time-only contract.
 | [ADR-023](ADR-023-themes-and-token-families.md) | Multiple baked themes and token families | Themes as baked, closed-set packages that vary appearance but never geometry; token vocabulary and refusal rules. Not yet implemented. |
 | [ADR-024](ADR-024-no-allocator-text-path.md) | A text path for targets with no allocator | A `no_std`, alloc-free crate holds a static text package, its validation and the layout rules the heap path shares. |
 | [ADR-025](ADR-025-component-admission-criteria.md) | Component admission criteria and the component inventory | Proposed. Twelve criteria for a dictionary component, a four-criterion floor, a linted machine-readable inventory, and the labelling of local extensions. |
+| [ADR-026](ADR-026-locally-versioned-observation-profiles.md) | Locally versioned observation profiles for the rendered checks | Proposed. A `trustsc.local/<name>` id and version per `--verify-ui` predicate, the exact arithmetic of each, and why none maps to a shared rendered rule as it stands. |
 
 See also [`docs/governance/soup-register.toml`](../governance/soup-register.toml) for the
 third-party dependency register these ADRs reference, and
