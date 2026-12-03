@@ -98,7 +98,7 @@ vocabulary:
   node's ink proves **no rendered overflow and no rendered overlap in every supported
   translation** — the rendered-truth counterpart of the compile-time budget rules.
 - **TextContrast** (added for Compliatory/TrustSC#60) — for every node that draws text, the best
-  tenth of its ink pixels (and at least eight) reaches a WCAG 2 ratio of **4.5:1** against its
+  tenth of its drawn pixels (and at least eight) reaches a WCAG 2 ratio of **4.5:1** against its
   local background. It judges the
   rendered bytes, so a color the renderer ignores is caught as surely as a badly chosen one. The
   threshold is provisional pending domain review; it is not a conformance claim. An empty text

@@ -446,7 +446,7 @@ pub(crate) fn text_presence_check(
     }
 }
 
-/// Fewer ink pixels than this are not legible text: about one stroke of a 16 px glyph.
+/// Fewer drawn pixels than this are not legible text: about one stroke of a 16 px glyph.
 const MIN_CONTRASTING_PIXELS: usize = 8;
 
 /// The color covering the most pixels of `bounds`; ties go to the greatest byte value, so the
@@ -465,9 +465,10 @@ fn most_frequent_color(bounds: Rect, frame: &FramePixels) -> Option<[u8; 4]> {
 
 /// The contrast a text node's glyphs reach against their local background must meet
 /// [`MIN_TEXT_CONTRAST_X100`]. Antialiased edge pixels fall short of the glyph color and glyph cores
-/// reach it, so the measure is the ratio reached by the best tenth of the ink pixels, and by no
+/// reach it, so the measure is the ratio reached by the best tenth of the drawn pixels, and by no
 /// fewer than [`MIN_CONTRASTING_PIXELS`]: it reports what was actually drawn, whatever the screen
-/// declared, and a stray bright pixel cannot vouch for faint text.
+/// declared, and stray bright pixels cannot vouch for faint text. It is a heuristic over pixels, not
+/// glyph recognition: strays amounting to a tenth of what is drawn would still pass.
 ///
 /// `None` for nodes that draw no text, and for a `TextInput` showing nothing. Any other text node
 /// with no pixel standing out fails.
@@ -510,8 +511,8 @@ pub(crate) fn text_contrast_check(
         }
         _ => (None, None),
     };
-    let mut anything_drawn = false;
-    // (ratio, pixel, background) of every ink pixel.
+    // (ratio, pixel, background) of every drawn pixel, however faint: ranking only those past the
+    // ink threshold would leave a few bright strays as the whole sample of otherwise faint text.
     let mut ink: Vec<(u32, [u8; 4], [u8; 4])> = Vec::new();
     for y in bounds.y..(bounds.y + bounds.height as i32) {
         for x in bounds.x..(bounds.x + bounds.width as i32) {
@@ -523,13 +524,12 @@ pub(crate) fn text_contrast_check(
             }
             let background =
                 face.unwrap_or_else(|| local_background_at(x, y, all_nodes, fallback));
-            anything_drawn |= channelwise_max_delta(pixel, background) > CHROME_TOLERANCE;
-            if is_ink(pixel, background) {
+            if channelwise_max_delta(pixel, background) > CHROME_TOLERANCE {
                 ink.push((contrast_ratio_x100(pixel, background), pixel, background));
             }
         }
     }
-    if may_be_empty && !anything_drawn {
+    if may_be_empty && ink.is_empty() {
         return None;
     }
 

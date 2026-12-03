@@ -734,6 +734,9 @@ fn one_bright_pixel_cannot_vouch_for_faint_text() {
     let mut builder = FrameBuilder::new(200, 100, background);
     builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, [40, 50, 70, 255]);
     builder.fill_rect(Rect { x: 60, y: 15, width: 1, height: 1 }, [255, 255, 255, 255]);
+    // Fainter than the ink threshold, plus eight bright strays: still not legible.
+    builder.fill_rect(Rect { x: 20, y: 12, width: 30, height: 12 }, [20, 28, 46, 255]);
+    builder.fill_rect(Rect { x: 70, y: 15, width: 8, height: 1 }, [255, 255, 255, 255]);
     let nodes = [label.clone()];
     let expectations = FrameExpectations::new(background);
 
