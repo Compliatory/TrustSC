@@ -226,7 +226,7 @@ manual step. No baseline file is committed today.
 ### 5. Shared-rule predicates are added beside the existing checks
 
 Predicates for R01 and R03 (#78) are new checks with their own identities, recorded by amending this
-ADR. They do not replace, rename or alter any check above. Replacing an existing check needs a
+ADR (§7, which finds that only the R03 one computes its rule). They do not replace, rename or alter any check above. Replacing an existing check needs a
 reviewed migration that runs both and keeps both results.
 
 ### 6. What the report records
@@ -246,11 +246,11 @@ Under the table of §1, none of the six existing checks carries a `candidate_pro
 
 | Check (`CheckKind`) | Report `kind` | Profile | Shared rule mapping |
 |---|---|---|---|
-| `ExtentEquality` | `extent_equality` | `trustsc.local/extent-equality` v1 | `extent-equality/1` (R01) |
+| `ExtentEquality` | `extent_equality` | `trustsc.local/extent-equality` v1 | none (§7.2) |
 | `TintComposition` | `tint_composition` | `trustsc.local/tint-composition` v1 | `tint-composition/1` (R03) |
 | `RegionPainted` | `region_painted` | `trustsc.local/region-painted` v1 | none |
 
-The mapping makes the two rules candidates for `candidate_profile` (§6). It is not a claim of
+The one mapping makes R03 a candidate for `candidate_profile` (§6). It is not a claim of
 support for `MEDUI-PROFILE-RENDERED` by the product checks, and #78 writes no identity to reports.
 The source is `crates/trustsc-ui-verify/src/painted.rs`.
 
@@ -277,11 +277,17 @@ coordinate).
 
 Payload: ground, golden rectangle, measured ink or `null`, finding.
 
-R01 judges a measured ink rectangle and prescribes no segmentation. The segmentation of this
-version looks **only inside the golden rectangle**, as MduX `goldenBounds` does. A content moved by
-one pixel fails because it leaves an inset on one side. Ink beyond the rectangle is not measured:
-a content that covers the whole rectangle and also spills out of it passes. A wider search would
-be a new version.
+**No mapping to R01** (`extent-equality/1`). The final comparison is R01's, but R01 requires an
+overflow to fail, and the measurement here looks only inside the golden rectangle: content that
+covers the whole rectangle and also spills out of it passes. A content moved by one pixel does
+fail, by the inset it leaves. MduX `goldenBounds` measures the same way and records it as R01;
+by the rule of §1 this record does not.
+
+Searching a surround would not close the gap with one composed frame. Pixels inside a neighbouring
+node's rectangle cannot be attributed, so a spill into an abutting node stays invisible, and a
+bounded window misses ink drawn beyond it (the reason given in §3 for `ink-containment`). A mapping
+needs an ink measurement independent of the neighbours, for example a capture of the node alone,
+as a new version.
 
 #### 7.3 `trustsc.local/tint-composition` v1
 
@@ -394,8 +400,8 @@ these as they are; changing any of them is a new version.
 ## Consequences
 
 - Every later change to a predicate has a visible cost: a new version and an amendment here.
-- Derived shared evidence (#79) cannot be built from the six checks of §1; it uses the predicates
-  of §7 for R01 and R03, and needs a separate decision for R02 and R04.
+- Derived shared evidence (#79) cannot be built from the six checks of §1; it uses the predicate
+  of §7 for R03, and needs a separate decision for R01, R02 and R04.
 - `trustsc.local/*` ids will need a reviewed migration if shared identifiers ever cover these
   observations.
 

@@ -87,6 +87,14 @@ fn extent_equality_fails_on_a_golden_moved_by_one_pixel() {
     }
 }
 
+/// The limit that keeps this check unmapped to R01 (ADR-026 §7.2): nothing outside the rectangle
+/// is measured.
+#[test]
+fn extent_equality_does_not_see_content_spilling_out_of_a_filled_rectangle() {
+    let spilling = Rect { x: BOUNDS.x - 1, y: BOUNDS.y - 1, width: BOUNDS.width + 2, height: BOUNDS.height + 2 };
+    assert_eq!(extent_finding(&frame_with(&filled(spilling, title())), BOUNDS), None);
+}
+
 #[test]
 fn an_empty_node_paints_nothing() {
     let rgba = frame_with(&[(0, 0, title())]);
