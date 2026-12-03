@@ -3887,6 +3887,13 @@ Screen InteractivePanel {
             resolve_layout(&twice, None).diagnostics[0].code,
             code::DUPLICATE_NODE_ID
         );
+        let codes = resolve_layout(&twice, Some((100, 10)))
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>();
+        assert!(codes.contains(&code::SURFACE_EXCEEDED), "{codes:?}");
+        assert!(codes.contains(&code::DUPLICATE_NODE_ID), "{codes:?}");
         let mut horizontal = screen("Row {\nid: r;\nheight: 9px;\nLabel {\nid: a;\nwidth: 9px;\nheight: 9px;\ntext: t(\"K\");\ncolor: Theme.Colors.Title;\n}\n}\n");
         horizontal.layout.kind = LayoutKind::Horizontal;
         assert_eq!(

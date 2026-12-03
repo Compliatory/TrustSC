@@ -137,17 +137,18 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
     let (Some(content_width), Some(content_height)) =
         (surface.0.checked_sub(doubled), surface.1.checked_sub(doubled))
     else {
-        placement.report(coded_at(
-            layout_span,
-            code::SURFACE_EXCEEDED,
-            "layout padding exceeds the surface",
-        ));
-        return placement;
+        return abandoned(
+            screen,
+            coded_at(
+                layout_span,
+                code::SURFACE_EXCEEDED,
+                "layout padding exceeds the surface",
+            ),
+        );
     };
 
     if let Some(error) = row_outside_vertical_screen(screen) {
-        placement.report(error);
-        return placement;
+        return abandoned(screen, error);
     }
 
     // Axis resolution over top-level FLOW items only: positioned nodes are out of flow
@@ -183,10 +184,7 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
     );
     let (widths, heights) = match (anchored(widths, layout_span), anchored(heights, layout_span)) {
         (Ok(widths), Ok(heights)) => (widths, heights),
-        (Err(error), _) | (_, Err(error)) => {
-            placement.report(error);
-            return placement;
-        }
+        (Err(error), _) | (_, Err(error)) => return abandoned(screen, error),
     };
 
     let mut cursor_x = padding;
@@ -318,6 +316,19 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
 
     validate_unique_node_ids(screen, &mut placement);
     validate_no_overlap(&mut placement);
+    placement
+}
+
+/// A placement that cannot go on: `cause`, plus everything that needs no placement.
+fn abandoned(screen: &ScreenDefinition, cause: ValidationError) -> Placement {
+    let mut placement = Placement {
+        nodes: Vec::new(),
+        errors: surface_independent_checks(screen),
+    };
+    let cause = Diagnostic::from_validation_error(&cause);
+    if !placement.errors.contains(&cause) {
+        placement.errors.push(cause);
+    }
     placement
 }
 
