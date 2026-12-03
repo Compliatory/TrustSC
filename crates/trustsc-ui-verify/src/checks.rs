@@ -432,12 +432,30 @@ pub(crate) fn text_presence_check(
     }
 }
 
+/// The color covering the most pixels of `bounds`; ties go to the greatest byte value, so the
+/// answer does not depend on hashing order.
+fn most_frequent_color(bounds: Rect, frame: &FramePixels) -> Option<[u8; 4]> {
+    let mut counts = std::collections::BTreeMap::new();
+    for y in bounds.y..(bounds.y + bounds.height as i32) {
+        for x in bounds.x..(bounds.x + bounds.width as i32) {
+            if let Some(pixel) = frame.pixel(x, y) {
+                *counts.entry(pixel).or_insert(0u64) += 1;
+            }
+        }
+    }
+    counts.into_iter().max_by_key(|(_, count)| *count).map(|(color, _)| color)
+}
+
 /// The best contrast any pixel of a text node reaches against its local background must meet
 /// [`MIN_TEXT_CONTRAST_X100`]. Antialiased edge pixels fall short of the glyph color, glyph cores
 /// reach it, so the best pixel is what was actually drawn, whatever the screen declared.
 ///
 /// `None` for nodes that draw no text, and for a `TextInput` showing nothing. Any other text node
 /// with no pixel standing out fails.
+///
+/// A `TextInput` needs two more precautions. Its fill changes with focus, so its background is
+/// measured (the most frequent color in its bounds) instead of derived from tokens. And its caret,
+/// a solid quad in the declared `color`, is left out: it is not text and must not vouch for it.
 pub(crate) fn text_contrast_check(
     node: &CompiledNode,
     all_nodes: &[CompiledNode],
@@ -461,6 +479,13 @@ pub(crate) fn text_contrast_check(
 
     let bounds = node.bounds;
     let fallback = expectations.background_rgba();
+    let (field_background, caret) = match node.kind {
+        CompiledNodeKind::TextInput(specification) => (
+            most_frequent_color(bounds, frame),
+            resolve_color_token(specification.color_token).map(theme_bytes),
+        ),
+        _ => (None, None),
+    };
     let mut best: Option<(u32, [u8; 4], [u8; 4])> = None;
     let mut has_ink = false;
     for y in bounds.y..(bounds.y + bounds.height as i32) {
@@ -468,7 +493,11 @@ pub(crate) fn text_contrast_check(
             let Some(pixel) = frame.pixel(x, y) else {
                 continue;
             };
-            let background = local_background_at(x, y, all_nodes, fallback);
+            if caret.is_some_and(|caret| channelwise_max_delta(pixel, caret) <= CHROME_TOLERANCE) {
+                continue;
+            }
+            let background =
+                field_background.unwrap_or_else(|| local_background_at(x, y, all_nodes, fallback));
             has_ink |= is_ink(pixel, background);
             let ratio = contrast_ratio_x100(pixel, background);
             if best.is_none_or(|(highest, ..)| ratio > highest) {

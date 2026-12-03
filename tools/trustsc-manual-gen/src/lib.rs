@@ -302,6 +302,18 @@ fn render_locale(
         let mut picture = frame.downscale(divisor)?;
 
         let mut legend = String::new();
+        let scale = i64::from(divisor);
+        let region_of = |bounds: &Bounds| Region {
+            x: i64::from(bounds.x) / scale,
+            y: i64::from(bounds.y) / scale,
+            width: i64::from(bounds.width) / scale,
+            height: i64::from(bounds.height) / scale,
+        };
+        let node_regions: Vec<Region> = index
+            .nodes
+            .iter()
+            .map(|node| region_of(&node.bounds))
+            .collect();
         let mut markers = Vec::with_capacity(section.callouts.len());
         for (position, node_id) in section.callouts.iter().enumerate() {
             let node = index
@@ -314,13 +326,7 @@ fn render_locale(
                         section.id
                     )
                 })?;
-            let scale = i64::from(divisor);
-            markers.push(Region {
-                x: i64::from(node.bounds.x) / scale,
-                y: i64::from(node.bounds.y) / scale,
-                width: i64::from(node.bounds.width) / scale,
-                height: i64::from(node.bounds.height) / scale,
-            });
+            markers.push(region_of(&node.bounds));
 
             let number = position + 1;
             legend.push_str(&format!("{number}. "));
@@ -345,7 +351,7 @@ fn render_locale(
 
         // Outlines first so that no outline ever crosses a number.
         for region in &markers {
-            picture.outline(*region);
+            picture.outline(*region, &node_regions);
         }
         for (position, region) in markers.iter().enumerate() {
             picture.marker(*region, position + 1);

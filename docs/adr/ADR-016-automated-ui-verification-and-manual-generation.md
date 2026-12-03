@@ -101,7 +101,8 @@ vocabulary:
   that contrasts most with its local background reaches a WCAG 2 ratio of **4.5:1**. It judges the
   rendered bytes, so a color the renderer ignores is caught as surely as a badly chosen one. The
   threshold is provisional pending domain review; it is not a conformance claim. An empty text
-  input is skipped; any other text node showing nothing fails.
+  input is skipped; any other text node showing nothing fails. A text input's background is
+  measured from the frame, since its fill changes with focus, and its caret is not counted as text.
 - **ColorHash** — defined for the first time (§3).
 
 The crate also owns `emit_report_json(&VerificationReport) -> String`: a hand-rolled,

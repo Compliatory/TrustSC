@@ -18,6 +18,19 @@ pub struct Region {
     pub height: i64,
 }
 
+impl Region {
+    fn contains(self, x: i64, y: i64) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
+
+    fn encloses(self, other: Region) -> bool {
+        other.x >= self.x
+            && other.y >= self.y
+            && other.x + other.width <= self.x + self.width
+            && other.y + other.height <= self.y + self.height
+    }
+}
+
 const ACCENT: [u8; 3] = [214, 0, 143];
 const INK: [u8; 3] = [255, 255, 255];
 const MARKER_RADIUS: i64 = 11;
@@ -117,15 +130,18 @@ impl Image {
     }
 
     /// Outlines `region` just outside its bounds, so no pixel of the element itself is hidden. A
-    /// side lying on the image border is left out.
-    pub fn outline(&mut self, region: Region) {
+    /// side lying on the image border is left out, as is any pixel belonging to one of `others`:
+    /// a neighbor must not be painted over either. An element enclosing `region` (its panel) is
+    /// not a neighbor.
+    pub fn outline(&mut self, region: Region, others: &[Region]) {
+        let neighbors: Vec<Region> = others
+            .iter()
+            .copied()
+            .filter(|other| !other.encloses(region))
+            .collect();
         for y in region.y - OUTLINE..region.y + region.height + OUTLINE {
             for x in region.x - OUTLINE..region.x + region.width + OUTLINE {
-                if x < region.x
-                    || x >= region.x + region.width
-                    || y < region.y
-                    || y >= region.y + region.height
-                {
+                if !region.contains(x, y) && !neighbors.iter().any(|other| other.contains(x, y)) {
                     self.put(x, y, ACCENT);
                 }
             }
@@ -218,7 +234,9 @@ mod tests {
             height: 16,
             rgb: vec![0; 16 * 16 * 3],
         };
-        image.outline(Region { x: 4, y: 4, width: 8, height: 8 });
+        let panel = Region { x: 0, y: 0, width: 16, height: 16 };
+        let neighbor = Region { x: 12, y: 4, width: 4, height: 8 };
+        image.outline(Region { x: 4, y: 4, width: 8, height: 8 }, &[panel, neighbor]);
         let pixel = |x: usize, y: usize| image.rgb[(y * 16 + x) * 3..][..3].to_vec();
         for y in 4..12 {
             for x in 4..12 {
@@ -227,6 +245,7 @@ mod tests {
         }
         assert_eq!(pixel(3, 3), ACCENT);
         assert_eq!(pixel(12, 12), ACCENT);
+        assert_eq!(pixel(12, 6), [0, 0, 0], "the touching neighbor is left alone");
     }
 
     #[test]

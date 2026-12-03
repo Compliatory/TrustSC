@@ -727,10 +727,11 @@ fn text_contrast_judges_what_was_drawn_against_what_is_behind_it() {
 }
 
 #[test]
-fn text_contrast_skips_an_empty_input_field() {
+fn text_contrast_of_an_input_ignores_the_caret_and_follows_the_focused_fill() {
+    let bounds = Rect { x: 10, y: 10, width: 100, height: 20 };
     let input = CompiledNode {
         id: "patient-id-input",
-        bounds: Rect { x: 10, y: 10, width: 100, height: 20 },
+        bounds,
         kind: CompiledNodeKind::TextInput(TextInputSpec {
             source: "PATIENT_ID",
             max_length: 16,
@@ -739,5 +740,22 @@ fn text_contrast_skips_an_empty_input_field() {
             requirement_id: None,
         }),
     };
-    assert!(contrast_of([54, 59, 62, 255], None, &input).is_none());
+    // A focused fill, a caret in Theme.Colors.Title, and optionally one echoed glyph.
+    let (fill, caret) = ([87, 93, 98, 255], [240, 245, 255, 255]);
+    let judge = |glyph: Option<[u8; 4]>| {
+        let mut builder = FrameBuilder::new(200, 100, [31, 46, 89, 255]);
+        builder.fill_rect(bounds, fill);
+        builder.fill_rect(Rect { x: 40, y: 12, width: 2, height: 16 }, caret);
+        if let Some(glyph) = glyph {
+            builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, glyph);
+        }
+        let nodes = [input.clone()];
+        let expectations = FrameExpectations::new([31, 46, 89, 255]);
+        crate::checks::text_contrast_check(&input, &nodes, &builder.frame(), &expectations, None)
+            .map(|result| result.outcome)
+    };
+
+    assert_eq!(judge(None), None, "a caret alone is not text");
+    assert_eq!(judge(Some([100, 106, 112, 255])), Some(CheckOutcome::Fail));
+    assert_eq!(judge(Some([247, 250, 255, 255])), Some(CheckOutcome::Pass));
 }
