@@ -48,6 +48,8 @@ supporting evidence, rather than reconstructed shortly before an audit.
 - A Rust UI model for Class B and Class C software, with Vulkan and Vulkan SC profiles.
 - The declarative `.medui` language, compiled at build time: no DSL parsing, layout solving, or
   text shaping takes place on the target.
+- The syntax, semantics, layout and safety phases of the pinned shared MedUI contract, with full
+  diagnostic positions ([coverage and limits](docs/dsl/conformance.md)).
 - Statically structured medical UI components—including numeric displays, status indicators,
   panels, images, critical buttons, bounded text fields, and Vulkan views—whose resources and
   interactions are budgeted in advance.

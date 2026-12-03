@@ -74,6 +74,12 @@
       "direction": "ltr"
     },
     {
+      "id": "STR-HELLO-WORLD",
+      "locale": "fr-FR",
+      "value": "Salut le monde !",
+      "direction": "ltr"
+    },
+    {
       "id": "STR-NS-ACK",
       "locale": "fr-FR",
       "value": "ACQUITTER",
@@ -1330,6 +1336,126 @@
           "atlas_index": 0,
           "glyph_id": 6,
           "x": 82,
+          "y": -12,
+          "advance_x": 4
+        }
+      ]
+    },
+    {
+      "id": "RUN-HELLO-WORLD-FR",
+      "source_string_id": "STR-HELLO-WORLD",
+      "locale": "fr-FR",
+      "bidi_level": 0,
+      "glyphs": [
+        {
+          "atlas_index": 0,
+          "glyph_id": 56,
+          "x": 0,
+          "y": -12,
+          "advance_x": 9
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 70,
+          "x": 9,
+          "y": -9,
+          "advance_x": 9
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 81,
+          "x": 19,
+          "y": -12,
+          "advance_x": 4
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 90,
+          "x": 23,
+          "y": -9,
+          "advance_x": 9
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 89,
+          "x": 31,
+          "y": -11,
+          "advance_x": 5
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 5,
+          "x": 36,
+          "y": 0,
+          "advance_x": 4
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 81,
+          "x": 41,
+          "y": -12,
+          "advance_x": 4
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 74,
+          "x": 44,
+          "y": -9,
+          "advance_x": 8
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 5,
+          "x": 52,
+          "y": 0,
+          "advance_x": 4
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 82,
+          "x": 57,
+          "y": -9,
+          "advance_x": 14
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 84,
+          "x": 70,
+          "y": -9,
+          "advance_x": 9
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 83,
+          "x": 80,
+          "y": -9,
+          "advance_x": 9
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 73,
+          "x": 88,
+          "y": -12,
+          "advance_x": 9
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 74,
+          "x": 97,
+          "y": -9,
+          "advance_x": 8
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 5,
+          "x": 105,
+          "y": 0,
+          "advance_x": 4
+        },
+        {
+          "atlas_index": 0,
+          "glyph_id": 6,
+          "x": 110,
           "y": -12,
           "advance_x": 4
         }
@@ -3291,9 +3417,9 @@
     }
   ],
   "evidence": {
-    "package_sha256": "ebe184c6aff33dbe3f7e2948a88ff3f871647c7009642466d4e6df9c91d99e87",
+    "package_sha256": "6b43d1192ba525ab67988e7046da82ec462dd128e2f00c74e1ddb7fc741bdbc1",
     "toolchain_id": "trustsc-font-baker-fixture-v1",
     "unicode_version": "15.1.0",
-    "build_recipe_sha256": "8cb743e62f48ebc5307d9bc689914f9d985847e7fff220de216b64f7bcb9c581"
+    "build_recipe_sha256": "095ed852972fbd9b5000e00e3bfff3200f635e7af1808e66c9111989fe1cc612"
   }
 }

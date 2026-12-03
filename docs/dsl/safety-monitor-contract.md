@@ -41,7 +41,10 @@ references (underlays by definition).
 
 ## Current runtime/governance expectation
 
-- a safety-critical component still requires an explicit `requirement` property
+- `@safety_critical` promotes `requirement` to mandatory: an annotated `Button` or `TextInput`
+  without one fails to compile with `MEDUI-E070`. A kind that always requires it
+  (`CriticalButton`, `NumericDisplay`, `StatusIndicator`) reports `MEDUI-E012` instead. Kinds with
+  no `requirement` field are not affected
 - the generated golden reference is static build output
 - golden references now have a real automated consumer: `--verify-ui`
   ([operator guide](../verification/ui-verification.md), ADR-016) renders the compiled screen

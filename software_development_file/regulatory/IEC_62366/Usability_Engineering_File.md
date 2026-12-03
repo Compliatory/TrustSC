@@ -30,12 +30,12 @@ TrustSC's `@safety_critical` MedUI annotation (see
 [ADR-011](../../../docs/adr/ADR-011-medui-safety-monitor-and-vulkan-viewport-contract.md)) is the
 mechanism a manufacturer uses to mark which UI elements correspond to hazard-related use scenarios in
 their own analysis. ADR-011 states that a safety-critical UI element should also bind an explicit
-`requirement` identifier so its traceability stays compatible with the governance model — but as of
-this writing the `.medui` compiler (`crates/trustsc-ui-dsl-authoring`) does not yet enforce that binding
-at build time: `@safety_critical(cv_check: [...])` and a node's `requirement` are independent
-attributes, and a `@safety_critical` node with no `requirement` currently compiles without error. A
-manufacturer relying on this link being build-enforced should verify that against the compiler
-version they use, not assume it from this document.
+`requirement` identifier so its traceability stays compatible with the governance model. The `.medui`
+compiler (`crates/trustsc-ui-dsl-authoring`) enforces this for every kind that has a `requirement`
+field: an annotated node without one fails the build (`MEDUI-E070` where the field is otherwise
+optional, `MEDUI-E012` where it is always mandatory). Kinds with no `requirement` field, such as
+`Label`, can still be annotated and carry no requirement identifier. The compiler checks that an
+identifier is present, not that it names an existing requirement.
 
 ## 3. User interface specification
 
@@ -95,7 +95,7 @@ or overlapping at runtime in a way that could confuse or mislead an operator.
   "justification_id": "JUS-004",
   "standard": "IEC 62366-1",
   "clause_ref": "IEC 62366-1:2015 §5.2 Identify frequently used functions and hazard-related use scenarios",
-  "rationale": "The @safety_critical MedUI annotation is the mechanism ADR-011 intends for binding a hazard-related UI element back to the compliance program via its requirement id; the .medui compiler does not yet enforce that a @safety_critical node actually carries a requirement, so today this is a documented convention a reviewer checks for, not yet a build-time guarantee.",
+  "rationale": "The @safety_critical MedUI annotation is the mechanism ADR-011 intends for binding a hazard-related UI element back to the compliance program via its requirement id; the .medui compiler refuses an annotated node that has a requirement field and leaves it empty or absent, while kinds without that field carry no requirement identifier.",
   "evidence_refs": [
     "docs/adr/ADR-011-medui-safety-monitor-and-vulkan-viewport-contract.md",
     "docs/dsl/safety-monitor-contract.md"

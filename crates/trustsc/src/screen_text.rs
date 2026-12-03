@@ -390,9 +390,9 @@ mod tests {
     #[test]
     fn errors_when_locale_has_no_compiled_run() {
         let package = default_standard_text_package().expect("standard package should load");
-        let error = ScreenTextLayout::from_screen(&SCREEN, package, "fr-FR")
-            .expect_err("fr-FR has no compiled run in the standard package");
+        let error = ScreenTextLayout::from_screen(&SCREEN, package, "de-DE")
+            .expect_err("de-DE has no compiled run in the standard package");
 
-        assert!(error.to_string().contains("fr-FR"));
+        assert!(error.to_string().contains("de-DE"));
     }
 }

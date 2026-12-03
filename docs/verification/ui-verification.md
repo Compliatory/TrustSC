@@ -278,8 +278,8 @@ and commit that. A Mesa upgrade on the CI image can require the same refresh.
 ## CI
 
 `.github/workflows/ci.yml` installs lavapipe, then runs `hello_world` and `class_c_monitor`
-through `--verify-ui` (`class_c_monitor` covers `--locales=all`; `hello_world`'s greeting is only
-authored in `en-US`, so it only needs to prove the single-locale path) and uploads
+through `--verify-ui` (`class_c_monitor` covers `--locales=all`; `hello_world` only needs to prove
+the single-locale path) and uploads
 `generated/verification/` as the `ui-verification-evidence` artifact — always, even on failure, so
 a red build still has the full report/screenshot set to inspect. Replay the same checks locally
 with the commands in [AGENTS.md](../../AGENTS.md#commands)'s CI-replay block.

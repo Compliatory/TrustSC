@@ -99,8 +99,8 @@ jobs:
         run: cargo run --locked -q -p trustsc-medui-studio -- --self-test
 
       - name: Verify hello world UI (ADR-016, lavapipe)
-        # hello_world's greeting is only authored in en-US (it is the minimal smoke example, not
-        # an i18n demonstration) -- class_c_monitor below is the example that covers --locales=all.
+        # hello_world is the minimal smoke example and exercises the single-locale path;
+        # class_c_monitor below is the example that covers --locales=all.
         run: cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=en-US
 
       - name: Verify Class C monitor UI (ADR-016, all locales, lavapipe)

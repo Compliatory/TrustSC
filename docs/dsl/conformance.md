@@ -9,10 +9,12 @@ harness. This adoption is tracked by [MduX #335](https://github.com/Compliatory/
 
 | Capability | TrustSC gate | Boundary |
 |---|---|---|
-| Syntax | All five pinned syntax cases, through `parse_medui_bytes` and the production parser | Expectations come from the pinned `case.json` files, including rejection codes, lines and columns. |
-| Diagnostic positions | `full` | 1-based line and UTF-8 byte column are checked against every claimed case. Conditions with no source anchor (build options, an edited AST) report neither. |
-| Semantics, layout, safety | Unclaimed | Local compilation exists, but the shared harness has no complete adapters for these phases' inputs and normalized observations. Claiming one fails the gate. |
-| RENDERED, EVIDENCE | Unclaimed | Native verification checks/reports are not complete implementations of these observation profiles. No profile or pixel-equivalence claim follows from the syntax pass. |
+| Syntax | All 5 pinned cases, through `parse` | Expectations come from the pinned `case.json` files, including codes, lines and columns. |
+| Semantics | All 17, through `parse` then `analyze` with the case's `inputs` | An unknown `inputs` key fails the case. |
+| Layout | All 3, through `parse`, `analyze` over the source's own names, then `resolve_layout` on the declared surface | The corpus has no text-budget or image case. |
+| Safety | All 2, through `parse` then `validate_safety` | |
+| Diagnostic positions | `full` | 1-based line and UTF-8 byte column are checked against every case. Conditions with no source anchor (build options, an edited AST) report neither. |
+| RENDERED, EVIDENCE | Unclaimed | Native verification checks/reports are not complete implementations of these observation profiles. No profile or pixel-equivalence claim follows from the compiler cases. |
 
 The new pin adds three syntax cases to the two previously checked. Duplicate authored IDs now fail
 while parsing, across root components, Rows and their children; the compiled-node check remains
@@ -20,11 +22,11 @@ necessary for synthesized panel IDs and caller-edited ASTs. Invalid UTF-8 now pr
 at its source line and byte column, through the public byte parser, file compiler, checker and Studio file endpoints. I/O failures remain
 `MEDUI-E003`.
 
-The harness reports executed and unclaimed cases separately: five of the 27 compiler cases execute.
-It fails if the checkout is absent in CI, its revision differs from the manifest, a claimed phase
-has no adapter or no cases, or an observation disagrees with the corpus. Regression tests also
-exercise a deliberately inverted corpus expectation and an unsupported phase claim. CI exposes
-this gate as a named step before the broader test suite.
+The harness reports the count per phase and all executed and unclaimed cases: 27 of the 27 compiler
+cases execute. It fails if the checkout is absent in CI, its revision differs from the manifest, a
+claimed phase has no adapter or no cases, or an observation disagrees with the corpus. Regression
+tests tamper with one expectation per phase and claim an unsupported phase. CI exposes this gate as
+a named step before the broader test suite.
 
 ## Machine-readable diagnostics
 
@@ -35,15 +37,33 @@ responses embed `diagnostics` arrays whose members follow the envelope's finding
 repository-relative path; findings about unsaved, in-memory source carry the placeholder
 `<memory>`, so that `file` is never the empty string the schema forbids.
 
-## Known diagnostic gaps at this pin
+## Diagnostic registry at this pin
 
-The diagnostic constants are an implementation subset, not a complete registry. E000/E001/E002
-belong to a recipe reader this crate does not provide. E017, E033/E034/E035 and E054 still use
-legacy error paths instead of their registered identities; E053 is not implemented here. E070
-is a behavioral divergence:
-a safety annotation does not require an otherwise optional Button/TextInput requirement, so such
-a node can compile when its other checks succeed. The shared safety phase remains unclaimed.
-These are local gaps against the newer registry, not missing definitions in MedUI itself.
+| Codes | Status |
+|---|---|
+| E003, E004, E010–E017 | Implemented |
+| E030–E035 | Implemented |
+| E050–E054 | Implemented |
+| E070, E071 | Implemented |
+| E000, E001, E002 | Not applicable: no recipe reader (screens are compiled from `build.rs`) |
+
+Conditions the contract does not register are local extensions with their own identity
+(`diagnostic::local_code`). They are part of no claim. The pinned `diagnostic.schema.json` admits
+only `MEDUI-E` codes, so a finding carrying a local code does not validate against it.
+
+| Local code | Condition |
+|---|---|
+| `TRUSTSC-X001` | unsupported screen `layout` kind |
+| `TRUSTSC-X002` | numeric template defined by more than one display package |
+| `TRUSTSC-X003` | `Image` size differs from the intrinsic size |
+| `TRUSTSC-X004` | `states` and `colors` differ in length |
+| `TRUSTSC-X005` | build surface empty or different from `surface:` |
+| `TRUSTSC-X006` | a required baked package cannot be loaded, is incomplete or is inconsistent |
+| `TRUSTSC-X007` | the generated module cannot be written |
+
+`on_press` and `format` accept only the contract's bare members (`NoOp`, `TriggerHalt`,
+`TimeSeconds`, `DateTimeSeconds`). The former `SystemEvent.` spelling is `MEDUI-E034`.
+A text key must have an approved string in every locale of the standard text package.
 
 Duplicate-ID checking uses only each node's final `id:` value, preserving the parser's existing
 last-value-wins behavior for repeated fields. Effective declarations are compared in source order,
@@ -65,12 +85,12 @@ cargo test --locked -p trustsc-ui-dsl-authoring -p trustsc-medui-check
 
 Paired consumer heads and results belong in
 [MduX's results table](https://github.com/Compliatory/MduX/blob/develop/docs/roadmap.md#314-per-capability-conformance-results).
-A shared pin permits a shared syntax baseline at full position precision; it does not substantiate the
-unclaimed phases or profiles. MduX additionally claims the three other phases and both profiles.
+A shared pin permits a shared baseline for the four compiler phases at full position precision. It
+substantiates neither observation profile; MduX additionally claims both.
 Joint maintainer review of the paired results is still required before MduX #335 is signed off.
 
-Impact is potentially safety-relevant: earlier duplicate rejection and distinct encoding diagnostics
-improve compiler conformance evidence without changing device rendering. The affected interfaces
-are the host parser, file compiler and checker; their syntax and CLI tests supply the evidence.
-No baked artifacts or device risk-control implementation changes here, and no certification or
+Impact is potentially safety-relevant: the compiler now refuses a `@safety_critical` `Button` or
+`TextInput` without a requirement and reports every diagnostic at its source position, without
+changing the generated module of an accepted screen. The affected interfaces are the host compiler,
+checker and Studio. No device risk-control implementation changes here, and no certification or
 production-readiness claim is made.

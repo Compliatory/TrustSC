@@ -16,6 +16,13 @@ value = "Hello World!"
 direction = "ltr"
 
 [[approved_strings]]
+id = "STR-HELLO-WORLD"
+run_id = "RUN-HELLO-WORLD-FR"
+locale = "fr-FR"
+value = "Salut le monde !"
+direction = "ltr"
+
+[[approved_strings]]
 id = "STR-DOSE-PREFIX"
 run_id = "RUN-DOSE-PREFIX"
 locale = "en-US"

@@ -4,9 +4,9 @@ version = "0.3.0-rc.1"
 # and `crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs` reads the same file, so the
 # workflow and the harness cannot drift apart.
 commit = "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb"
-# The implementation already has richer local behavior, but only syntax is claimed until each
-# shared phase has a complete adapter that checks its normalized observations.
-capabilities = ["syntax"]
+# Each claimed phase has an adapter in `shared_conformance.rs` calling that phase's own entry
+# point. The RENDERED and EVIDENCE profiles are not claimed.
+capabilities = ["syntax", "semantics", "layout", "safety"]
 # Diagnostic position precision, per `spec/diagnostics.md`: every diagnostic with a source anchor
 # carries its 1-based line and UTF-8 byte column. The contract checks this declaration against the
 # pinned position of every claimed case.
