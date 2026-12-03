@@ -111,9 +111,8 @@ pub struct BoundedScreenTextRun<'package, const MAX_COMMANDS: usize> {
 /// The value is stored inline and its size grows with `MAX_NODES * MAX_COMMANDS` whether or not the
 /// capacity is used, so size both from the compiled screen and check the target's stack budget.
 ///
-/// This bounds the *join* only. [`TextPackage`] itself is still a heap-backed structure, so a
-/// target with no allocator at all also needs a way to provide the package that this type does not
-/// supply.
+/// This bounds the *join* only: [`TextPackage`] is a heap-backed structure. A target with no
+/// allocator at all uses `trustsc-text-static` instead (ADR-024).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoundedScreenTextLayout<'package, const MAX_NODES: usize, const MAX_COMMANDS: usize> {
     runs: ArrayVec<BoundedScreenTextRun<'package, MAX_COMMANDS>, MAX_NODES>,
@@ -183,28 +182,25 @@ fn resolve_node_run<'package, const MAX_COMMANDS: usize>(
     })?;
     let run_id = run.id.as_str();
     let run_bounds = package.measure_run_bounds(run)?;
-    let mut origin_x = node.bounds.x.checked_sub(run_bounds.min_x).ok_or_else(|| {
-        ValidationError::new(format!(
-            "screen text origin x is out of i32 range for node {} run {run_id} \
-             (bounds.x={}, run_bounds.min_x={})",
-            node.id, node.bounds.x, run_bounds.min_x
-        ))
-    })?;
-    let mut origin_y = node.bounds.y.checked_sub(run_bounds.min_y).ok_or_else(|| {
-        ValidationError::new(format!(
-            "screen text origin y is out of i32 range for node {} run {run_id} \
-             (bounds.y={}, run_bounds.min_y={})",
-            node.id, node.bounds.y, run_bounds.min_y
-        ))
-    })?;
-
     // A Button's or CriticalButton's label centers inside its face (ADR-015); every other static
     // text kind keeps its top-left anchoring. The compile-time budget guarantees the run fits, so
     // the centering offsets never push it outside the node's bounds.
-    if matches!(node.kind, CompiledNodeKind::Button(_) | CompiledNodeKind::CriticalButton(_)) {
-        origin_x += (node.bounds.width.saturating_sub(run_bounds.width()) / 2) as i32;
-        origin_y += (node.bounds.height.saturating_sub(run_bounds.height()) / 2) as i32;
-    }
+    let (origin_x, origin_y) = trustsc_text_static::layout::place_in(
+        (
+            node.bounds.x,
+            node.bounds.y,
+            node.bounds.width,
+            node.bounds.height,
+        ),
+        run_bounds,
+        matches!(node.kind, CompiledNodeKind::Button(_) | CompiledNodeKind::CriticalButton(_)),
+    )
+    .map_err(|error| {
+        ValidationError::new(format!(
+            "screen text origin for node {} run {run_id}: {error}",
+            node.id
+        ))
+    })?;
 
     let color_token = match node.kind {
         CompiledNodeKind::Label(specification) => Some(specification.color_token),

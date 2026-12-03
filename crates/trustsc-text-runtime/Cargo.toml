@@ -7,3 +7,4 @@ edition = "2024"
 arrayvec = "0.7"
 trustsc-core = { path = "../trustsc-core" }
 trustsc-text-schema = { path = "../trustsc-text-schema" }
+trustsc-text-static = { path = "../trustsc-text-static" }

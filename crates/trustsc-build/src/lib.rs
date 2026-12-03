@@ -24,8 +24,10 @@ use trustsc_ui_dsl_authoring::{CompileOptions, ImagePackages, TextPackages};
 
 mod model;
 mod scenario;
+mod static_text;
 pub use model::ModelPackage;
 pub use scenario::ScenarioSet;
+pub use static_text::emit_static_text_package;
 
 type DynError = Box<dyn std::error::Error>;
 

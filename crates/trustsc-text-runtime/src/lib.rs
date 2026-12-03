@@ -2,16 +2,14 @@
 
 use arrayvec::ArrayVec;
 use trustsc_core::{TrustScResult, Validates, ValidationError};
-use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, NumericTemplate, TextPackage};
+use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, TextPackage};
+use trustsc_text_static::{TextError, layout};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GlyphDrawCommand {
-    pub atlas_index: u16,
-    pub glyph_id: u32,
-    pub x: i32,
-    pub y: i32,
-    pub width: u16,
-    pub height: u16,
+// The layout rules live in the allocation-free crate, shared with the static path (ADR-024).
+pub use trustsc_text_static::GlyphDrawCommand;
+
+fn text_error(error: TextError) -> ValidationError {
+    ValidationError::new(error.to_string())
 }
 
 pub struct TextRuntime<'a, const MAX_COMMANDS: usize> {
@@ -90,7 +88,9 @@ impl<'a, const MAX_COMMANDS: usize> TextRuntime<'a, MAX_COMMANDS> {
         if let Some(prefix_run) = prefix_run {
             cursor_x = self.append_run_commands(&mut commands, prefix_run, cursor_x, origin_y)?;
         }
-        let numeric_chars = format_numeric_value(value, template)?;
+        let numeric_chars =
+            layout::format_integer(value, template.allow_negative, template.max_chars)
+                .map_err(text_error)?;
         cursor_x = self.append_numeric_commands(
             &mut commands,
             glyph_set,
@@ -117,27 +117,8 @@ impl<'a, const MAX_COMMANDS: usize> TextRuntime<'a, MAX_COMMANDS> {
         origin_x: i32,
         origin_y: i32,
     ) -> TrustScResult<ArrayVec<GlyphDrawCommand, MAX_COMMANDS>> {
-        if hours > 23 {
-            return Err(ValidationError::new("clock hours must be in 0..=23"));
-        }
-        if minutes > 59 || seconds > 59 {
-            return Err(ValidationError::new(
-                "clock minutes and seconds must be in 0..=59",
-            ));
-        }
-
-        let characters: ArrayVec<char, 8> = [
-            digit_char(hours / 10),
-            digit_char(hours % 10),
-            ':',
-            digit_char(minutes / 10),
-            digit_char(minutes % 10),
-            ':',
-            digit_char(seconds / 10),
-            digit_char(seconds % 10),
-        ]
-        .into_iter()
-        .collect();
+        let characters =
+            layout::clock_characters(hours, minutes, seconds).map_err(text_error)?;
 
         self.render_glyph_set_characters(glyph_set_id, &characters, origin_x, origin_y)
     }
@@ -153,30 +134,7 @@ impl<'a, const MAX_COMMANDS: usize> TextRuntime<'a, MAX_COMMANDS> {
         origin_x: i32,
         origin_y: i32,
     ) -> TrustScResult<ArrayVec<GlyphDrawCommand, MAX_COMMANDS>> {
-        if year > 9999 {
-            return Err(ValidationError::new("date year must be in 0..=9999"));
-        }
-        if !(1..=12).contains(&month) {
-            return Err(ValidationError::new("date month must be in 1..=12"));
-        }
-        if !(1..=31).contains(&day) {
-            return Err(ValidationError::new("date day must be in 1..=31"));
-        }
-
-        let characters: ArrayVec<char, 10> = [
-            digit_char((year / 1000) as u8),
-            digit_char((year / 100 % 10) as u8),
-            digit_char((year / 10 % 10) as u8),
-            digit_char((year % 10) as u8),
-            '-',
-            digit_char(month / 10),
-            digit_char(month % 10),
-            '-',
-            digit_char(day / 10),
-            digit_char(day % 10),
-        ]
-        .into_iter()
-        .collect();
+        let characters = layout::date_characters(year, month, day).map_err(text_error)?;
 
         self.render_glyph_set_characters(glyph_set_id, &characters, origin_x, origin_y)
     }
@@ -235,27 +193,14 @@ impl<'a, const MAX_COMMANDS: usize> TextRuntime<'a, MAX_COMMANDS> {
         origin_x: i32,
         origin_y: i32,
     ) -> TrustScResult<i32> {
-        for glyph in &run.glyphs {
-            let atlas_glyph = self
-                .package
-                .find_glyph(glyph.atlas_index, glyph.glyph_id)
-                .ok_or_else(|| ValidationError::new("run references unknown atlas glyph"))?;
-
-            if atlas_glyph.width > 0 && atlas_glyph.height > 0 {
-                commands
-                    .try_push(GlyphDrawCommand {
-                        atlas_index: glyph.atlas_index,
-                        glyph_id: glyph.glyph_id,
-                        x: origin_x + glyph.x,
-                        y: origin_y + glyph.y,
-                        width: atlas_glyph.width,
-                        height: atlas_glyph.height,
-                    })
-                    .map_err(|_| ValidationError::new("glyph command buffer capacity exceeded"))?;
-            }
-        }
-
-        Ok(origin_x + run.advance_width())
+        layout::append_run(
+            commands,
+            &run.glyphs,
+            |atlas_index, glyph_id| self.package.find_glyph(atlas_index, glyph_id),
+            origin_x,
+            origin_y,
+        )
+        .map_err(text_error)
     }
 
     fn append_numeric_commands(
@@ -266,106 +211,16 @@ impl<'a, const MAX_COMMANDS: usize> TextRuntime<'a, MAX_COMMANDS> {
         origin_x: i32,
         origin_y: i32,
     ) -> TrustScResult<i32> {
-        let mut cursor_x = origin_x;
-
-        // Baseline alignment: `origin_y` is the top of the set's tallest ascender, and every
-        // glyph drops by the difference between that ascent and its own bearing so baselines
-        // line up ('a' sits lower than 'A', descenders extend below). `bearing_y` is the glyph
-        // top above the baseline as baked; digit-only sets share one ascent, so the clock and
-        // numeric paths are byte-identical to before. Bounded scan, no allocation.
-        let set_ascent = glyph_set
-            .entries
-            .iter()
-            .filter_map(|entry| {
-                self.package
-                    .find_glyph(entry.atlas_index, entry.glyph_id)
-                    .map(|atlas_glyph| i32::from(atlas_glyph.bearing_y))
-            })
-            .max()
-            .unwrap_or(0);
-
-        for character in characters {
-            let entry = glyph_set
-                .entries
-                .iter()
-                .find(|entry| entry.character == *character)
-                .ok_or_else(|| {
-                    ValidationError::new(format!(
-                        "numeric glyph set does not contain character '{character}'"
-                    ))
-                })?;
-            let atlas_glyph = self
-                .package
-                .find_glyph(entry.atlas_index, entry.glyph_id)
-                .ok_or_else(|| {
-                    ValidationError::new("numeric glyph entry references unknown glyph")
-                })?;
-
-            if atlas_glyph.width > 0 && atlas_glyph.height > 0 {
-                commands
-                    .try_push(GlyphDrawCommand {
-                        atlas_index: entry.atlas_index,
-                        glyph_id: entry.glyph_id,
-                        x: cursor_x,
-                        y: origin_y + (set_ascent - i32::from(atlas_glyph.bearing_y)),
-                        width: atlas_glyph.width,
-                        height: atlas_glyph.height,
-                    })
-                    .map_err(|_| ValidationError::new("glyph command buffer capacity exceeded"))?;
-            }
-
-            cursor_x += entry.advance_x;
-        }
-
-        Ok(cursor_x)
+        layout::append_characters(
+            commands,
+            &glyph_set.entries,
+            characters.iter().copied(),
+            |atlas_index, glyph_id| self.package.find_glyph(atlas_index, glyph_id),
+            origin_x,
+            origin_y,
+        )
+        .map_err(text_error)
     }
-}
-
-fn format_numeric_value(value: i64, template: &NumericTemplate) -> TrustScResult<ArrayVec<char, 32>> {
-    if value < 0 && !template.allow_negative {
-        return Err(ValidationError::new(
-            "numeric template does not allow negative values",
-        ));
-    }
-
-    let mut scratch = [0u8; 32];
-    let mut cursor = scratch.len();
-    let mut remaining = value.unsigned_abs();
-
-    if remaining == 0 {
-        cursor -= 1;
-        scratch[cursor] = b'0';
-    }
-
-    while remaining > 0 {
-        cursor -= 1;
-        scratch[cursor] = b'0' + (remaining % 10) as u8;
-        remaining /= 10;
-    }
-
-    if value < 0 {
-        cursor -= 1;
-        scratch[cursor] = b'-';
-    }
-
-    if scratch.len() - cursor > usize::from(template.max_chars) {
-        return Err(ValidationError::new(
-            "numeric value exceeds template max_chars budget",
-        ));
-    }
-
-    let mut formatted = ArrayVec::new();
-    for byte in &scratch[cursor..] {
-        formatted
-            .try_push(char::from(*byte))
-            .map_err(|_| ValidationError::new("numeric formatter buffer capacity exceeded"))?;
-    }
-
-    Ok(formatted)
-}
-
-fn digit_char(value: u8) -> char {
-    char::from(b'0' + (value % 10))
 }
 
 #[cfg(test)]

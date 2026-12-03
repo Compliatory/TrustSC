@@ -4,6 +4,9 @@ use std::collections::BTreeSet;
 
 use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty};
 
+// Defined in the allocation-free crate so both forms of a package share them (ADR-024).
+pub use trustsc_text_static::{AtlasGlyph, CompiledGlyph, NumericGlyphEntry, TextRunBounds};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextDirection {
     LeftToRight,
@@ -86,28 +89,6 @@ impl Validates for TextureAtlas {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AtlasGlyph {
-    pub atlas_index: u16,
-    pub glyph_id: u32,
-    pub x: u16,
-    pub y: u16,
-    pub width: u16,
-    pub height: u16,
-    pub bearing_x: i16,
-    pub bearing_y: i16,
-    pub advance_x: i32,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CompiledGlyph {
-    pub atlas_index: u16,
-    pub glyph_id: u32,
-    pub x: i32,
-    pub y: i32,
-    pub advance_x: i32,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompiledTextRun {
     pub id: String,
     pub source_string_id: String,
@@ -119,24 +100,6 @@ pub struct CompiledTextRun {
 impl CompiledTextRun {
     pub fn advance_width(&self) -> i32 {
         self.glyphs.iter().map(|glyph| glyph.advance_x).sum()
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct TextRunBounds {
-    pub min_x: i32,
-    pub min_y: i32,
-    pub max_x: i32,
-    pub max_y: i32,
-}
-
-impl TextRunBounds {
-    pub fn width(&self) -> u32 {
-        self.max_x.saturating_sub(self.min_x) as u32
-    }
-
-    pub fn height(&self) -> u32 {
-        self.max_y.saturating_sub(self.min_y) as u32
     }
 }
 
@@ -152,14 +115,6 @@ impl Validates for CompiledTextRun {
         }
         Ok(())
     }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NumericGlyphEntry {
-    pub character: char,
-    pub glyph_id: u32,
-    pub atlas_index: u16,
-    pub advance_x: i32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -317,33 +272,10 @@ impl TextPackage {
     }
 
     pub fn measure_run_bounds(&self, run: &CompiledTextRun) -> TrustScResult<TextRunBounds> {
-        let mut bounds = TextRunBounds {
-            min_x: 0,
-            min_y: 0,
-            max_x: run.advance_width(),
-            max_y: 0,
-        };
-
-        for glyph in &run.glyphs {
-            let atlas_glyph = self
-                .find_glyph(glyph.atlas_index, glyph.glyph_id)
-                .ok_or_else(|| ValidationError::new("compiled run references an unknown atlas glyph"))?;
-            let glyph_right = glyph
-                .x
-                .checked_add(i32::from(atlas_glyph.width))
-                .ok_or_else(|| ValidationError::new("text run width exceeds i32 range"))?;
-            let glyph_bottom = glyph
-                .y
-                .checked_add(i32::from(atlas_glyph.height))
-                .ok_or_else(|| ValidationError::new("text run height exceeds i32 range"))?;
-
-            bounds.min_x = bounds.min_x.min(glyph.x);
-            bounds.min_y = bounds.min_y.min(glyph.y);
-            bounds.max_x = bounds.max_x.max(glyph_right);
-            bounds.max_y = bounds.max_y.max(glyph_bottom);
-        }
-
-        Ok(bounds)
+        trustsc_text_static::layout::run_bounds(&run.glyphs, |atlas_index, glyph_id| {
+            self.find_glyph(atlas_index, glyph_id)
+        })
+        .map_err(|error| ValidationError::new(error.to_string()))
     }
 }
 

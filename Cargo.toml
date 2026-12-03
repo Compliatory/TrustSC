@@ -13,6 +13,7 @@ members = [
     "crates/trustsc",
     "crates/trustsc-build",
     "crates/trustsc-text-schema",
+    "crates/trustsc-text-static",
     "crates/trustsc-text-authoring",
     "crates/trustsc-text-runtime",
     "examples/hello_world",

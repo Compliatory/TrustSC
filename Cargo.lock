@@ -1798,6 +1798,7 @@ dependencies = [
  "trustsc-text-authoring",
  "trustsc-text-runtime",
  "trustsc-text-schema",
+ "trustsc-text-static",
  "trustsc-ui",
 ]
 
@@ -1806,6 +1807,9 @@ name = "trustsc-alloc-check"
 version = "0.1.0"
 dependencies = [
  "trustsc",
+ "trustsc-build",
+ "trustsc-core",
+ "trustsc-text-static",
 ]
 
 [[package]]
@@ -1816,6 +1820,7 @@ dependencies = [
  "serde_json",
  "toml",
  "trustsc",
+ "trustsc-core",
  "trustsc-ui-dsl-authoring",
 ]
 
@@ -1974,6 +1979,7 @@ dependencies = [
  "arrayvec",
  "trustsc-core",
  "trustsc-text-schema",
+ "trustsc-text-static",
 ]
 
 [[package]]
@@ -1981,6 +1987,14 @@ name = "trustsc-text-schema"
 version = "0.1.0"
 dependencies = [
  "trustsc-core",
+ "trustsc-text-static",
+]
+
+[[package]]
+name = "trustsc-text-static"
+version = "0.1.0"
+dependencies = [
+ "arrayvec",
 ]
 
 [[package]]
