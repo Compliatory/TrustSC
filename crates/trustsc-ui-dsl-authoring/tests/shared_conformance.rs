@@ -32,10 +32,10 @@ use std::{
     process::Command,
 };
 
-use trustsc_ui::ClockFormat;
+use trustsc_text_static::layout::{clock_characters, date_characters};
 use trustsc_ui_dsl_authoring::{
     Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
-    analyze, clock_rendering, parse, resolve_layout, validate_safety,
+    analyze, parse, resolve_layout, validate_safety,
 };
 
 /// Phases this harness can genuinely observe. Anything else claimed in `medui-conformance.toml`
@@ -129,12 +129,7 @@ fn run_case(case: &Case, manifest: &Manifest) {
 fn assert_case_observation(case: &Case, manifest: &Manifest, source: &[u8]) {
     let (screen, diagnostics) = observe(case, source);
     for (format, rendering) in &case.clock_renderings {
-        let format = match format.as_str() {
-            "TimeSeconds" => ClockFormat::TimeSeconds,
-            "DateTimeSeconds" => ClockFormat::DateTimeSeconds,
-            other => panic!("{}: unknown clock format {other:?}", case.id),
-        };
-        assert_eq!(clock_rendering(format), rendering, "{}: clock rendering", case.id);
+        assert_clock_rendering(case, format, rendering);
     }
     if case.expect_valid {
         assert!(
@@ -150,6 +145,44 @@ fn assert_case_observation(case: &Case, manifest: &Manifest, source: &[u8]) {
         );
         assert_diagnostics(case, &diagnostics, manifest);
     }
+}
+
+/// Checks a pinned `clockRenderings` entry against the character producers the text runtime
+/// renders a clock with. A `DateTimeSeconds` clock is drawn as a date run, one space advance, then
+/// a time run.
+fn assert_clock_rendering(case: &Case, format: &str, rendering: &str) {
+    let (year, month, day, hours, minutes, seconds) = (2031, 12, 28, 13, 45, 57);
+    let time = String::from_iter(
+        clock_characters(hours, minutes, seconds).expect("the sample time is valid"),
+    );
+    let date =
+        String::from_iter(date_characters(year, month, day).expect("the sample date is valid"));
+    let time_of = |pattern: &str| {
+        pattern
+            .replace("HH", "13")
+            .replace("MM", "45")
+            .replace("SS", "57")
+    };
+    let date_of = |pattern: &str| {
+        pattern
+            .replace("YYYY", "2031")
+            .replace("MM", "12")
+            .replace("DD", "28")
+    };
+    let (expected, produced) = match format {
+        "TimeSeconds" => (time_of(rendering), time),
+        "DateTimeSeconds" => {
+            let (date_pattern, time_pattern) = rendering
+                .split_once(' ')
+                .unwrap_or_else(|| panic!("{}: no date and time in {rendering:?}", case.id));
+            (
+                format!("{} {}", date_of(date_pattern), time_of(time_pattern)),
+                format!("{date} {time}"),
+            )
+        }
+        other => panic!("{}: unknown clock format {other:?}", case.id),
+    };
+    assert_eq!(produced, expected, "{}: {format} rendering", case.id);
 }
 
 /// Runs the adapter of the case's phase.

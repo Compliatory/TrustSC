@@ -2013,6 +2013,7 @@ dependencies = [
  "trustsc-core",
  "trustsc-image-schema",
  "trustsc-text-schema",
+ "trustsc-text-static",
  "trustsc-ui",
 ]
 

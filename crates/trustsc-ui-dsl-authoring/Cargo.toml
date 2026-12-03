@@ -13,3 +13,4 @@ trustsc-text-schema = { path = "../trustsc-text-schema" }
 
 [dev-dependencies]
 trustsc = { path = "../trustsc" }
+trustsc-text-static = { path = "../trustsc-text-static" }
