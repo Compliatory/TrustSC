@@ -189,7 +189,7 @@ fn local_background_at(x: i32, y: i32, all_nodes: &[CompiledNode], fallback: [u8
             continue;
         }
         if point_in_rect(x, y, other.bounds) {
-            if let Some((_, rgba, _)) = chrome_sampling(other) {
+            if let Some(rgba) = face_color(other) {
                 return rgba;
             }
         }
@@ -204,6 +204,20 @@ fn local_background_at(x: i32, y: i32, all_nodes: &[CompiledNode], fallback: [u8
         }
     }
     fallback
+}
+
+/// The solid color a control paints behind its own text, whatever its size: unlike
+/// [`chrome_sampling`], this needs no room for glyph-free bands.
+fn face_color(node: &CompiledNode) -> Option<[u8; 4]> {
+    match node.kind {
+        CompiledNodeKind::Button(spec) => resolve_color_token(spec.color_token).map(theme_bytes),
+        CompiledNodeKind::CriticalButton(spec) => {
+            resolve_color_token(spec.color_token).map(theme_bytes)
+        }
+        CompiledNodeKind::TextInput(_) => resolve_color_token("Theme.Colors.Neutral")
+            .map(|[r, g, b, a]| theme_bytes([r * 0.35, g * 0.35, b * 0.35, a])),
+        _ => None,
+    }
 }
 
 /// Resolves the glyph-free chrome sampling regions for one node, per ADR-016 §2: derived from
@@ -432,6 +446,9 @@ pub(crate) fn text_presence_check(
     }
 }
 
+/// Fewer ink pixels than this are not legible text: about one stroke of a 16 px glyph.
+const MIN_CONTRASTING_PIXELS: usize = 8;
+
 /// The color covering the most pixels of `bounds`; ties go to the greatest byte value, so the
 /// answer does not depend on hashing order.
 fn most_frequent_color(bounds: Rect, frame: &FramePixels) -> Option<[u8; 4]> {
@@ -446,9 +463,11 @@ fn most_frequent_color(bounds: Rect, frame: &FramePixels) -> Option<[u8; 4]> {
     counts.into_iter().max_by_key(|(_, count)| *count).map(|(color, _)| color)
 }
 
-/// The best contrast any pixel of a text node reaches against its local background must meet
-/// [`MIN_TEXT_CONTRAST_X100`]. Antialiased edge pixels fall short of the glyph color, glyph cores
-/// reach it, so the best pixel is what was actually drawn, whatever the screen declared.
+/// The contrast a text node's glyphs reach against their local background must meet
+/// [`MIN_TEXT_CONTRAST_X100`]. Antialiased edge pixels fall short of the glyph color and glyph cores
+/// reach it, so the measure is the ratio reached by the best tenth of the ink pixels, and by no
+/// fewer than [`MIN_CONTRASTING_PIXELS`]: it reports what was actually drawn, whatever the screen
+/// declared, and a stray bright pixel cannot vouch for faint text.
 ///
 /// `None` for nodes that draw no text, and for a `TextInput` showing nothing. Any other text node
 /// with no pixel standing out fails.
@@ -486,8 +505,8 @@ pub(crate) fn text_contrast_check(
         ),
         _ => (None, None),
     };
-    let mut best: Option<(u32, [u8; 4], [u8; 4])> = None;
-    let mut has_ink = false;
+    // (ratio, pixel, background) of every ink pixel.
+    let mut ink: Vec<(u32, [u8; 4], [u8; 4])> = Vec::new();
     for y in bounds.y..(bounds.y + bounds.height as i32) {
         for x in bounds.x..(bounds.x + bounds.width as i32) {
             let Some(pixel) = frame.pixel(x, y) else {
@@ -498,18 +517,22 @@ pub(crate) fn text_contrast_check(
             }
             let background =
                 field_background.unwrap_or_else(|| local_background_at(x, y, all_nodes, fallback));
-            has_ink |= is_ink(pixel, background);
-            let ratio = contrast_ratio_x100(pixel, background);
-            if best.is_none_or(|(highest, ..)| ratio > highest) {
-                best = Some((ratio, pixel, background));
+            if is_ink(pixel, background) {
+                ink.push((contrast_ratio_x100(pixel, background), pixel, background));
             }
         }
     }
-    if may_be_empty && !has_ink {
+    if may_be_empty && ink.is_empty() {
         return None;
     }
 
-    let (ratio_x100, foreground_rgba, background_rgba) = best.unwrap_or((100, fallback, fallback));
+    ink.sort_unstable_by(|left, right| right.cmp(left));
+    let rank = (ink.len() / 10).max(MIN_CONTRASTING_PIXELS);
+    let (ratio_x100, foreground_rgba, background_rgba) = ink
+        .get(rank - 1)
+        .copied()
+        .unwrap_or((100, fallback, fallback));
+
     Some(CheckResult {
         check_id: format!("{}::text_contrast", node.id),
         node_id: node.id.to_string(),

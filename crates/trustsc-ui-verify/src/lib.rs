@@ -137,9 +137,9 @@ pub enum CheckPayload {
         outside_ink_pixels: u32,
     },
     TextContrast {
-        /// The local background of the pixel that contrasts most with it.
+        /// The local background of the measured pixel.
         background_rgba: [u8; 4],
-        /// That pixel: for solid text, the color the glyphs were drawn in.
+        /// The pixel ranked at the best tenth of the ink: for solid text, the glyph color.
         foreground_rgba: [u8; 4],
         /// WCAG 2 contrast ratio times 100, rounded down.
         ratio_x100: u32,

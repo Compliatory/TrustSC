@@ -724,6 +724,52 @@ fn text_contrast_judges_what_was_drawn_against_what_is_behind_it() {
     // Mandatory text that is missing altogether is a failure, not a vacuous pass.
     let (outcome, ratio) = contrast_of(light_bar, None, &label).expect("a text node");
     assert_eq!((outcome, ratio), (CheckOutcome::Fail, 100));
+
+}
+
+#[test]
+fn one_bright_pixel_cannot_vouch_for_faint_text() {
+    let background = [15, 23, 41, 255];
+    let label = title_label();
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(Rect { x: 15, y: 15, width: 5, height: 10 }, [40, 50, 70, 255]);
+    builder.fill_rect(Rect { x: 60, y: 15, width: 1, height: 1 }, [255, 255, 255, 255]);
+    let nodes = [label.clone()];
+    let expectations = FrameExpectations::new(background);
+
+    let result =
+        crate::checks::text_contrast_check(&label, &nodes, &builder.frame(), &expectations, None)
+            .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Fail);
+}
+
+#[test]
+fn a_small_button_is_still_judged_against_its_own_face() {
+    // Too short for chrome sampling bands, drawn with a caption as light as its face.
+    let bounds = Rect { x: 10, y: 10, width: 60, height: 14 };
+    let button = CompiledNode {
+        id: "small",
+        bounds,
+        kind: CompiledNodeKind::Button(ButtonSpec {
+            text_key: "STR-OK",
+            color_token: "Theme.Colors.Title",
+            source: "OK",
+            requirement_id: None,
+        }),
+    };
+    let background = [15, 23, 41, 255];
+    let mut builder = FrameBuilder::new(200, 100, background);
+    builder.fill_rect(bounds, [240, 245, 255, 255]);
+    builder.fill_rect(Rect { x: 20, y: 12, width: 5, height: 10 }, [255, 255, 255, 255]);
+    let nodes = [button.clone()];
+    let expectations = FrameExpectations::new(background);
+
+    let result =
+        crate::checks::text_contrast_check(&button, &nodes, &builder.frame(), &expectations, None)
+            .expect("a text node");
+
+    assert_eq!(result.outcome, CheckOutcome::Fail);
 }
 
 #[test]

@@ -97,8 +97,9 @@ vocabulary:
   Because compiled bounds are statically disjoint (ADR-014), simultaneous containment of every
   node's ink proves **no rendered overflow and no rendered overlap in every supported
   translation** — the rendered-truth counterpart of the compile-time budget rules.
-- **TextContrast** (added for Compliatory/TrustSC#60) — for every node that draws text, the pixel
-  that contrasts most with its local background reaches a WCAG 2 ratio of **4.5:1**. It judges the
+- **TextContrast** (added for Compliatory/TrustSC#60) — for every node that draws text, the best
+  tenth of its ink pixels (and at least eight) reaches a WCAG 2 ratio of **4.5:1** against its
+  local background. It judges the
   rendered bytes, so a color the renderer ignores is caught as surely as a badly chosen one. The
   threshold is provisional pending domain review; it is not a conformance claim. An empty text
   input is skipped; any other text node showing nothing fails. A text input's background is
