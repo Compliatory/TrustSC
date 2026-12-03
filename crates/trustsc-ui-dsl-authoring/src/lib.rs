@@ -845,10 +845,10 @@ fn parse_component_properties(
             // StatusIndicator, an img("...") reference for Image — parsed in the kind match.
             "source" => source = Some((at, value.to_string())),
             "states" => {
-                state_text_keys = Some(parse_text_key_list(at, value)?)
+                state_text_keys = Some(parse_text_key_list(&field, value)?)
             }
             "colors" => {
-                color_tokens = Some(parse_token_list(at, value)?)
+                color_tokens = Some(parse_token_list(&field, value)?)
             }
             "position" => position = Some(parse_position(at, value)?),
             "max_length" => {
@@ -1195,18 +1195,33 @@ fn parse_bracket_list(at: Span, field_name: &str, raw: &str) -> TrustScResult<Ve
     Ok(entries)
 }
 
-fn parse_text_key_list(at: Span, raw: &str) -> TrustScResult<Vec<String>> {
-    parse_bracket_list(at, "states", raw)?
+fn parse_text_key_list(field: &FieldSpan, raw: &str) -> TrustScResult<Vec<String>> {
+    parse_bracket_list(field.value, "states", raw)?
         .iter()
-        .map(|entry| parse_text_key(at, entry))
+        .enumerate()
+        .map(|(index, entry)| parse_text_key(element_span(field, index), entry))
         .collect()
 }
 
-fn parse_token_list(at: Span, raw: &str) -> TrustScResult<Vec<String>> {
-    parse_bracket_list(at, "colors", raw)?
+fn parse_token_list(field: &FieldSpan, raw: &str) -> TrustScResult<Vec<String>> {
+    parse_bracket_list(field.value, "colors", raw)?
         .iter()
-        .map(|entry| parse_non_empty(at, "color token", entry))
+        .enumerate()
+        .map(|(index, entry)| parse_non_empty(element_span(field, index), "color token", entry))
         .collect()
+}
+
+fn element_span(field: &FieldSpan, index: usize) -> Span {
+    field.elements.get(index).copied().unwrap_or(field.value)
+}
+
+/// The position of `part`, a sub-slice of the value `whole` that starts at `at`.
+fn span_within(at: Span, whole: &str, part: &str) -> Span {
+    let offset = (part.as_ptr() as usize).saturating_sub(whole.as_ptr() as usize);
+    Span {
+        line: at.line,
+        column: at.column.saturating_add(saturate(offset.min(whole.len()))),
+    }
 }
 
 /// Parses `img("IMAGE-ID")` — a reference to an approved image package (ADR-014).
@@ -1265,8 +1280,8 @@ fn parse_position(at: Span, raw: &str) -> TrustScResult<(u32, u32)> {
             "position must be `<X>px, <Y>px` at line {}", at.line
         ))
     })?;
-    let x = parse_px_allowing_zero(at, "position x", x_raw)?;
-    let y = parse_px_allowing_zero(at, "position y", y_raw)?;
+    let x = parse_px_allowing_zero(span_within(at, raw, x_raw.trim()), "position x", x_raw)?;
+    let y = parse_px_allowing_zero(span_within(at, raw, y_raw.trim()), "position y", y_raw)?;
     Ok((u32::from(x), u32::from(y)))
 }
 
@@ -1277,8 +1292,8 @@ fn parse_surface(at: Span, raw: &str) -> TrustScResult<(u32, u32)> {
             "surface must be `<W>px, <H>px` at line {}", at.line
         ))
     })?;
-    let width = parse_px(at, "surface width", w_raw)?;
-    let height = parse_px(at, "surface height", h_raw)?;
+    let width = parse_px(span_within(at, raw, w_raw.trim()), "surface width", w_raw)?;
+    let height = parse_px(span_within(at, raw, h_raw.trim()), "surface height", h_raw)?;
     Ok((u32::from(width), u32::from(height)))
 }
 
@@ -4037,6 +4052,30 @@ Screen InteractivePanel {
             "message was: {}",
             diagnostic.message
         );
+    }
+
+    #[test]
+    fn compound_values_report_the_invalid_part_not_the_start_of_the_value() {
+        for (line, token) in [
+            ("position: 10px, bad;", "bad"),
+            ("states: [t(\"OK\"), invalid];", "invalid"),
+        ] {
+            let source = screen_with(&format!("Label {{\nid: a;\n{line}\n}}\n"));
+            let diagnostic = parse_medui_source(&source)
+                .expect_err("the second part is invalid")
+                .remove(0);
+            assert_eq!(
+                diagnostic.column,
+                Some(line.find(token).unwrap() as u32 + 1),
+                "{}",
+                diagnostic.message
+            );
+        }
+        let source = "Screen S {\nlayout: Vertical { spacing: 0px; padding: 0px; }\nsurface: 10px, bad;\n}\n";
+        let diagnostic = parse_medui_source(source)
+            .expect_err("the surface height is invalid")
+            .remove(0);
+        assert_eq!((diagnostic.line, diagnostic.column), (Some(3), Some(16)));
     }
 
     #[test]
