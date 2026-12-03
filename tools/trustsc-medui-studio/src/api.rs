@@ -193,7 +193,13 @@ async fn load_medui_source(file_path: PathBuf, id: &str) -> Result<LoadedMeduiSo
             ));
         }
     };
-    let parsed = parse_medui_bytes(&bytes);
+    let parsed = parse_medui_bytes(&bytes).map_err(|mut diagnostics| {
+        // The parser takes bytes, not a path; the screen id is the repository-relative path.
+        for diagnostic in &mut diagnostics {
+            diagnostic.file = id.to_string();
+        }
+        diagnostics
+    });
     match (String::from_utf8(bytes), parsed) {
         (Ok(text), parsed) => Ok(LoadedMeduiSource { text, parsed }),
         (Err(_), Err(diagnostics)) => Err(source_diagnostics_error(diagnostics)),
@@ -236,7 +242,11 @@ async fn screen_detail(State(state): State<Arc<AppState>>, Path(id): Path<String
         Err(response) => return response,
     };
     let source = loaded.text;
-    let outcome = compile_parsed_with_defaults(&state, loaded.parsed);
+    let mut outcome = compile_parsed_with_defaults(&state, loaded.parsed);
+    // Compile diagnostics come from the same file as the parse ones.
+    for diagnostic in &mut outcome.diagnostics {
+        diagnostic.file = id.clone();
+    }
     // A screen that parses but fails to compile still declared its own `surface:` (if any) —
     // report that instead of silently falling back to the 800x480 default, which would give the
     // frontend the wrong canvas size for the diagnostics it's about to show.
@@ -794,7 +804,7 @@ mod tests {
                 assert_eq!(body["code"], code, "{file}: {body}");
                 if code == "MEDUI-E004" {
                     assert_eq!(body["diagnostics"][0]["line"], 2);
-                    assert!(body["diagnostics"][0]["column"].is_null());
+                    assert_eq!(body["diagnostics"][0]["column"], 0);
                 }
             }
         }
@@ -911,6 +921,69 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
+    /// Studio findings must have the item shape of the *pinned* shared schema, read from the
+    /// contract checkout rather than copied here. Skipped without it, a hard failure in CI.
+    #[tokio::test]
+    async fn file_findings_have_the_shape_of_the_pinned_diagnostic_schema() {
+        let Some(root) = std::env::var_os("MEDUI_CONFORMANCE_DIR") else {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "MEDUI_CONFORMANCE_DIR is unset in CI"
+            );
+            eprintln!("diagnostic-schema check: SKIPPED — set MEDUI_CONFORMANCE_DIR to run it.");
+            return;
+        };
+        let schema: Value = serde_json::from_str(
+            &std::fs::read_to_string(PathBuf::from(root).join("schemas/diagnostic.schema.json"))
+                .expect("pinned schema reads"),
+        )
+        .expect("pinned schema parses");
+        let item = &schema["properties"]["findings"]["items"];
+
+        let temp = std::env::temp_dir().join(format!(
+            "trustsc-studio-finding-shape-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&temp).unwrap();
+        std::fs::write(temp.join("broken.medui"), "not a screen\n").unwrap();
+        let response = crate::build_router(test_state_for(temp.clone(), None))
+            .oneshot(
+                HttpRequest::get("/api/screens/broken.medui")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body = json_body(response).await;
+        std::fs::remove_dir_all(&temp).unwrap();
+
+        let finding = body["compiled"]["diagnostics"][0]
+            .as_object()
+            .expect("a finding");
+        let mut required: Vec<&str> = item["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        required.sort_unstable();
+        let mut emitted: Vec<&str> = finding.keys().map(String::as_str).collect();
+        emitted.sort_unstable();
+        assert_eq!(emitted, required);
+        for (name, value) in finding {
+            match item["properties"][name]["type"].as_str().unwrap() {
+                "string" => assert!(value.is_string(), "{name}: {value}"),
+                "integer" => assert!(value.as_u64().is_some(), "{name}: {value}"),
+                other => panic!("unhandled schema type {other} for {name}"),
+            }
+        }
+        assert_eq!(finding["file"], "broken.medui");
+        assert!(item["properties"]["severity"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&finding["severity"]));
+    }
+
     #[tokio::test]
     async fn compile_of_broken_source_returns_diagnostics_with_a_line_number_and_not_ok() {
         let app = crate::build_router(test_state());
@@ -932,6 +1005,10 @@ mod tests {
         let diagnostics = body["diagnostics"].as_array().expect("diagnostics array");
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0]["line"], json!(2));
+        // In-memory source has a placeholder path, and an unknown column is 0 rather than null.
+        assert_eq!(diagnostics[0]["file"], json!("<memory>"));
+        assert_eq!(diagnostics[0]["column"], json!(0));
+        assert_eq!(diagnostics[0]["severity"], json!("error"));
     }
 
     #[tokio::test]

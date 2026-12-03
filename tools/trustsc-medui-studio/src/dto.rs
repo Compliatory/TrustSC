@@ -585,6 +585,7 @@ pub fn contains_panel(screen: &ScreenDefinitionDto) -> bool {
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SeverityDto {
     Error,
     Warning,
@@ -601,13 +602,22 @@ impl From<Severity> for SeverityDto {
     }
 }
 
+/// The `file` of a finding about source that has no path, in the style of the `<arguments>`
+/// placeholder `trustsc-medui-check` uses.
+pub const IN_MEMORY_FILE: &str = "<memory>";
+
+/// One finding, member for member the item shape of the shared `diagnostic.schema.json` envelope
+/// pinned by `medui-conformance.toml`. `line`/`column` are 1-based and `0` means unknown
+/// (`spec/diagnostics.md`). `file` is the repository-relative screen path, or [`IN_MEMORY_FILE`]
+/// for source with no path, such as an unsaved edit: the schema forbids an empty value.
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiagnosticDto {
     pub code: String,
     pub file: String,
     pub message: String,
-    pub line: Option<u32>,
-    pub column: Option<u32>,
+    pub line: u32,
+    pub column: u32,
     pub severity: SeverityDto,
     pub fix_hint: String,
 }
@@ -616,10 +626,14 @@ impl From<Diagnostic> for DiagnosticDto {
     fn from(value: Diagnostic) -> Self {
         DiagnosticDto {
             code: value.code.to_string(),
-            file: value.file,
+            file: if value.file.is_empty() {
+                IN_MEMORY_FILE.to_string()
+            } else {
+                value.file
+            },
             message: value.message,
-            line: value.line,
-            column: value.column,
+            line: value.line.unwrap_or(0),
+            column: value.column.unwrap_or(0),
             severity: value.severity.into(),
             fix_hint: value.fix_hint,
         }

@@ -178,6 +178,8 @@ fn report(diagnostics: &[Diagnostic], path: &str, format: Format) {
 /// mean; `file` is the path this run was given, so no finding carries the empty string the schema
 /// forbids.
 fn envelope(diagnostics: &[Diagnostic], path: &str) -> String {
+    // An empty path argument must not become the empty `file` the schema forbids.
+    let path = if path.is_empty() { "<arguments>" } else { path };
     let findings = diagnostics
         .iter()
         .map(|diagnostic| {

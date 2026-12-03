@@ -51,16 +51,18 @@ export interface CompiledNodeSummary {
   golden_checks: CvCheckKind[];
 }
 
-export type Severity = "Error" | "Warning" | "Note";
+export type Severity = "error" | "warning" | "note";
 
 export interface Diagnostic {
   code: string;
   file: string;
   message: string;
-  line: number | null;
-  column: number | null;
+  /** 1-based; 0 means unknown. */
+  line: number;
+  /** 1-based UTF-8 byte column; 0 means unknown. */
+  column: number;
   severity: Severity;
-  fix_hint: string;
+  fixHint: string;
 }
 
 export interface CompiledSummary {
