@@ -5,8 +5,8 @@
 //! baselines it partly exists to carry.
 
 use crate::{
-    CheckKind, CheckOutcome, CheckPayload, CheckResult, Finding, ObservationProfile, PixelSample,
-    canonical_rendered_check_for,
+    CheckKind, CheckOutcome, CheckPayload, CheckResult, Finding, ObligationKey, ObservationProfile,
+    PixelSample, Reconciliation, canonical_rendered_check_for,
 };
 use trustsc_ui::Rect;
 
@@ -60,6 +60,36 @@ pub struct VerificationReport {
     pub checks: Vec<CheckResult>,
     pub scenario_traces: Vec<ScenarioTraceRow>,
     pub trace_rows: Vec<TraceRow>,
+    /// Locales the screen is approved for that the run did not ask for.
+    pub locales_not_requested: Vec<String>,
+    pub reconciliation: ReconciliationSummary,
+}
+
+/// A [`Reconciliation`] of this report's locale, with its keys spelled out.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ReconciliationSummary {
+    pub obligations: usize,
+    pub missing: Vec<String>,
+    pub duplicate: Vec<String>,
+    pub surplus: Vec<String>,
+    pub required_without_baseline: Vec<String>,
+    pub informational_no_baseline: Vec<String>,
+    pub unmeasured: Vec<String>,
+}
+
+impl From<&Reconciliation<'_>> for ReconciliationSummary {
+    fn from(reconciliation: &Reconciliation<'_>) -> Self {
+        let spell = |keys: &[ObligationKey<'_>]| keys.iter().map(ToString::to_string).collect();
+        Self {
+            obligations: reconciliation.obligations,
+            missing: spell(&reconciliation.missing),
+            duplicate: spell(&reconciliation.duplicate),
+            surplus: spell(&reconciliation.surplus),
+            required_without_baseline: spell(&reconciliation.required_without_baseline),
+            informational_no_baseline: spell(&reconciliation.informational_no_baseline),
+            unmeasured: spell(&reconciliation.unmeasured),
+        }
+    }
 }
 
 pub(crate) fn indent(level: usize) -> String {
@@ -382,6 +412,27 @@ fn render_trace_row(level: usize, row: &TraceRow) -> String {
     )
 }
 
+fn string_array(level: usize, values: &[String]) -> String {
+    render_array(level, values.iter().map(|value| str_value(value)).collect())
+}
+
+fn reconciliation_value(level: usize, summary: &ReconciliationSummary) -> String {
+    let inner = level + 1;
+    let list = |key, values: &[String]| field(inner, key, string_array(inner, values));
+    render_object(
+        level,
+        vec![
+            field(inner, "obligations", int_value(summary.obligations)),
+            list("missing", &summary.missing),
+            list("duplicate", &summary.duplicate),
+            list("surplus", &summary.surplus),
+            list("required_without_baseline", &summary.required_without_baseline),
+            list("informational_no_baseline", &summary.informational_no_baseline),
+            list("unmeasured", &summary.unmeasured),
+        ],
+    )
+}
+
 /// Renders `report` as deterministic JSON: fixed key order, integers only, LF endings, no
 /// trailing spaces, a trailing newline at end of file. Byte-reproducible given an identical
 /// `report` value.
@@ -414,6 +465,8 @@ pub fn emit_report_json(report: &VerificationReport) -> String {
         field(1, "checks", render_array(1, check_items)),
         field(1, "scenario_traces", render_array(1, scenario_items)),
         field(1, "trace_rows", render_array(1, trace_items)),
+        field(1, "locales_not_requested", string_array(1, &report.locales_not_requested)),
+        field(1, "reconciliation", reconciliation_value(1, &report.reconciliation)),
     ];
 
     let mut json = render_object(0, fields);
@@ -463,6 +516,12 @@ mod tests {
                 verification_ids: vec!["VER-004".to_string()],
                 check_ids: vec!["ack-button::chrome_color".to_string()],
             }],
+            locales_not_requested: vec!["fr-FR".to_string()],
+            reconciliation: ReconciliationSummary {
+                obligations: 2,
+                missing: vec!["missing-key".to_string()],
+                ..ReconciliationSummary::default()
+            },
         };
 
         // Built line-by-line (rather than backslash-continued) because a `\`-continuation at
@@ -517,7 +576,21 @@ mod tests {
             "        \"ack-button::chrome_color\"",
             "      ]",
             "    }",
-            "  ]",
+            "  ],",
+            "  \"locales_not_requested\": [",
+            "    \"fr-FR\"",
+            "  ],",
+            "  \"reconciliation\": {",
+            "    \"obligations\": 2,",
+            "    \"missing\": [",
+            "      \"missing-key\"",
+            "    ],",
+            "    \"duplicate\": [],",
+            "    \"surplus\": [],",
+            "    \"required_without_baseline\": [],",
+            "    \"informational_no_baseline\": [],",
+            "    \"unmeasured\": []",
+            "  }",
             "}",
             "",
         ];
@@ -581,11 +654,13 @@ mod tests {
             checks: Vec::new(),
             scenario_traces: Vec::new(),
             trace_rows: Vec::new(),
+            locales_not_requested: Vec::new(),
+            reconciliation: ReconciliationSummary::default(),
         };
 
         let json = emit_report_json(&report);
         assert!(json.contains("\"checks\": [],"));
         assert!(json.contains("\"scenario_traces\": [],"));
-        assert!(json.contains("\"trace_rows\": []\n"));
+        assert!(json.contains("\"trace_rows\": [],\n"));
     }
 }

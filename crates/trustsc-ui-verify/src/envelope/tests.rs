@@ -1,5 +1,6 @@
 use trustsc_ui::{
-    CompiledNode, CompiledNodeKind, GoldenReferenceEntry, LabelSpec, LayoutKind, LayoutSpec, Rect,
+    CompiledNode, CompiledNodeKind, CvCheckKind, GoldenReferenceEntry, LabelSpec, LayoutKind,
+    LayoutSpec, Rect,
 };
 
 use super::*;

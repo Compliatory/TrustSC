@@ -5,11 +5,12 @@
 
 use std::fmt;
 
-use trustsc_ui::{CompiledScreenPackage, CvCheckKind};
+use trustsc_ui::CompiledScreenPackage;
 
 use crate::evidence::{Asset, Identity, Producer, Row, RowOutcome, Versioned};
 use crate::report::{field, int_value, render_array, render_object, str_value};
-use crate::{CandidateProfile, CheckKind, CheckOutcome, canonical_rendered_check_for, painted};
+use crate::obligations::capture_checks;
+use crate::{CandidateProfile, CheckKind, CheckOutcome, canonical_rendered_check_for};
 
 /// What every identity of one run shares.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -125,21 +126,11 @@ pub fn derive_evidence(
         configuration: run.configuration.clone(),
     };
 
-    // A mapping added for another check without its applicability here leaves that check's rows
-    // unpaired, which is refused.
     let mut obligations = Vec::new();
-    if let Some(candidate) =
-        canonical_rendered_check_for(CheckKind::TintComposition.observation_profile())
-    {
-        for capture in planned {
-            for entry in screen.golden_references {
-                let applies = entry.cv_checks.contains(&CvCheckKind::ColorHash)
-                    && screen
-                        .find_node(entry.node_id)
-                        .is_some_and(|node| painted::tint_composites(&node.kind).is_some());
-                if applies {
-                    obligations.push(identity(capture, entry.node_id, candidate));
-                }
+    for capture in planned {
+        for (node, kind) in capture_checks(screen, capture.scenario.is_some()) {
+            if let Some(candidate) = canonical_rendered_check_for(kind.observation_profile()) {
+                obligations.push(identity(capture, node, candidate));
             }
         }
     }
