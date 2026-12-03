@@ -84,6 +84,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     trustsc_vulkan_winit::App::new(framework, screen)
         .with_screen_digest(medui_screen::GENERATED_MEDUI_SCREEN_DIGEST)
+        .with_verification_file(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../generated/screens/NeuroSense500/verification.json"
+        ))
         .with_input(input)
         .with_realtime(realtime)
         // ADR-016 --verify-ui replays these scenarios; the windowed run above never touches

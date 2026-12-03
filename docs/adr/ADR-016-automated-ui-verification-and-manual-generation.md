@@ -240,7 +240,8 @@ enters it. Two findings are not `held`: `color_hash` is `backend_scoped`, becaus
 exists only against a lavapipe baseline (§3), and the contrast of an empty `TextInput` is
 `unmeasured`. Scenario captures are left to their own evidence.
 
-`--verify-ui` compares the committed bytes with what it would write and fails on a difference;
+The application declares the file's path (`App::with_verification_file`). `--verify-ui` compares
+the committed bytes with what it would write and fails on a difference or a missing file;
 `--bake-verification` writes the file, from a passing run only, and CI never passes it. The file
 covers every approved locale, so a run over fewer neither bakes nor compares it.
 

@@ -80,6 +80,7 @@ pub struct App {
     framework: Framework,
     screen: &'static CompiledScreenPackage,
     screen_digest: Option<&'static str>,
+    verification_file: Option<PathBuf>,
     locale: String,
     realtime: Option<Box<dyn FnMut(&mut FrameInputs)>>,
     input: Option<Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>>,
@@ -93,6 +94,7 @@ impl App {
             framework,
             screen,
             screen_digest: None,
+            verification_file: None,
             locale: "en-US".to_string(),
             realtime: None,
             input: None,
@@ -107,6 +109,15 @@ impl App {
     /// neither baked nor compared without it.
     pub fn with_screen_digest(mut self, digest: &'static str) -> Self {
         self.screen_digest = Some(digest);
+        self
+    }
+
+    /// Where the screen's committed `verification.json` lives. A `--verify-ui` run over every
+    /// approved locale compares with it, and fails if it is missing; `--bake-verification` writes
+    /// it. Give an absolute path, such as one built on `env!("CARGO_MANIFEST_DIR")`, so that the
+    /// comparison does not depend on the working directory.
+    pub fn with_verification_file(mut self, path: impl Into<PathBuf>) -> Self {
+        self.verification_file = Some(path.into());
         self
     }
 

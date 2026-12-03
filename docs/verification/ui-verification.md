@@ -212,7 +212,7 @@ restricts the scenarios owed.
 ## Committed verification file (`verification.json`)
 
 ```sh
-# write it, after an intentional change (never in CI); run from the repository root
+# write it, after an intentional change (never in CI)
 cargo run -p class_c_monitor -- --verify-ui=generated/verification --locales=all --bake-verification
 ```
 
@@ -231,16 +231,17 @@ about `color_hash` beyond that the obligation exists, and does not change the
 [lavapipe baseline promotion rule](#tier-2-color_hash-exact-lavapipe-only). Scenario captures are
 not in it.
 
-When the file exists, `--verify-ui` compares it with the bytes it would write. On a difference it
-names each entry that is new or no longer produced, and exits 1. The path is relative to the working
-directory, so run from the repository root. The printed `verification-file` line says what happened:
+The application declares where the file is with `App::with_verification_file`; the examples build an
+absolute path on `CARGO_MANIFEST_DIR`, so the working directory does not matter. `--verify-ui` then
+compares it with the bytes it would write. On a difference, or if the declared file is missing, it
+says what differs and exits 1. The printed `verification-file` line says what happened:
 
 - `matches`, or `baked`;
-- `not compared`: there is no committed file, or the run left out an approved locale. A test of
-  `trustsc-ui-verify` requires the file beside every committed screen package.
+- `not compared`: the application declares no file, or the run left out an approved locale. A test
+  of `trustsc-ui-verify` requires the file beside every committed screen package.
 
-The application must pass its screen digest (`App::with_screen_digest`). A failed run bakes nothing.
-Entries are rendered one per line, so a review diff reads as a list of obligations.
+The application must also pass its screen digest (`App::with_screen_digest`). A failed run bakes
+nothing. Entries are rendered one per line, so a review diff reads as a list of obligations.
 
 ## Report schema (v1)
 

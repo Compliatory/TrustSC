@@ -133,7 +133,7 @@ register.
   thing promoted out of it into a real committed gate is a lavapipe `ColorHash` baseline file, and
   that promotion is a deliberate manual `git add -f`, never automatic.
 - `generated/screens/<id>/verification.json` is committed evidence too: every `--verify-ui
-  --locales=all` run compares it. After an intentional change, re-bake it from the repository root
+  --locales=all` run compares it. After an intentional change, re-bake it
   and review the diff (never in CI):
 
   ```bash

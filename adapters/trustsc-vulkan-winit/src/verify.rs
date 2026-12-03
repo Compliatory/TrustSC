@@ -198,6 +198,7 @@ pub(crate) fn run_verify(
         framework,
         screen,
         screen_digest,
+        verification_file,
         locale: default_locale,
         scenarios,
         scenario_logic,
@@ -250,7 +251,13 @@ pub(crate) fn run_verify(
     let requested: Vec<&str> = resolved_locales.iter().map(String::as_str).collect();
 
     // Decided before anything renders, so that a request that cannot be honoured stops early.
-    let verification = plan_verification_file(screen, screen_digest, &requested, bake_verification)?;
+    let verification = plan_verification_file(
+        screen,
+        screen_digest,
+        verification_file,
+        &requested,
+        bake_verification,
+    )?;
 
     let device = framework.device().clone();
     let trace_rows_gov = framework.trace_rows();
@@ -559,7 +566,10 @@ pub(crate) fn run_verify(
         }
         VerificationFile::Compare { path, digest, committed } => {
             let current = emit_screen_verification(screen, digest, &shader_digests(), &rows);
-            let differences = verification_differences(&committed, &current);
+            let differences = match &committed {
+                Some(committed) => verification_differences(committed, &current),
+                None => vec!["no committed file".to_string()],
+            };
             for difference in &differences {
                 eprintln!("verify-ui: {}: {difference}", path.display());
             }
@@ -625,34 +635,26 @@ pub(crate) fn run_verify(
 #[derive(Debug)]
 enum VerificationFile<'a> {
     Bake { path: PathBuf, digest: &'a str },
-    Compare { path: PathBuf, digest: &'a str, committed: String },
+    /// `committed` is `None` when the declared file does not exist, which fails the run.
+    Compare { path: PathBuf, digest: &'a str, committed: Option<String> },
     Skip(String),
 }
 
-/// Where the file lives, relative to the working directory: beside the compiled screen package.
-fn verification_file_path(screen_id: &str) -> PathBuf {
-    Path::new("generated/screens")
-        .join(sanitize_path_component(screen_id))
-        .join("verification.json")
-}
-
 /// The file covers every approved locale of the screen, so a run over fewer can neither bake nor
-/// compare it.
+/// compare it. `path` is what [`App::with_verification_file`] declared.
 fn plan_verification_file<'a>(
     screen: &trustsc::CompiledScreenPackage,
     digest: Option<&'a str>,
+    path: Option<PathBuf>,
     requested: &[&str],
     bake: bool,
 ) -> Result<VerificationFile<'a>, BoxError> {
-    let path = verification_file_path(screen.screen_id);
-    let committed = match fs::read_to_string(&path) {
-        Ok(committed) => Some(committed),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(format!("{}: {error}", path.display()).into()),
+    let Some(path) = path else {
+        if bake {
+            return Err(usage("--bake-verification needs App::with_verification_file"));
+        }
+        return Ok(VerificationFile::Skip("the application declares no file".to_string()));
     };
-    if !bake && committed.is_none() {
-        return Ok(VerificationFile::Skip(format!("no committed file at {}", path.display())));
-    }
     let left_out: Vec<&str> = render_scopes(screen)
         .into_iter()
         .filter_map(|scope| match scope {
@@ -674,10 +676,15 @@ fn plan_verification_file<'a>(
         )
         .into());
     };
-    Ok(match committed {
-        Some(committed) if !bake => VerificationFile::Compare { path, digest, committed },
-        _ => VerificationFile::Bake { path, digest },
-    })
+    if bake {
+        return Ok(VerificationFile::Bake { path, digest });
+    }
+    let committed = match fs::read_to_string(&path) {
+        Ok(committed) => Some(committed),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("{}: {error}", path.display()).into()),
+    };
+    Ok(VerificationFile::Compare { path, digest, committed })
 }
 
 fn shader_digests() -> Vec<(&'static str, String)> {
@@ -1117,12 +1124,23 @@ mod tests {
             approved_font_packages: &[],
             approved_image_packages: &[],
         };
+        let file = || Some(PathBuf::from("/nonexistent/verification.json"));
         let plan = |digest, locales: &[&str], bake| {
-            plan_verification_file(&SCREEN, digest, locales, bake)
+            plan_verification_file(&SCREEN, digest, file(), locales, bake)
                 .map_err(|error| VerifyUiError::classify(error).exit_code())
         };
         let all = ["en-US", "fr-FR"];
-        assert!(matches!(plan(Some("ab"), &all, false), Ok(VerificationFile::Skip(_))));
+        assert!(matches!(
+            plan(Some("ab"), &all, false),
+            Ok(VerificationFile::Compare { committed: None, .. })
+        ));
+        assert!(matches!(plan(Some("ab"), &all[..1], false), Ok(VerificationFile::Skip(_))));
+        let undeclared = |bake| {
+            plan_verification_file(&SCREEN, Some("ab"), None, &all, bake)
+                .map_err(|error| VerifyUiError::classify(error).exit_code())
+        };
+        assert!(matches!(undeclared(false), Ok(VerificationFile::Skip(_))));
+        assert!(matches!(undeclared(true), Err(2)));
         assert!(matches!(plan(Some("ab"), &all, true), Ok(VerificationFile::Bake { .. })));
         assert!(matches!(plan(Some("ab"), &all[..1], true), Err(2)));
         assert!(matches!(plan(None, &all, true), Err(3)));

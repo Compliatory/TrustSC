@@ -1,5 +1,5 @@
-//! `--verify-ui` skips the comparison when a screen has no committed `verification.json`, so its
-//! presence beside every committed screen package is held here.
+//! `--verify-ui` compares only what an application declares, so the presence of a committed
+//! `verification.json` beside every committed screen package is held here, without a GPU.
 
 #[test]
 fn every_committed_screen_package_has_a_verification_file() {
