@@ -3,6 +3,10 @@ name = "trustsc"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+# Constructors that exist only so tests can reach states too slow to produce by use.
+test-support = []
+
 [dependencies]
 arrayvec = "0.7"
 trustsc-core = { path = "../trustsc-core" }

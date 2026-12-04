@@ -8,7 +8,9 @@ Proposed.
 the windowed adapter's order of §7 are implemented
 ([#83](https://github.com/Compliatory/TrustSC/issues/83)); §6 is implemented
 ([#85](https://github.com/Compliatory/TrustSC/issues/85)); §8 is implemented
-([#84](https://github.com/Compliatory/TrustSC/issues/84)).
+([#84](https://github.com/Compliatory/TrustSC/issues/84)). The allocation-free claim is checked
+([#86](https://github.com/Compliatory/TrustSC/issues/86)); its limits are listed in
+[the architecture overview](../architecture.md#what-is-proven-allocation-free).
 
 The change that added this record changed no code. It is delivered by
 [#82](https://github.com/Compliatory/TrustSC/issues/82) to
