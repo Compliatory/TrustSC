@@ -145,6 +145,11 @@ register.
   cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all --bake-verification
   cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --bake-verification
   ```
+- [`docs/dsl/grammar.json`](docs/dsl/grammar.json) is the machine-readable `.medui` contract
+  (components, fields, closed sets, theme tokens, diagnostics): read it instead of the compiler
+  source. It is generated, never hand-edited; after changing a compiler table run
+  `cargo run -q -p trustsc-medui-check -- --grammar > docs/dsl/grammar.json` (a test compares the
+  bytes).
 - `.medui` UI screens are compiled at build time only ([docs/dsl/](docs/dsl/overview.md)); no DSL
   parsing, layout solving, or text shaping ever happens on-device.
 - ADRs under [`docs/adr/`](docs/adr/README.md) are the authoritative source for *why* each

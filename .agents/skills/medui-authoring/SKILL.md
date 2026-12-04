@@ -14,6 +14,20 @@ reference lives in `docs/dsl/`:
 `build-integration.md`. Worked examples: `examples/hello_world/hello_world.medui` (minimal) and
 `examples/class_c_monitor/` (full NeuroSense 500 screen).
 
+## The language, machine-readable
+
+Read [`docs/dsl/grammar.json`](../../../docs/dsl/grammar.json) first: every component and field
+(`required`, domain, `pinned` or `local-extension`), closed set, theme token and diagnostic with
+its `fixHint`. It is generated from the compiler's tables and wins over any list in prose.
+After changing such a table, regenerate it (a test compares the bytes):
+
+```bash
+cargo run -q -p trustsc-medui-check -- --grammar > docs/dsl/grammar.json
+```
+
+A fenced `medui` block in `docs/dsl/*.md` is compiled by a test; mark one that must be refused
+with `<!-- medui-expect: CODE -->` on the line before it.
+
 ## Build wiring
 
 1. Author `<app>/<name>.medui`.

@@ -119,6 +119,7 @@ mod ast;
 mod canonical;
 mod catalog;
 mod diagnostic;
+mod grammar;
 mod layout;
 mod safety;
 mod semantic;
@@ -132,14 +133,20 @@ pub use canonical::{emit_screen_package_json, screen_digest};
 use catalog::container_schemas;
 pub use catalog::{
     ImageInfo, LocaleEntry, NumericTemplateInfo, PropDomain, PropSchema, TextKeyInfo,
-    WidgetSchema, enumerate_images, enumerate_numeric_templates, enumerate_text_keys, row_schema,
+    Contract, WidgetSchema, enumerate_images, enumerate_numeric_templates, enumerate_text_keys, row_schema,
     widget_catalog,
 };
 pub use layout::{LayoutOutcome, resolve_layout};
 pub use safety::validate_safety;
 pub use semantic::{SemanticInputs, SemanticTextPackage, analyze};
 pub use serialize::serialize_screen;
-pub use diagnostic::{Diagnostic, Severity, code, local_code};
+pub use diagnostic::{
+    DiagnosticInfo, RETIRED_DIAGNOSTICS, Severity, Diagnostic, code, diagnostic_info, diagnostics,
+    local_code,
+};
+pub use grammar::{
+    FIELD_DOMAINS, FILE_EXTENSION, LANGUAGE_NAME, PRODUCTIONS, Production, TOKENS, named_values,
+};
 pub use span::{FieldSpan, SourceSpans, Span};
 
 use diagnostic::{coded, coded_at};
@@ -433,7 +440,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
         .enumerate()
         .filter_map(|(index, raw)| {
             let text = raw.trim();
-            (!text.is_empty() && !text.starts_with("//")).then_some(SourceLine {
+            (!text.is_empty() && !text.starts_with(LINE_COMMENT)).then_some(SourceLine {
                 number: saturate(index + 1),
                 raw,
                 text,
@@ -719,37 +726,34 @@ fn parse_container(
     let (id_span, id) = id.ok_or_else(|| {
         coded_at(keyword_span, code::MISSING_FIELD, format!("{keyword} at line {line_number} must declare `id`"))
     })?;
-    let missing = |field: &str| {
-        coded_at(keyword_span, code::MISSING_FIELD, format!("{keyword} {id} must declare `{field}`"))
-    };
-    let width = || width.ok_or_else(|| missing("width"));
+    require_fields(schema, &spans, keyword_span, &id)?;
     let kind = match keyword {
         "Row" => ContainerKind::Row {
             spacing: spacing.unwrap_or(0),
         },
         "Column" => ContainerKind::Column {
-            width: width()?,
+            width: required(width),
             spacing: spacing.unwrap_or(0),
             align,
             distribute,
             requirement_id,
         },
         "Grid" => ContainerKind::Grid {
-            width: width()?,
-            columns: columns.ok_or_else(|| missing("columns"))?,
+            width: required(width),
+            columns: required(columns),
             spacing: spacing.unwrap_or(0),
             align,
             requirement_id,
         },
         "Overlay" => ContainerKind::Overlay {
-            width: width()?,
+            width: required(width),
             align,
             valign,
             requirement_id,
         },
         other => unreachable!("`{other}` is not a container keyword"),
     };
-    let height = height.ok_or_else(|| missing("height"))?;
+    let height = required(height);
     // Only a Row must hold something; the other containers may be empty (ADR-029 §1).
     if is_row && children.is_empty() {
         return Err(coded_at(keyword_span, code::MISSING_FIELD, format!(
@@ -807,14 +811,11 @@ fn parse_layout(line: &SourceLine<'_>) -> TrustScResult<LayoutDefinition> {
             "layout declaration must contain an inline block at line {line_number}"
         ))
     })?;
-    let layout_kind = match kind_name.trim() {
-        "Vertical" => LayoutKind::Vertical,
-        "Horizontal" => LayoutKind::Horizontal,
-        other => {
-            return Err(coded_at(line.span_of(kind_name.trim()), local_code::UNSUPPORTED_LAYOUT, format!(
-                "unsupported layout `{other}` at line {line_number}"
-            )))
-        }
+    let kind_name = kind_name.trim();
+    let Some(&(_, layout_kind)) = LAYOUTS.iter().find(|(member, _)| *member == kind_name) else {
+        return Err(coded_at(line.span_of(kind_name), local_code::UNSUPPORTED_LAYOUT, format!(
+            "unsupported layout `{kind_name}` at line {line_number}"
+        )));
     };
     let block = block.trim().trim_end_matches('}').trim();
     let spacing = parse_inline_px_property(line, block, "spacing")?;
@@ -875,13 +876,15 @@ fn parse_safety_critical(line: &SourceLine<'_>) -> TrustScResult<PendingSafety> 
         .map(|entry| {
             let at = line.span_of(entry);
             spans.push(at);
-            match entry {
-                "Bounds" => Ok(CvCheckKind::Bounds),
-                "ColorHash" => Ok(CvCheckKind::ColorHash),
-                other => Err(coded_at(at, code::UNKNOWN_CV_CHECK, format!(
-                    "unsupported CV check `{other}` at line {line_number}"
-                ))),
-            }
+            CV_CHECKS
+                .iter()
+                .find(|(member, _)| *member == entry)
+                .map(|(_, check)| *check)
+                .ok_or_else(|| {
+                    coded_at(at, code::UNKNOWN_CV_CHECK, format!(
+                        "unsupported CV check `{entry}` at line {line_number}"
+                    ))
+                })
         })
         .collect::<TrustScResult<Vec<_>>>()?;
 
@@ -911,6 +914,20 @@ enum ComponentKind {
     Button,
     TextInput,
 }
+
+/// Every leaf component the parser accepts.
+const COMPONENT_KINDS: &[ComponentKind] = &[
+    ComponentKind::CriticalButton,
+    ComponentKind::VulkanViewport,
+    ComponentKind::SignalTrace,
+    ComponentKind::Label,
+    ComponentKind::Clock,
+    ComponentKind::NumericDisplay,
+    ComponentKind::StatusIndicator,
+    ComponentKind::Image,
+    ComponentKind::Button,
+    ComponentKind::TextInput,
+];
 
 impl ComponentKind {
     fn name(self) -> &'static str {
@@ -943,21 +960,15 @@ fn parse_component_start(line: &SourceLine<'_>) -> TrustScResult<ComponentKind> 
                 format!("expected component block at line {line_number}"),
             )
         })?;
-    match kind {
-        "CriticalButton" => Ok(ComponentKind::CriticalButton),
-        "VulkanViewport" => Ok(ComponentKind::VulkanViewport),
-        "SignalTrace" => Ok(ComponentKind::SignalTrace),
-        "Label" => Ok(ComponentKind::Label),
-        "Clock" => Ok(ComponentKind::Clock),
-        "NumericDisplay" => Ok(ComponentKind::NumericDisplay),
-        "StatusIndicator" => Ok(ComponentKind::StatusIndicator),
-        "Image" => Ok(ComponentKind::Image),
-        "Button" => Ok(ComponentKind::Button),
-        "TextInput" => Ok(ComponentKind::TextInput),
-        other => Err(coded_at(at, code::UNKNOWN_COMPONENT, format!(
-            "unsupported component `{other}` at line {line_number}"
-        ))),
-    }
+    COMPONENT_KINDS
+        .iter()
+        .find(|component| component.name() == kind)
+        .copied()
+        .ok_or_else(|| {
+            coded_at(at, code::UNKNOWN_COMPONENT, format!(
+                "unsupported component `{kind}` at line {line_number}"
+            ))
+        })
 }
 
 fn parse_component_properties(
@@ -1065,82 +1076,47 @@ fn parse_component_properties(
     let (id_span, id) = id.ok_or_else(|| {
         coded_at(keyword, code::MISSING_FIELD, format!("component at line {line_number} must declare `id`"))
     })?;
-    let width = width.ok_or_else(|| {
-        coded_at(keyword, code::MISSING_FIELD, format!("component {id} must declare `width`"))
-    })?;
-    let height = height.ok_or_else(|| {
-        coded_at(keyword, code::MISSING_FIELD, format!("component {id} must declare `height`"))
-    })?;
-
+    if on_press.is_some()
+        && matches!(component_kind, ComponentKind::Button | ComponentKind::TextInput)
+    {
+        return Err(coded_at(keyword, code::FORBIDDEN_CONSTRUCT, format!(
+            "{} {id} must not declare `on_press` — framework-governed system events belong to CriticalButton (ADR-015)",
+            schema.kind_name
+        )));
+    }
+    require_fields(schema, &spans, keyword, &id)?;
+    let width = required(width);
+    let height = required(height);
 
     let kind = match component_kind {
         ComponentKind::CriticalButton => NodeKind::CriticalButton {
-            requirement_id: requirement_id.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!(
-                    "CriticalButton {id} must declare `requirement`"
-                ))
-            })?,
-            label_text_key: label_text_key.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("CriticalButton {id} must declare `label`"))
-            })?,
-            color_token: color_token.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("CriticalButton {id} must declare `color`"))
-            })?,
-            on_press: on_press.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("CriticalButton {id} must declare `on_press`"))
-            })?,
+            requirement_id: required(requirement_id),
+            label_text_key: required(label_text_key),
+            color_token: required(color_token),
+            on_press: required(on_press),
         },
         ComponentKind::VulkanViewport => NodeKind::VulkanViewport {
-            stream_source: stream_source.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!(
-                    "VulkanViewport {id} must declare `stream_source`"
-                ))
-            })?,
+            stream_source: required(stream_source),
         },
         ComponentKind::SignalTrace => NodeKind::SignalTrace {
-            stream_source: stream_source.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("SignalTrace {id} must declare `stream_source`"))
-            })?,
-            color_token: color_token.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("SignalTrace {id} must declare `color`"))
-            })?,
+            stream_source: required(stream_source),
+            color_token: required(color_token),
         },
         ComponentKind::Label => NodeKind::Label {
-            text_key: text_key.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("Label {id} must declare `text`"))
-            })?,
-            color_token: color_token.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("Label {id} must declare `color`"))
-            })?,
+            text_key: required(text_key),
+            color_token: required(color_token),
         },
         ComponentKind::Clock => NodeKind::Clock {
-            format: clock_format.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("Clock {id} must declare `format`"))
-            })?,
+            format: required(clock_format),
         },
         ComponentKind::NumericDisplay => NodeKind::NumericDisplay {
-            requirement_id: requirement_id.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!(
-                    "NumericDisplay {id} must declare `requirement`"
-                ))
-            })?,
-            template_id: template_id.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("NumericDisplay {id} must declare `template`"))
-            })?,
-            source: {
-                let (source_span, raw) = source.ok_or_else(|| {
-                    coded_at(keyword, code::MISSING_FIELD, format!("NumericDisplay {id} must declare `source`"))
-                })?;
-                parse_quoted(source_span, "source", &raw)?
-            },
-            color_token: color_token.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("NumericDisplay {id} must declare `color`"))
-            })?,
+            requirement_id: required(requirement_id),
+            template_id: required(template_id),
+            source: quoted_source(source)?,
+            color_token: required(color_token),
         },
         ComponentKind::StatusIndicator => {
-            let state_text_keys = state_text_keys.ok_or_else(|| {
-                coded_at(keyword, code::MISSING_FIELD, format!("StatusIndicator {id} must declare `states`"))
-            })?;
+            let state_text_keys = required(state_text_keys);
             // `colors` is optional: absent means every state uses the neutral status token.
             let color_tokens = color_tokens.unwrap_or_else(|| {
                 vec!["Theme.Colors.Neutral".to_string(); state_text_keys.len()]
@@ -1153,78 +1129,32 @@ fn parse_component_properties(
                 )));
             }
             NodeKind::StatusIndicator {
-                requirement_id: requirement_id.ok_or_else(|| {
-                    coded_at(keyword, code::MISSING_FIELD, format!(
-                        "StatusIndicator {id} must declare `requirement`"
-                    ))
-                })?,
-                source: {
-                    let (source_span, raw) = source.ok_or_else(|| {
-                        coded_at(keyword, code::MISSING_FIELD, format!(
-                            "StatusIndicator {id} must declare `source`"
-                        ))
-                    })?;
-                    parse_quoted(source_span, "source", &raw)?
-                },
+                requirement_id: required(requirement_id),
+                source: quoted_source(source)?,
                 state_text_keys,
                 color_tokens,
             }
         }
         ComponentKind::Image => NodeKind::Image {
             image_id: {
-                let (source_span, raw) = source.ok_or_else(|| {
-                    coded_at(keyword, code::MISSING_FIELD, format!("Image {id} must declare `source`"))
-                })?;
+                let (source_span, raw) = required(source);
                 parse_image_key(source_span, &raw)?
             },
         },
-        ComponentKind::Button => {
-            if on_press.is_some() {
-                return Err(coded_at(keyword, code::FORBIDDEN_CONSTRUCT, format!(
-                    "Button {id} must not declare `on_press` — framework-governed system events belong to CriticalButton (ADR-015)"
-                )));
-            }
-            NodeKind::Button {
-                label_text_key: label_text_key.ok_or_else(|| {
-                    coded_at(keyword, code::MISSING_FIELD, format!("Button {id} must declare `label`"))
-                })?,
-                color_token: color_token.ok_or_else(|| {
-                    coded_at(keyword, code::MISSING_FIELD, format!("Button {id} must declare `color`"))
-                })?,
-                source: {
-                    let (source_span, raw) = source.ok_or_else(|| {
-                        coded_at(keyword, code::MISSING_FIELD, format!("Button {id} must declare `source`"))
-                    })?;
-                    parse_quoted(source_span, "source", &raw)?
-                },
-                requirement_id,
-            }
-        }
-        ComponentKind::TextInput => {
-            if on_press.is_some() {
-                return Err(coded_at(keyword, code::FORBIDDEN_CONSTRUCT, format!(
-                    "TextInput {id} must not declare `on_press` — framework-governed system events belong to CriticalButton (ADR-015)"
-                )));
-            }
-            NodeKind::TextInput {
-                source: {
-                    let (source_span, raw) = source.ok_or_else(|| {
-                        coded_at(keyword, code::MISSING_FIELD, format!("TextInput {id} must declare `source`"))
-                    })?;
-                    parse_quoted(source_span, "source", &raw)?
-                },
-                max_length: max_length.ok_or_else(|| {
-                    coded_at(keyword, code::MISSING_FIELD, format!("TextInput {id} must declare `max_length`"))
-                })?,
-                // `charset` is optional: absent means the printable-ASCII default (ADR-015).
-                glyph_set_id: charset
-                    .unwrap_or_else(|| ASCII_TEXT_GLYPH_SET_ID.to_string()),
-                color_token: color_token.ok_or_else(|| {
-                    coded_at(keyword, code::MISSING_FIELD, format!("TextInput {id} must declare `color`"))
-                })?,
-                requirement_id,
-            }
-        }
+        ComponentKind::Button => NodeKind::Button {
+            label_text_key: required(label_text_key),
+            color_token: required(color_token),
+            source: quoted_source(source)?,
+            requirement_id,
+        },
+        ComponentKind::TextInput => NodeKind::TextInput {
+            source: quoted_source(source)?,
+            max_length: required(max_length),
+            // `charset` is optional: absent means the printable-ASCII default (ADR-015).
+            glyph_set_id: charset.unwrap_or_else(|| ASCII_TEXT_GLYPH_SET_ID.to_string()),
+            color_token: required(color_token),
+            requirement_id,
+        },
     };
 
     node_ids.push((id_span, id.clone()));
@@ -1237,6 +1167,38 @@ fn parse_component_properties(
         safety_critical,
         spans,
     })
+}
+
+/// Refuses a construct that omits a field its catalog entry marks required, the first in catalog
+/// order.
+fn require_fields(
+    schema: &WidgetSchema,
+    spans: &SourceSpans,
+    keyword: Span,
+    id: &str,
+) -> TrustScResult<()> {
+    let declared = |key: &str| spans.fields.iter().any(|field| field.name == key);
+    match schema
+        .properties
+        .iter()
+        .find(|property| property.required && !declared(property.key))
+    {
+        None => Ok(()),
+        Some(property) => Err(coded_at(keyword, code::MISSING_FIELD, format!(
+            "{} {id} must declare `{}`",
+            schema.kind_name, property.key
+        ))),
+    }
+}
+
+/// The value of a field [`require_fields`] has checked.
+fn required<T>(value: Option<T>) -> T {
+    value.expect("the catalog marks this field required")
+}
+
+fn quoted_source(source: Option<(Span, String)>) -> TrustScResult<String> {
+    let (span, raw) = required(source);
+    parse_quoted(span, "source", &raw)
 }
 
 /// Check only the final ID of each authored node, in declaration order. Repeated `id:`
@@ -1346,6 +1308,24 @@ fn parse_text_key(at: Span, raw: &str) -> TrustScResult<String> {
     parse_quoted(at, "translation key", inner)
 }
 
+/// The closed set of screen `layout` kinds, as the parser accepts it.
+pub const LAYOUTS: &[(&str, LayoutKind)] = &[
+    ("Vertical", LayoutKind::Vertical),
+    ("Horizontal", LayoutKind::Horizontal),
+];
+
+/// The closed set of `cv_check`, as the parser accepts it.
+pub const CV_CHECKS: &[(&str, CvCheckKind)] = &[
+    ("Bounds", CvCheckKind::Bounds),
+    ("ColorHash", CvCheckKind::ColorHash),
+];
+
+/// The closed set of `charset`, each with the glyph set it names. The first is the default.
+pub const CHARSETS: &[(&str, &str)] = &[("AsciiText", ASCII_TEXT_GLYPH_SET_ID)];
+
+/// What starts a comment line. A comment cannot follow anything on its line.
+pub const LINE_COMMENT: &str = "//";
+
 /// The closed set of `on_press`, as the parser accepts it.
 pub const SYSTEM_EVENTS: &[(&str, SystemEvent)] = &[
     ("NoOp", SystemEvent::NoOp),
@@ -1447,14 +1427,18 @@ fn parse_max_length(at: Span, raw: &str) -> TrustScResult<u16> {
 /// Parses `charset: <Name>;` — a named approved charset resolving to a baked glyph set
 /// (ADR-015). The set of names is closed; growing it means baking a new approved glyph set.
 fn parse_charset(at: Span, raw: &str) -> TrustScResult<String> {
-    match raw.trim() {
-        "AsciiText" => Ok(ASCII_TEXT_GLYPH_SET_ID.to_string()),
-        other if is_name(other) => Err(coded_at(at, code::CHARSET_ESCAPE, format!(
-            "unsupported charset `{other}` at line {}, so what the field can produce is not bounded; approved charsets are: AsciiText",
-            at.line
-        ))),
-        other => Err(wrong_value(at, other, "charset must be a named value")),
+    let name = raw.trim();
+    if let Some((_, glyph_set_id)) = CHARSETS.iter().find(|(member, _)| *member == name) {
+        return Ok((*glyph_set_id).to_string());
     }
+    if is_name(name) {
+        let approved = CHARSETS.iter().map(|(member, _)| *member).collect::<Vec<_>>().join(", ");
+        return Err(coded_at(at, code::CHARSET_ESCAPE, format!(
+            "unsupported charset `{name}` at line {}, so what the field can produce is not bounded; approved charsets are: {approved}",
+            at.line
+        )));
+    }
+    Err(wrong_value(at, name, "charset must be a named value"))
 }
 
 /// Parses `[a, b, c]` into raw element strings. Splitting on `,` is safe for both list kinds:

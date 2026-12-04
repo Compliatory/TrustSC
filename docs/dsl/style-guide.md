@@ -40,7 +40,16 @@ The parser is strictly line-oriented:
   as `layout:`.
 - Example:
   ```medui
-  layout: Vertical { spacing: 8px; padding: 0px; }
+  Screen Example {
+      layout: Vertical { spacing: 8px; padding: 0px; }
+      Label {
+          id: title;
+          width: 200px;
+          height: 20px;
+          text: t("STR-HELLO-WORLD");
+          color: Theme.Colors.Title;
+      }
+  }
   ```
 
 ## Surface Declaration
@@ -49,7 +58,17 @@ The parser is strictly line-oriented:
   (before the first component).
 - Example (from `neurosense.medui`):
   ```medui
-  surface: 1920px, 1080px;
+  Screen Example {
+      layout: Vertical { spacing: 8px; padding: 0px; }
+      surface: 1920px, 1080px;
+      Label {
+          id: title;
+          width: 200px;
+          height: 20px;
+          text: t("STR-HELLO-WORLD");
+          color: Theme.Colors.Title;
+      }
+  }
   ```
 
 ## Safety Critical Annotation
@@ -74,8 +93,17 @@ The parser is strictly line-oriented:
 - Use `//` for single-line comments, on their own line above the code they describe.
 - Example:
   ```medui
-  // Top bar: device title, wall clock, system status.
+  // Top bar: wall clock.
   Row {
+      id: topbar;
+      height: 48px;
+      Clock {
+          id: wall-clock;
+          width: Fill;
+          height: 48px;
+          format: DateTimeSeconds;
+      }
+  }
   ```
 
 ## Blank Lines
