@@ -7,6 +7,23 @@ and the parser's constraints (`docs/dsl/language-reference.md`).
 ## Indentation
 
 - Use 4-space indentation.
+- Indent each level of container by 4 more spaces: a container's properties and its children share
+  one level inside it, properties first, and its closing `}` aligns with its keyword. The canonical
+  serializer writes this form.
+
+  ```medui
+  Column {
+      id: panel;
+      width: Fill;
+      height: Fill;
+      Grid {
+          id: tiles;
+          width: Fill;
+          height: 168px;
+          columns: 2;
+      }
+  }
+  ```
 
 ## Line-Oriented Block Constraints
 
@@ -81,6 +98,8 @@ Per component kind, as used in the committed examples:
 - `VulkanViewport`: `id`, `width`, `height`, `position` (when present), `stream_source`
 - `SignalTrace`: `id`, `width`, `height`, `position`, `stream_source`, `color`
 - `Row`: `id`, `height`, `spacing` (when used), `background`, then indented children
+- `Column`, `Grid`, `Overlay`: `id`, `width`, `height`, `columns` (`Grid`), `requirement`, `spacing`,
+  `align`, `distribute` or `valign`, `background`, then indented children
 - `Label`: `id`, `width`, `height`, `position`, `text`, `color`
 - `Clock`: `id`, `width`, `height`, `position`, `format`
 - `NumericDisplay`: `id`, `width`, `height`, `position`, `requirement`, `template`, `source`, `color`

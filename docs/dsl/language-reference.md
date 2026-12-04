@@ -79,6 +79,76 @@ Screen NeuroSense500 {
 }
 ```
 
+## Nested containers: `Column`, `Grid`, `Overlay` (local extensions)
+
+`Column`, `Grid` and `Overlay` are TrustSC extensions
+([ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md)), resolved entirely at build
+time. The committed screen
+[`container_layout.medui`](../../examples/container_layout/container_layout.medui) uses all three;
+this is its shape, shortened:
+
+```text
+Screen ContainerLayout {
+    layout: Vertical { spacing: 8px; padding: 8px; }
+    surface: 528px, 400px;
+
+    Column {
+        id: panel;
+        width: Fill;
+        height: Fill;
+        spacing: 8px;
+        align: Center;
+        Grid {
+            id: tiles;
+            width: Fill;
+            height: 168px;
+            columns: 2;
+            align: Center;
+            Image {
+                id: tile-a;
+                width: 144px;
+                height: 48px;
+                source: img("LOGO-ACME");
+            }
+        }
+        Overlay {
+            id: badge;
+            width: 300px;
+            height: 100px;
+            align: End;
+            valign: Bottom;
+            Image {
+                id: badge-back;
+                width: 144px;
+                height: 48px;
+                source: img("LOGO-ACME");
+            }
+        }
+    }
+}
+```
+
+Nesting:
+
+- containers hold leaves and containers, at most four enclosing each other (`Row` included, the
+  screen's `layout:` not counted); a `Row` cannot be inside a `Row` at any distance
+- containers need a `Vertical` screen; a `Row` below another container has no `width` and takes the
+  width its parent offers
+- only different children of an `Overlay` (and what they contain) may overlap; a background may lie
+  under the nodes drawn after it
+
+Alignment, with integer arithmetic that leaves any remainder unused:
+
+| Field | Container | Values (default first) |
+|---|---|---|
+| `align` | `Column`, `Grid`, `Overlay` | `Start`, `Center`, `End` |
+| `distribute` | `Column` | `Start`, `Center`, `End`, `SpaceBetween` |
+| `valign` | `Overlay` | `Top`, `Center`, `Bottom` |
+
+A child's `width: Fill` or `height: Fill` takes what its container offers: a share of the free
+length along a `Column` or `Row`, the whole cell of a `Grid`, the whole box of an `Overlay`. A child
+that does not fit is `MEDUI-E051`.
+
 ## `SignalTrace` (ADR-018)
 
 ```text

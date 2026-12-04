@@ -6,7 +6,7 @@
       "name": "comment.line.double-slash.medui"
     },
     {
-      "match": "\\b(Screen|Row|Vertical|Horizontal|CriticalButton|Button|VulkanViewport|SignalTrace|Label|Clock|NumericDisplay|StatusIndicator|Image|TextInput)\\b",
+      "match": "\\b(Screen|Row|Column|Grid|Overlay|Vertical|Horizontal|CriticalButton|Button|VulkanViewport|SignalTrace|Label|Clock|NumericDisplay|StatusIndicator|Image|TextInput)\\b",
       "name": "entity.name.tag.medui"
     },
     {
@@ -14,8 +14,12 @@
       "name": "meta.annotation.medui"
     },
     {
-      "match": "\\b(id|width|height|position|spacing|padding|label|text|source|states|colors|format|color|on_press|layout|surface|requirement|stream_source|background|template|max_length|charset)\\b",
+      "match": "\\b(id|width|height|position|spacing|padding|label|text|source|states|colors|format|color|on_press|layout|surface|requirement|stream_source|background|template|max_length|charset|columns|align|distribute|valign)\\b",
       "name": "entity.other.attribute-name.medui"
+    },
+    {
+      "match": "(?<=\\b(?:align|distribute|valign):\\s)(?:Start|Center|End|SpaceBetween|Top|Bottom)\\b",
+      "name": "constant.language.alignment.medui"
     },
     {
       "match": "\\b\\d+px\\b|Fill",

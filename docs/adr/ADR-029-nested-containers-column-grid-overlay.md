@@ -28,6 +28,15 @@ Delivered so far (2026-12-04, #106): the rules of §6, which replace that refusa
 component follows is now `MEDUI-E010`, and several annotations on one component add up, as in the
 reference; before, both were dropped without a diagnostic.
 
+Delivered so far (2026-12-04, #107): the committed screen `examples/container_layout`, with its
+screen package, `verification.json`, a pixel test and its CI lines; the component dictionary,
+language reference, style guide, Studio and editor grammar. Unlike in the reference's fixture,
+`badge-mark` does not overlap `badge-back`: it would fail the `golden_bounds` limit of §8. No
+committed screen therefore overlaps two non-panel nodes; paint order under overlap rests on the
+tests of #105. A container background holding another background needed version 2 of the
+chrome-colour observation profile
+([ADR-026](ADR-026-locally-versioned-observation-profiles.md)).
+
 It extends the closed widget set of [ADR-015](ADR-015-widget-organization-principles.md) inside the
 build-time boundary of [ADR-008](ADR-008-deterministic-medui-dsl-boundary.md), and amends the paint
 order of [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) §3, which
