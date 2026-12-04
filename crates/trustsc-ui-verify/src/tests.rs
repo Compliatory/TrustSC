@@ -423,7 +423,10 @@ fn ink_containment_allows_ink_that_belongs_to_an_adjacent_node() {
     let node_c = CompiledNode {
         id: "node-c",
         bounds: Rect { x: 80, y: 30, width: 50, height: 50 },
-        kind: CompiledNodeKind::Panel(PanelSpec { color_token: "Theme.Colors.Neutral" }),
+        kind: CompiledNodeKind::Label(LabelSpec {
+            text_key: "STR-TITLE",
+            color_token: "Theme.Colors.Title",
+        }),
     };
     let mut builder = FrameBuilder::new(200, 100, BACKGROUND);
     builder.fill_rect(node_a.bounds, [200, 200, 200, 255]);
@@ -438,6 +441,73 @@ fn ink_containment_allows_ink_that_belongs_to_an_adjacent_node() {
         CheckPayload::InkContainment { outside_ink_pixels } => assert_eq!(outside_ink_pixels, 0),
         other => panic!("expected InkContainment payload, got {other:?}"),
     }
+}
+
+/// A label and its neighbour, both on one panel painted with its theme colour.
+fn two_labels_on_a_panel() -> ([CompiledNode; 3], FrameBuilder) {
+    let label = |id, x| CompiledNode {
+        id,
+        bounds: Rect { x, y: 30, width: 50, height: 20 },
+        kind: CompiledNodeKind::Label(LabelSpec {
+            text_key: "STR-TITLE",
+            color_token: "Theme.Colors.Title",
+        }),
+    };
+    let panel = CompiledNode {
+        id: "panel",
+        bounds: Rect { x: 10, y: 10, width: 150, height: 70 },
+        kind: CompiledNodeKind::Panel(PanelSpec { color_token: "Theme.Colors.TopbarBackground" }),
+    };
+    let fill = resolve_color_token("Theme.Colors.TopbarBackground")
+        .unwrap()
+        .map(|component| (component * 255.0 + 0.5).floor() as u8);
+    let mut builder = FrameBuilder::new(200, 100, BACKGROUND);
+    builder.fill_rect(panel.bounds, fill);
+    ([panel, label("label", 30), label("neighbour", 82)], builder)
+}
+
+fn outside_ink(nodes: &[CompiledNode], builder: &FrameBuilder) -> (CheckOutcome, u32) {
+    let expectations = FrameExpectations::new(BACKGROUND);
+    let result = ink_containment_check(&nodes[1], nodes, &builder.frame(), &expectations, None);
+    match result.payload {
+        CheckPayload::InkContainment { outside_ink_pixels } => (result.outcome, outside_ink_pixels),
+        other => panic!("expected InkContainment payload, got {other:?}"),
+    }
+}
+
+#[test]
+fn ink_containment_does_not_count_the_enclosing_panel_s_own_fill() {
+    let (nodes, builder) = two_labels_on_a_panel();
+    assert_eq!(outside_ink(&nodes, &builder), (CheckOutcome::Pass, 0));
+}
+
+#[test]
+fn ink_containment_fails_on_text_spilling_onto_an_enclosing_panel() {
+    let (nodes, mut builder) = two_labels_on_a_panel();
+    // Crosses the label's right edge (x = 80) by two columns, short of the neighbour at 82.
+    builder.fill_rect(Rect { x: 70, y: 35, width: 12, height: 3 }, [240, 245, 255, 255]);
+    assert_eq!(outside_ink(&nodes, &builder), (CheckOutcome::Fail, 6));
+}
+
+#[test]
+fn ink_containment_does_not_count_a_neighbour_s_own_ink_on_a_panel() {
+    let (nodes, mut builder) = two_labels_on_a_panel();
+    builder.fill_rect(Rect { x: 82, y: 35, width: 6, height: 3 }, [240, 245, 255, 255]);
+    assert_eq!(outside_ink(&nodes, &builder), (CheckOutcome::Pass, 0));
+}
+
+#[test]
+fn ink_containment_counts_ink_on_a_neighbouring_panel() {
+    let (mut nodes, mut builder) = two_labels_on_a_panel();
+    // The neighbour is now a panel: its fill is ground, other ink on it is not.
+    nodes[2].kind = CompiledNodeKind::Panel(PanelSpec { color_token: "Theme.Colors.Neutral" });
+    let fill = resolve_color_token("Theme.Colors.Neutral")
+        .unwrap()
+        .map(|component| (component * 255.0 + 0.5).floor() as u8);
+    builder.fill_rect(nodes[2].bounds, fill);
+    assert_eq!(outside_ink(&nodes, &builder), (CheckOutcome::Pass, 0));
+    builder.fill_rect(Rect { x: 82, y: 35, width: 1, height: 1 }, [240, 245, 255, 255]);
+    assert_eq!(outside_ink(&nodes, &builder), (CheckOutcome::Fail, 1));
 }
 
 // ---- ColorHash --------------------------------------------------------------------------------

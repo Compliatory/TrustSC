@@ -42,7 +42,7 @@ An observation profile is a pair of a string `id` and a positive integer `versio
 | Check (`CheckKind`) | Report `kind` | Profile | Shared rule |
 |---|---|---|---|
 | `GoldenBounds` | `golden_bounds` | `trustsc.local/ink-in-bounds` v1 | none |
-| `InkContainment` | `ink_containment` | `trustsc.local/ink-containment` v1 | none |
+| `InkContainment` | `ink_containment` | `trustsc.local/ink-containment` v2 (§2.3) | none |
 | `ColorHash` | `color_hash` | `trustsc.local/raw-image-digest` v1 | none |
 | `ChromeColor` | `chrome_color` | `trustsc.local/chrome-colour` v2 (§2.5) | none |
 | `TextPresence` | `text_presence` | `trustsc.local/glyph-area-coverage` v2 (§2.6) | none |
@@ -90,6 +90,8 @@ Applies to each golden reference whose `cv_checks` include `Bounds`.
 Payload: the golden rectangle, the measured ink rectangle or `null`, and the `contained` flag.
 
 #### 2.3 `trustsc.local/ink-containment` v1
+
+Version 1; the build runs version 2 (amendment for #170 below).
 
 Applies to every compiled node except `Panel`.
 
@@ -390,9 +392,10 @@ This is engineering traceability, not a certification or validation claim.
 ## Known limits of version 1
 
 The limits of the ground-based checks are stated in §7. For the six checks of §2, recording the arithmetic shows where a check is weaker than its name suggests. Version 1 records
-these as they are; changing any of them is a new version.
+these as they are; changing any of them is a new version. The first limit below is removed by
+`ink-containment` version 2 (amendment for #170).
 
-- `ink-containment` ignores every pixel inside another node's rectangle, `Panel` underlays included.
+- `ink-containment` v1 ignores every pixel inside another node's rectangle, `Panel` underlays included.
   A node surrounded by a panel therefore cannot fail it for ink spilling onto that panel, which
   narrows the no-overflow argument of ADR-016 §2.
 - `ink-in-bounds` passes a node that drew nothing.
@@ -437,6 +440,32 @@ one-line result recorded as version 1 keeps its meaning.
 [#109](https://github.com/Compliatory/TrustSC/issues/109) introduced the line count without a new
 version. A `text_presence` result of a run of more than one line, produced by a build between that
 change and this amendment, is labelled version 1 but was computed as version 2.
+
+Amendment for #170, `trustsc.local/ink-containment` version 2. It is version 1 (§2.3) with step 2
+replaced by:
+
+2. Count each present pixel of the region that is outside the node's bounds, is not inside the
+   bounds of any **non-`Panel`** node with a different id, and is ink against its local background
+   (§2.1). Outside those bounds the local background is the colour of the last `Panel`, in node
+   order, that contains the point and whose token resolves, else the clear colour.
+
+Applicability, the 8 pixel window, the ink threshold, the pass rule and the payload are version 1.
+Version 2 counts every pixel version 1 counts, since a pixel outside every other node lies on no
+panel and is compared with the clear colour as before. A version 2 pass is therefore also a version 1
+pass on the same inputs, so version 1 is not run beside it. A version 1 result keeps the meaning of
+§2.3.
+
+A node alone is not captured: the compiled screen already says which colour a panel paints, and
+other content is left out by its rectangle. This leaves these limits:
+
+- ink inside the rectangle of another non-`Panel` node is still ignored, so a spill into an abutting
+  node is invisible;
+- ink beyond the 8 pixel window is not seen;
+- ink within 8 of the panel's colour is not ink;
+- a neighbour's own ink drawn outside the neighbour's rectangle is counted against this node too,
+  now on a panel as it already was on the clear colour.
+
+Version 2 maps to no shared rule, for the reasons of §3 other than the ignored panels.
 
 ### Audit of every predicate against its published definition (#72)
 

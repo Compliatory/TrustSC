@@ -599,12 +599,11 @@ fn text_contrast_result(
     }
 }
 
-/// Zero ink pixels outside `node`'s own bounds within a margin, except pixels that fall inside
-/// another node's bounds (adjacent nodes are legal — ADR-014 already guarantees disjoint bounds,
-/// so an ink pixel inside another node's box is that node's own content, not overflow from this
-/// one). Algorithm: scan `node.bounds` expanded by [`CONTAINMENT_MARGIN`], skip pixels inside
-/// `node.bounds` itself, skip pixels inside any other node's bounds, and count any remaining ink
-/// pixel as a containment violation.
+/// Zero ink pixels outside `node`'s own bounds within [`CONTAINMENT_MARGIN`]
+/// (`trustsc.local/ink-containment` version 2, ADR-026). Pixels inside the bounds of another node
+/// that is not a [`Panel`](CompiledNodeKind::Panel) are that node's own content and are skipped.
+/// Every other pixel, one on a panel included, is compared with the fill of the last panel holding
+/// it, else the clear colour, so that content spilling onto a surrounding panel is counted.
 pub(crate) fn ink_containment_check(
     node: &CompiledNode,
     all_nodes: &[CompiledNode],
@@ -612,7 +611,7 @@ pub(crate) fn ink_containment_check(
     expectations: &FrameExpectations,
     requirement_id: Option<String>,
 ) -> CheckResult {
-    let background = expectations.background_rgba();
+    let clear = expectations.background_rgba();
     let region = expand_and_clamp(node.bounds, CONTAINMENT_MARGIN, frame.width, frame.height);
 
     let mut outside_ink_pixels: u32 = 0;
@@ -624,13 +623,12 @@ pub(crate) fn ink_containment_check(
             let Some(pixel) = frame.pixel(x, y) else {
                 continue;
             };
-            if !is_ink(pixel, background) {
-                continue;
-            }
-            let inside_other_node = all_nodes
-                .iter()
-                .any(|other| other.id != node.id && point_in_rect(x, y, other.bounds));
-            if !inside_other_node {
+            let inside_other_content = all_nodes.iter().any(|other| {
+                other.id != node.id
+                    && !matches!(other.kind, CompiledNodeKind::Panel(_))
+                    && point_in_rect(x, y, other.bounds)
+            });
+            if !inside_other_content && is_ink(pixel, local_background_at(x, y, all_nodes, clear)) {
                 outside_ink_pixels += 1;
             }
         }
