@@ -11,7 +11,7 @@
 //! wave W6's offscreen renderer hooks into via `on_capture`; this runner only guarantees the
 //! capture happens against the same settled state a real redraw would see.
 
-use crate::input::{FrameEvents, WidgetEvent};
+use crate::input::{AppDirective, FrameEvents, WidgetEvent};
 use crate::realtime::FrameInputs;
 
 /// The wall-clock date/time a scenario pins for `Clock` nodes. Carried through to the trace for
@@ -111,9 +111,10 @@ impl ScenarioScript {
             let line = match *step {
                 ScenarioStep::Event(event) => match event {
                     WidgetEvent::ButtonPressed { source } => format!("button_pressed {source:?}"),
-                    WidgetEvent::CriticalButtonPressed { node_id, action } => {
-                        format!("critical_button_pressed {node_id:?} {action:?}")
-                    }
+                    WidgetEvent::CriticalAction(trace) => format!(
+                        "critical_action {:?} {:?} {:?} {}",
+                        trace.node_id, trace.requirement, trace.event, trace.sequence
+                    ),
                     WidgetEvent::CharTyped { source, character } => {
                         format!("char_typed {source:?} {character:?}")
                     }
@@ -171,6 +172,9 @@ pub struct ScenarioTrace {
     /// Labels of `Capture` steps, in script order — wave W6's offscreen harness walks this to
     /// know which named frames to render, without re-deriving it from `steps`.
     pub capture_labels: Vec<&'static str>,
+    /// The input closure returned [`AppDirective::RequestStop`]. As in the windowed loop, that
+    /// update completes and no other runs: a later step that needs one fails.
+    pub stop_requested: bool,
 }
 
 /// Replays `script` against the application's own registered closures with no GPU and no
@@ -195,6 +199,11 @@ pub struct ScenarioTrace {
 /// window filling up one sample per frame) forward by an exact count, which a scenario cannot
 /// express through `Event`/`Expect*` alone since those only ever settle *one* frame.
 ///
+/// **Stop requests.** Once the input closure returns [`AppDirective::RequestStop`], the update it
+/// ran in completes (so later `Expect*`/`Capture` steps may still read it) and no further update
+/// runs. A later step needing one — an `Event` or an `Advance` — fails, and so does every check
+/// after it.
+///
 /// `capture` steps carry no pass/fail of their own; `on_capture` is invoked with the step's label
 /// and the settled `FrameInputs` so a caller (a test, or wave W6's offscreen renderer) can inspect
 /// or render at that point.
@@ -202,7 +211,7 @@ pub fn run_scenario(
     script: &ScenarioScript,
     events: &mut FrameEvents,
     frame_inputs: &mut FrameInputs,
-    input_closure: &mut dyn FnMut(&mut FrameEvents, &mut FrameInputs),
+    input_closure: &mut dyn FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective,
     realtime_closure: &mut dyn FnMut(&mut FrameInputs),
     mut on_capture: impl FnMut(&str, &FrameInputs),
 ) -> ScenarioTrace {
@@ -212,8 +221,28 @@ pub fn run_scenario(
     // A frame must settle before the very first expectation/capture even when no `Event` step
     // precedes it (asserting the screen's initial state), so this starts true.
     let mut needs_frame = true;
+    let mut stop_requested = false;
 
     for (index, step) in script.steps.iter().enumerate() {
+        // A step that would need an update after the stop request cannot be replayed.
+        let needs_update = match step {
+            ScenarioStep::Event(_) => true,
+            ScenarioStep::Advance { frames } => *frames > 0,
+            _ => needs_frame,
+        };
+        if stop_requested && needs_update {
+            passed = false;
+            // What follows a refused step would read a state the script did not ask for.
+            needs_frame = true;
+            steps.push(StepTrace {
+                index,
+                description: format!("{step:?}"),
+                expected: None,
+                observed: Some(STOPPED.to_string()),
+                passed: false,
+            });
+            continue;
+        }
         match *step {
             ScenarioStep::Event(event) => {
                 // FrameEvents is a bounded queue (ADR-015): a dropped event must fail the step
@@ -239,20 +268,26 @@ pub fn run_scenario(
                 // order) by forcing needs_frame = true before every iteration, so Advance can't
                 // silently drift from the normal Expect*/Capture settling semantics if that order
                 // ever changes.
-                for _ in 0..frames {
+                let mut ran = 0;
+                while ran < frames && !stop_requested {
                     needs_frame = true;
-                    settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+                    stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+                    ran += 1;
                 }
+                let complete = ran == frames;
+                // The state after a cut-short advance is not the scripted one: refuse its checks.
+                needs_frame |= !complete;
+                passed &= complete;
                 steps.push(StepTrace {
                     index,
                     description: format!("advance frames={frames}"),
                     expected: None,
-                    observed: None,
-                    passed: true,
+                    observed: (!complete).then(|| format!("{STOPPED} after {ran} frames")),
+                    passed: complete,
                 });
             }
             ScenarioStep::ExpectText { source, value } => {
-                settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
                 let observed = frame_inputs.text(source).map(str::to_string);
                 let step_passed = observed.as_deref() == Some(value);
                 passed &= step_passed;
@@ -265,7 +300,7 @@ pub fn run_scenario(
                 });
             }
             ScenarioStep::ExpectStatus { source, value } => {
-                settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
                 let observed = frame_inputs.status_index(source);
                 let step_passed = observed == Some(value);
                 passed &= step_passed;
@@ -278,7 +313,7 @@ pub fn run_scenario(
                 });
             }
             ScenarioStep::ExpectNumber { source, value } => {
-                settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
                 let observed = frame_inputs.number(source);
                 let step_passed = observed == Some(value);
                 passed &= step_passed;
@@ -291,7 +326,7 @@ pub fn run_scenario(
                 });
             }
             ScenarioStep::Capture { label } => {
-                settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
                 on_capture(label, frame_inputs);
                 capture_labels.push(label);
                 steps.push(StepTrace {
@@ -310,25 +345,30 @@ pub fn run_scenario(
         steps,
         passed,
         capture_labels,
+        stop_requested,
     }
 }
+
+const STOPPED: &str = "not replayed: the application requested a stop";
 
 /// Runs exactly one frame (input closure, then realtime closure — ADR-015 order) when
 /// `*needs_frame` is set, then clears the flag. A no-op when the current state is already
 /// settled, which is what lets consecutive `Expect*`/`Capture` steps share one frame's output.
+/// Returns `true` when that frame asked for a stop.
 fn settle_frame(
     needs_frame: &mut bool,
     events: &mut FrameEvents,
     frame_inputs: &mut FrameInputs,
-    input_closure: &mut dyn FnMut(&mut FrameEvents, &mut FrameInputs),
+    input_closure: &mut dyn FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective,
     realtime_closure: &mut dyn FnMut(&mut FrameInputs),
-) {
+) -> bool {
     if !*needs_frame {
-        return;
+        return false;
     }
-    input_closure(events, frame_inputs);
+    let directive = input_closure(events, frame_inputs);
     realtime_closure(frame_inputs);
     *needs_frame = false;
+    directive == AppDirective::RequestStop
 }
 
 #[cfg(test)]
@@ -414,6 +454,7 @@ mod tests {
                 patient_id.apply(&event);
             }
             frame.set_text("PATIENT_ID", patient_id.as_str()).expect("PATIENT_ID wiring");
+            AppDirective::Continue
         };
         let mut realtime = move |frame: &mut FrameInputs| {
             realtime_calls_for_closure.set(realtime_calls_for_closure.get() + 1);
@@ -466,6 +507,7 @@ mod tests {
                     frame.set_text(source, &current).expect("PATIENT_ID wiring");
                 }
             }
+            AppDirective::Continue
         };
         let mut realtime = |frame: &mut FrameInputs| {
             frame.set_status("MONITOR_STATUS", 1).expect("MONITOR_STATUS wiring");
@@ -510,7 +552,7 @@ mod tests {
         let realtime_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
         let realtime_calls_for_closure = std::rc::Rc::clone(&realtime_calls);
 
-        let mut input = |_events: &mut FrameEvents, _frame: &mut FrameInputs| {};
+        let mut input = |_events: &mut FrameEvents, _frame: &mut FrameInputs| AppDirective::Continue;
         let mut realtime = move |frame: &mut FrameInputs| {
             let tick = realtime_calls_for_closure.get() + 1;
             realtime_calls_for_closure.set(tick);
@@ -595,7 +637,7 @@ mod tests {
 
         // Neither closure runs: with no Expect*/Capture step in the script, settle_frame is
         // never called, so both Event steps push directly into the still-full queue.
-        let mut input = |_events: &mut FrameEvents, _frame: &mut FrameInputs| {};
+        let mut input = |_events: &mut FrameEvents, _frame: &mut FrameInputs| AppDirective::Continue;
         let mut realtime = |_frame: &mut FrameInputs| {};
 
         let script = ScenarioScript {
@@ -624,5 +666,82 @@ mod tests {
             trace.steps[1].observed.as_deref(),
             Some("dropped: FrameEvents queue is full")
         );
+    }
+
+    #[test]
+    fn a_stop_that_cuts_an_advance_short_refuses_the_checks_after_it() {
+        const SCRIPT: ScenarioScript = ScenarioScript {
+            id: "cut-short",
+            requirement_ids: &[],
+            clock: ScenarioClock { year: 2026, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0 },
+            steps: &[
+                ScenarioStep::Advance { frames: 3 },
+                ScenarioStep::ExpectStatus { source: "MONITOR_STATUS", value: 0 },
+                ScenarioStep::Capture { label: "partial" },
+            ],
+        };
+        let bindings = bindings();
+        let mut frame_inputs = FrameInputs::from_bindings(&bindings).expect("frame inputs");
+        let trace = run_scenario(
+            &SCRIPT,
+            &mut FrameEvents::new(),
+            &mut frame_inputs,
+            &mut |_, _| AppDirective::RequestStop,
+            &mut |_| {},
+            |_, _| panic!("nothing to capture"),
+        );
+        assert!(trace.steps.iter().all(|step| !step.passed));
+        assert!(trace.capture_labels.is_empty());
+    }
+
+    #[test]
+    fn a_halt_stops_the_replay_only_when_the_application_asks() {
+        use crate::input::ActionTrace;
+        const HALT: ScenarioStep = ScenarioStep::Event(WidgetEvent::CriticalAction(ActionTrace {
+            node_id: "halt",
+            requirement: "REQ-TEST-001",
+            event: crate::SystemEvent::TriggerHalt,
+            sequence: 1,
+        }));
+        const SCRIPT: ScenarioScript = ScenarioScript {
+            id: "halt",
+            requirement_ids: &[],
+            clock: ScenarioClock { year: 2026, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0 },
+            steps: &[
+                HALT,
+                ScenarioStep::Capture { label: "halted" },
+                ScenarioStep::Advance { frames: 2 },
+                ScenarioStep::Capture { label: "after" },
+            ],
+        };
+        let bindings = bindings();
+        for (answer, updates) in [(AppDirective::Continue, 3), (AppDirective::RequestStop, 1)] {
+            let mut frame_inputs = FrameInputs::from_bindings(&bindings).expect("frame inputs");
+            let mut ran = 0;
+            let mut input = |events: &mut FrameEvents, _frame: &mut FrameInputs| {
+                let halted = events
+                    .drain()
+                    .any(|event| matches!(event, WidgetEvent::CriticalAction(_)));
+                if halted { answer } else { AppDirective::Continue }
+            };
+            let trace = run_scenario(
+                &SCRIPT,
+                &mut FrameEvents::new(),
+                &mut frame_inputs,
+                &mut input,
+                &mut |_| ran += 1,
+                |_, _| {},
+            );
+            let stops = answer == AppDirective::RequestStop;
+            assert_eq!(ran, updates);
+            assert_eq!(trace.stop_requested, stops);
+            assert_eq!(trace.passed, !stops);
+            // The update the stop was asked in still settles and can be captured.
+            assert!(trace.steps[1].passed);
+            if stops {
+                assert_eq!(trace.capture_labels, ["halted"]);
+                assert!(!trace.steps[2].passed && !trace.steps[3].passed);
+            }
+        }
     }
 }

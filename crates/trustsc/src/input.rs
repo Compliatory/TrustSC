@@ -156,6 +156,39 @@ impl SurfaceMapping {
     }
 }
 
+/// One critical activation, handed to the application to execute (ADR-027 §8).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ActionTrace<'a> {
+    pub node_id: &'a str,
+    /// The control's requirement; never empty, since an untraced critical control is refused.
+    pub requirement: &'a str,
+    pub event: SystemEvent,
+    /// Position among the critical activations of this run: starts at 1, increases by one and
+    /// stops at `u64::MAX`.
+    pub sequence: u64,
+}
+
+/// What the application's input closure asks of the loop that runs it (ADR-027 §8).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use]
+pub enum AppDirective {
+    Continue,
+    /// Finish the current update, then stop the loop. This stops the presentation loop only; what
+    /// a halt means for the device is the integrator's.
+    RequestStop,
+}
+
+/// The node ids of the screen's `CriticalButton`s declaring `TriggerHalt`. A host that cannot
+/// deliver their activations to the application must refuse the screen.
+pub fn trigger_halt_nodes(screen: &CompiledScreenPackage) -> impl Iterator<Item = &str> {
+    screen.nodes.iter().filter_map(|node| match node.kind {
+        CompiledNodeKind::CriticalButton(spec) if spec.on_press == SystemEvent::TriggerHalt => {
+            Some(node.id)
+        }
+        _ => None,
+    })
+}
+
 /// One operator interaction, delivered to the application by `source` key (the same keying
 /// discipline as `FrameInputs`). `CaretMoved` carries the *target* caret position; consumers
 /// clamp it to their buffer length, so `Home`/`End` need no dedicated variants (position `0` /
@@ -164,13 +197,9 @@ impl SurfaceMapping {
 pub enum WidgetEvent {
     /// A `Button` was pressed and released inside its bounds.
     ButtonPressed { source: &'static str },
-    /// A `CriticalButton` was pressed and released. The windowed adapter dispatches
-    /// `TriggerHalt` itself (audited orderly shutdown) and does not forward it, so an application
-    /// only ever observes `NoOp` here.
-    CriticalButtonPressed {
-        node_id: &'static str,
-        action: SystemEvent,
-    },
+    /// A `CriticalButton` was pressed and released (ADR-027 §8). `NoOp` and `TriggerHalt` both
+    /// arrive here; the toolkit executes neither.
+    CriticalAction(ActionTrace<'static>),
     /// A printable character was typed into the focused `TextInput`.
     CharTyped {
         source: &'static str,
@@ -518,6 +547,8 @@ pub struct InputResolver {
     /// Predicted length of each source edited in the batch being resolved, whose echo is
     /// therefore stale if focus comes back to it.
     pending: Vec<(&'static str, u16)>,
+    /// Critical activations emitted since construction (saturating).
+    critical_sequence: u64,
 }
 
 impl InputResolver {
@@ -530,6 +561,7 @@ impl InputResolver {
             text_length: 0,
             // One entry per edited source: a default batch cannot edit more.
             pending: Vec::with_capacity(DEFAULT_FRAME_EVENT_CAPACITY),
+            critical_sequence: 0,
         }
     }
 
@@ -680,12 +712,19 @@ impl InputResolver {
                     Ok(Some(PressTarget::Button {
                         node_id, source, ..
                     })) => (node_id, Some(WidgetEvent::ButtonPressed { source })),
-                    Ok(Some(PressTarget::Critical { node_id, event, .. })) => (
+                    Ok(Some(PressTarget::Critical {
                         node_id,
-                        Some(WidgetEvent::CriticalButtonPressed {
+                        requirement,
+                        event,
+                    })) => (
+                        node_id,
+                        Some(WidgetEvent::CriticalAction(ActionTrace {
                             node_id,
-                            action: event,
-                        }),
+                            requirement,
+                            event,
+                            // Counted below, only if the release activates.
+                            sequence: self.critical_sequence.saturating_add(1),
+                        })),
                     ),
                     Ok(_) => ("", None),
                     Err(error) => {
@@ -695,6 +734,9 @@ impl InputResolver {
                 };
                 if self.latch.release(node_id) && !suppressed {
                     if let Some(activation) = activation {
+                        if let WidgetEvent::CriticalAction(trace) = activation {
+                            self.critical_sequence = trace.sequence;
+                        }
                         emit(Resolution::Widget(activation));
                     }
                 }
@@ -1528,12 +1570,55 @@ mod tests {
                 Session::new(screen(vec![critical("halt", BUTTON, "REQ-1", action)]));
             assert_eq!(
                 session.run(&[down(2, 2), up(2, 2)]),
-                [Resolution::Widget(WidgetEvent::CriticalButtonPressed {
-                    node_id: "halt",
-                    action,
-                })]
+                [traced(action, 1)]
             );
         }
+    }
+
+    fn traced(event: SystemEvent, sequence: u64) -> Resolution {
+        Resolution::Widget(WidgetEvent::CriticalAction(ActionTrace {
+            node_id: "halt",
+            requirement: "REQ-1",
+            event,
+            sequence,
+        }))
+    }
+
+    #[test]
+    fn only_an_emitted_critical_activation_advances_the_sequence() {
+        let mut session = Session::new(screen(vec![
+            critical("halt", BUTTON, "REQ-1", SystemEvent::TriggerHalt),
+            button("button", rect(20, 0, 10, 10)),
+        ]));
+        let press = [down(2, 2), up(2, 2)];
+        assert_eq!(session.run(&press), [traced(SystemEvent::TriggerHalt, 1)]);
+        // An ordinary press yields its source and no trace; an abandoned critical one nothing.
+        assert_eq!(session.run(&[down(22, 2), up(22, 2)]), [PRESSED]);
+        assert_eq!(session.run(&[down(2, 2), up(22, 2)]), []);
+        assert_eq!(session.run(&press), [traced(SystemEvent::TriggerHalt, 2)]);
+        assert_eq!(
+            session.run(&[down(2, 2), up(2, 2), down(2, 2), up(2, 2)]),
+            [
+                traced(SystemEvent::TriggerHalt, 3),
+                traced(SystemEvent::TriggerHalt, 4)
+            ]
+        );
+        session.resolver.critical_sequence = u64::MAX - 1;
+        for _ in 0..2 {
+            assert_eq!(
+                session.run(&press),
+                [traced(SystemEvent::TriggerHalt, u64::MAX)]
+            );
+        }
+    }
+
+    #[test]
+    fn only_trigger_halt_controls_are_listed_as_needing_a_handler() {
+        let screen = screen(vec![
+            critical("note", BUTTON, "REQ-1", SystemEvent::NoOp),
+            critical("halt", rect(20, 0, 10, 10), "REQ-1", SystemEvent::TriggerHalt),
+        ]);
+        assert_eq!(trigger_halt_nodes(screen).collect::<Vec<_>>(), ["halt"]);
     }
 
     #[test]

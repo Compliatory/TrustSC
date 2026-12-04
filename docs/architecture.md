@@ -87,6 +87,13 @@ SPIR-V shaders, the `eeg-demo` ML model), self-tests the MedUI Studio render bri
 - `tools/trustsc-font-baker/` is host-only authoring tooling; its SOUP dependencies stay outside the
   regulated runtime and outside any future Yocto target image.
 
+## Critical actions
+
+The toolkit resolves a press on a `CriticalButton` and traces it; it executes no device action. The
+application receives the trace and asks the adapter to stop if its own policy says so
+([ADR-027](adr/ADR-027-bounded-input-and-critical-action.md) §8,
+[safety-monitor contract](dsl/safety-monitor-contract.md#critical-actions-the-toolkit-traces-the-host-executes)).
+
 ## Safety-critical text rendering
 
 - Full Unicode, shaping, and bidi are handled offline for approved/localized strings.

@@ -158,8 +158,8 @@ pub struct ScreenBindings {
     /// `CriticalButton` faces, resolved the same way as `buttons` for rendering only. Kept in a
     /// separate list rather than folded into `buttons` because that list also drives the
     /// adapter's click hit-testing (ADR-015 §3): a `CriticalButton`'s press is dispatched through
-    /// its own framework-governed path (`WidgetEvent::CriticalButtonPressed`, resolved directly
-    /// from the compiled screen in the adapter), never as a generic `ButtonPressed`.
+    /// its own framework-governed path (`WidgetEvent::CriticalAction`, resolved from the compiled
+    /// screen by `InputResolver`), never as a generic `ButtonPressed`.
     pub critical_button_chrome: Vec<ButtonBinding>,
     pub text_inputs: Vec<TextInputBinding>,
 }

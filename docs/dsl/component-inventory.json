@@ -130,11 +130,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "A press resolves to a closed SystemEvent with occlusion, but the adapter executes TriggerHalt itself, and there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
-          "closedBy": [
-            "#84",
-            "#64"
-          ],
+          "note": "A press resolves to a traced critical action with occlusion that the host executes, but there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"

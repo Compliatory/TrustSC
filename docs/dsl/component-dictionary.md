@@ -28,6 +28,9 @@ Notes:
 - `requirement` is a TrustSC traceability extension used to keep the generated UI aligned with the existing governance path.
 - `label` must be `t("key")`.
 - `on_press` accepts the closed named values `NoOp` and `TriggerHalt`.
+- Both reach the application as `CriticalAction` with a trace; the toolkit executes neither, and a
+  screen declaring `TriggerHalt` needs an input closure to start
+  ([safety-monitor contract](safety-monitor-contract.md#critical-actions-the-toolkit-traces-the-host-executes)).
 
 ## `VulkanViewport`
 

@@ -18,6 +18,9 @@ mod offscreen;
 mod renderer;
 mod verify;
 
+/// The closure type [`App::with_input`] stores.
+type InputClosure = Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective>;
+
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -26,14 +29,14 @@ use std::{
 };
 
 use trustsc::input::{
-    CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FocusKind, FrameEvents, InputEvent, InputQueue,
+    ActionTrace, AppDirective, trigger_halt_nodes, CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FocusKind, FrameEvents, InputEvent, InputQueue,
     InputResolver, KeyCode, KeyKind, PointerKind, Resolution, SurfaceMapping, TextFields,
     WidgetEvent,
 };
 use trustsc::realtime::{ButtonBinding, FrameInputs, ScreenBindings, TextInputBinding};
 use trustsc::verify_scenario::ScenarioScript;
 use trustsc::{
-    screen_text::ScreenTextLayout, CompiledScreenPackage, Framework, GraphicsProfile, SystemEvent,
+    screen_text::ScreenTextLayout, CompiledScreenPackage, Framework, GraphicsProfile,
 };
 use renderer::{civil_from_unix, BoxError, VulkanRenderer};
 
@@ -87,7 +90,7 @@ pub struct App {
     scenario_verification_dir: Option<PathBuf>,
     locale: String,
     realtime: Option<Box<dyn FnMut(&mut FrameInputs)>>,
-    input: Option<Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>>,
+    input: Option<InputClosure>,
     scenarios: &'static [ScenarioScript],
     scenario_logic: Option<verify::ScenarioLogicFactory>,
 }
@@ -145,11 +148,35 @@ impl App {
     /// realtime closure: drain the [`FrameEvents`] queue, apply the drained events to your own
     /// state (typically a `TextInputModel` per text source), and echo text content back through
     /// [`FrameInputs::set_text`]. Without a closure, interaction events accumulate and are
-    /// dropped-and-counted once the bounded queue fills; existing `with_realtime` applications
-    /// compile and behave unchanged.
+    /// dropped-and-counted once the bounded queue fills — so [`run`](Self::run) refuses a screen
+    /// that declares `TriggerHalt` when no closure is registered.
+    ///
+    /// A critical activation arrives as [`WidgetEvent::CriticalAction`] (ADR-027 §8). The adapter
+    /// records an audit event and executes nothing: **`TriggerHalt` does not stop the loop unless
+    /// the closure returns [`AppDirective::RequestStop`]**, after which the current update
+    /// completes and the window closes.
+    ///
+    /// ```no_run
+    /// # fn app() -> trustsc_vulkan_winit::App { unimplemented!() }
+    /// use trustsc::{AppDirective, SystemEvent, WidgetEvent};
+    ///
+    /// app().with_input(|events, _inputs| {
+    ///     let mut directive = AppDirective::Continue;
+    ///     for event in events.drain() {
+    ///         if let WidgetEvent::CriticalAction(trace) = event {
+    ///             if trace.event == SystemEvent::TriggerHalt {
+    ///                 // Demonstrator behaviour, not a clinical policy: what a halt means for a
+    ///                 // device, and how it is executed and audited, is the integrator's.
+    ///                 directive = AppDirective::RequestStop;
+    ///             }
+    ///         }
+    ///     }
+    ///     directive
+    /// });
+    /// ```
     pub fn with_input(
         mut self,
-        closure: impl FnMut(&mut FrameEvents, &mut FrameInputs) + 'static,
+        closure: impl FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective + 'static,
     ) -> Self {
         self.input = Some(Box::new(closure));
         self
@@ -177,14 +204,14 @@ impl App {
         logic_factory: impl Fn() -> (I, R) + 'static,
     ) -> Self
     where
-        I: FnMut(&mut FrameEvents, &mut FrameInputs) + 'static,
+        I: FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective + 'static,
         R: FnMut(&mut FrameInputs) + 'static,
     {
         self.scenarios = scenarios;
         self.scenario_logic = Some(Box::new(move || {
             let (input, realtime) = logic_factory();
             (
-                Box::new(input) as Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>,
+                Box::new(input) as InputClosure,
                 Box::new(realtime) as Box<dyn FnMut(&mut FrameInputs)>,
             )
         }));
@@ -267,6 +294,9 @@ impl App {
     /// development preview**: the banner below is printed among the diagnostics and a
     /// `Runtime` audit event is recorded before anything renders, so every preview execution is
     /// self-documenting in the exported audit log. No governed validation is relaxed.
+    ///
+    /// Every mode first refuses a screen with a `TriggerHalt` control and no
+    /// [`with_input`](Self::with_input) closure: nothing could act on the halt (ADR-027 §8).
     pub fn run(mut self, options: RunOptions) -> Result<(), BoxError> {
         let exclusive_modes = [
             options.headless_smoke,
@@ -287,6 +317,20 @@ impl App {
         }
         if options.bake_verification && options.verify_ui.is_none() {
             return Err("--bake-verification requires --verify-ui".into());
+        }
+
+        if self.input.is_none() {
+            let halts: Vec<&str> = trigger_halt_nodes(self.screen).collect();
+            if !halts.is_empty() {
+                return Err(format!(
+                    "screen {} declares TriggerHalt on {} but no input closure is registered: the \
+                     toolkit does not execute a halt (ADR-027); register App::with_input, handle \
+                     WidgetEvent::CriticalAction and, to stop, return AppDirective::RequestStop",
+                    self.screen.screen_id,
+                    halts.join(", ")
+                )
+                .into());
+            }
         }
 
         let is_sc_preview =
@@ -551,7 +595,7 @@ fn run_windowed(
     bindings: ScreenBindings,
     mut frame_inputs: FrameInputs,
     mut realtime: Option<Box<dyn FnMut(&mut FrameInputs)>>,
-    mut input: Option<Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>>,
+    mut input: Option<InputClosure>,
     screen: &'static CompiledScreenPackage,
     mut framework: Framework,
     auto_close_after: Option<Duration>,
@@ -671,34 +715,27 @@ fn run_windowed(
                                 charsets: &input_charsets,
                             },
                             |resolution| match resolution {
-                                // Nothing after a halt is delivered.
-                                _ if halt.is_some() => {}
-                                // Framework-governed dispatch (ADR-015).
-                                Resolution::Widget(WidgetEvent::CriticalButtonPressed {
-                                    node_id,
-                                    action: SystemEvent::TriggerHalt,
-                                }) => halt = Some(node_id),
                                 Resolution::Widget(event) => {
-                                    events.push(event);
+                                    if let Some(trace) =
+                                        deliver(event, &mut framework, &mut events)
+                                    {
+                                        halt = Some(trace);
+                                    }
                                 }
                                 Resolution::Refused { x, y, error } => {
                                     eprintln!("press_refused x={x} y={y} error={error}");
                                 }
                             },
                         );
-                        if let Some(node_id) = halt {
-                            // The halt is audited evidence, then the loop exits in order.
-                            framework.record_runtime_event(format!(
-                                "critical button {node_id} pressed: trigger halt — orderly shutdown"
-                            ));
-                            println!("critical_halt node={node_id} (runtime audit event recorded)");
-                            report_input_drops(&interaction.queue, &events);
-                            shutdown_renderer(&mut renderer);
-                            event_loop_window_target.exit();
-                            return;
-                        }
-                        if let Some(input) = input.as_mut() {
-                            input(&mut events, &mut frame_inputs);
+                        let directive = input.as_mut().map_or(AppDirective::Continue, |input| {
+                            input(&mut events, &mut frame_inputs)
+                        });
+                        if let (Some(trace), AppDirective::Continue) = (halt, directive) {
+                            eprintln!(
+                                "critical_halt_not_requested node={} sequence={}: the application \
+                                 returned Continue and the loop keeps running",
+                                trace.node_id, trace.sequence
+                            );
                         }
                         resolver.resync(&EchoedFields {
                             frame_inputs: &frame_inputs,
@@ -735,6 +772,13 @@ fn run_windowed(
                             shutdown_renderer(&mut renderer);
                             event_loop_window_target.exit();
                         }
+                        // The update the application asked to stop in is complete.
+                        if directive == AppDirective::RequestStop {
+                            println!("application_requested_stop");
+                            report_input_drops(&interaction.queue, &events);
+                            shutdown_renderer(&mut renderer);
+                            event_loop_window_target.exit();
+                        }
                     }
                 }
                 _ => {}
@@ -759,6 +803,35 @@ fn run_windowed(
     }
 
     Ok(())
+}
+
+/// Queues one widget event for the application. A critical activation is recorded on the audit
+/// trail first (ADR-027 §8); nothing is executed. Returns the trace of a `TriggerHalt`.
+fn deliver(
+    event: WidgetEvent,
+    framework: &mut Framework,
+    events: &mut FrameEvents,
+) -> Option<ActionTrace<'static>> {
+    let WidgetEvent::CriticalAction(trace) = event else {
+        events.push(event);
+        return None;
+    };
+    let description = format!(
+        "critical action sequence={} node={} requirement={} event={:?}",
+        trace.sequence, trace.node_id, trace.requirement, trace.event
+    );
+    framework.record_runtime_event(description.clone());
+    println!("{description} (runtime audit event recorded)");
+    if !events.push(event) {
+        // Only an application that leaves events undrained gets here.
+        let lost = format!(
+            "critical action sequence={} not delivered: widget event queue full",
+            trace.sequence
+        );
+        eprintln!("{lost}");
+        framework.record_runtime_event(lost);
+    }
+    (trace.event == trustsc::SystemEvent::TriggerHalt).then_some(trace)
 }
 
 /// Surfaces the bounded queue's overflow counter at exit (ADR-015: a dropped burst is a
@@ -890,6 +963,133 @@ mod tests {
         queued(&mut interaction);
         interaction.primary_button(ElementState::Pressed);
         assert_eq!(queued(&mut interaction), []);
+    }
+
+    const HALT_SCREEN: CompiledScreenPackage =
+        critical_screen(&[critical_node(trustsc::SystemEvent::TriggerHalt)]);
+    const NOTE_SCREEN: CompiledScreenPackage =
+        critical_screen(&[critical_node(trustsc::SystemEvent::NoOp)]);
+
+    const fn critical_screen(nodes: &'static [trustsc::CompiledNode]) -> CompiledScreenPackage {
+        CompiledScreenPackage {
+            screen_id: "Critical",
+            layout: trustsc::LayoutSpec {
+                kind: trustsc::LayoutKind::Vertical,
+                spacing: 0,
+                padding: 0,
+            },
+            nodes,
+            golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
+        }
+    }
+
+    const fn critical_node(event: trustsc::SystemEvent) -> trustsc::CompiledNode {
+        trustsc::CompiledNode {
+            id: "halt",
+            bounds: trustsc::Rect {
+                x: 0,
+                y: 0,
+                width: 10,
+                height: 10,
+            },
+            kind: trustsc::CompiledNodeKind::CriticalButton(trustsc::CriticalButtonSpec {
+                requirement_id: "REQ-1",
+                text_key: "STR",
+                color_token: "Theme.Colors.PrimaryAction",
+                on_press: event,
+            }),
+        }
+    }
+
+    fn framework() -> Framework {
+        let device =
+            trustsc::DeviceContext::new("Acme", "Test", "test", "0.1.0", trustsc::SafetyClass::B)
+                .unwrap();
+        let id = trustsc::RequirementId::new("REQ-1").unwrap();
+        let mut compliance = trustsc::ComplianceProgram::new(device.clone());
+        compliance.add_requirement(
+            trustsc::Requirement::new(id.clone(), "Halt", "IEC62304-5.2", "Test").unwrap(),
+        );
+        compliance.add_verification(
+            trustsc::VerificationCase::new(
+                "VER-1",
+                id.clone(),
+                trustsc::VerificationMethod::Test,
+                "Test",
+            )
+            .unwrap(),
+        );
+        trustsc::FrameworkBuilder::new()
+            .with_device(device)
+            .with_compliance(compliance)
+            .with_ui(trustsc::UiSdkConfig::vulkan_class_b(800, 480, 16))
+            .add_component(
+                trustsc::UiComponent::new(
+                    "screen-main",
+                    "Test",
+                    vec![id],
+                )
+                .unwrap(),
+            )
+            .build()
+            .expect("framework")
+    }
+
+    #[test]
+    fn a_halt_screen_without_an_input_closure_is_refused_at_startup() {
+        let smoke = || RunOptions {
+            headless_smoke: true,
+            ..RunOptions::default()
+        };
+        let refusal = App::new(framework(), &HALT_SCREEN)
+            .run(smoke())
+            .expect_err("nothing could act on the halt");
+        assert!(refusal.to_string().contains("TriggerHalt on halt"), "{refusal}");
+        // The windowed mode is refused before any window is created.
+        assert!(
+            App::new(framework(), &HALT_SCREEN)
+                .run(RunOptions::default())
+                .is_err()
+        );
+        App::new(framework(), &HALT_SCREEN)
+            .with_input(|_, _| AppDirective::Continue)
+            .run(smoke())
+            .expect("a registered closure is accepted");
+        App::new(framework(), &NOTE_SCREEN)
+            .run(smoke())
+            .expect("NoOp needs no closure");
+    }
+
+    #[test]
+    fn every_critical_activation_is_audited_then_queued_and_never_executed() {
+        let mut framework = framework();
+        let mut events = FrameEvents::with_capacity(2);
+        for (sequence, event) in [
+            (1, trustsc::SystemEvent::NoOp),
+            (2, trustsc::SystemEvent::TriggerHalt),
+            (3, trustsc::SystemEvent::TriggerHalt),
+        ] {
+            let activation = WidgetEvent::CriticalAction(ActionTrace {
+                node_id: "halt",
+                requirement: "REQ-1",
+                event,
+                sequence,
+            });
+            let halt = deliver(activation, &mut framework, &mut events);
+            assert_eq!(halt.is_some(), event == trustsc::SystemEvent::TriggerHalt);
+        }
+        assert_eq!(events.drain().count(), 2);
+        let audit = framework.audit_export();
+        for sequence in 1..=3 {
+            assert!(
+                audit.contains(&format!("critical action sequence={sequence} node=halt")),
+                "{audit}"
+            );
+        }
+        assert!(audit.contains("sequence=3 not delivered"), "{audit}");
     }
 }
 
