@@ -82,6 +82,9 @@ over an earlier node. Verification: `crates/trustsc/src/paint_layers.rs`, the of
 tests in `adapters/trustsc-vulkan-winit/src/renderer.rs` and
 `crates/trustsc-ui-dsl-authoring/tests/container_layout.rs`. A later node that hides content with
 a golden reference is not yet refused ([#106](https://github.com/Compliatory/TrustSC/issues/106)).
+Residual: a press is blocked by a node's whole rectangle, so a control that stays visible through
+the unpainted parts of a later label or image does not respond. It fails towards no action and is
+the author's declared overlap; the compiler does not detect it.
 See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
 ## 3. Risk evaluation
