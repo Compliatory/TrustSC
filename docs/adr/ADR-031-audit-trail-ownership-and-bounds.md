@@ -24,7 +24,8 @@ integrity and its retention are properties of the device that the toolkit does n
 ### 2. A sink, called once per event
 
 `App::with_audit_sink(FnMut(&AuditEvent))` registers the host's sink. `run` calls it for every
-event of the framework's trail, in sequence order: first those recorded before the run, then each
+event of the framework's trail, in sequence order: first those recorded before the run (before
+any of its startup refusals), then each
 one synchronously as it is recorded. A critical activation reaches the sink before its widget event
 reaches the input closure.
 

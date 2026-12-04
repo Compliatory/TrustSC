@@ -213,8 +213,8 @@ impl App {
     }
 
     /// Registers the host's audit sink (ADR-031): [`run`](Self::run) calls it once for each
-    /// audit event, in sequence order, first for those recorded before the run and then for
-    /// each one as it is recorded. A critical activation reaches the sink before the input
+    /// audit event, in sequence order, first for those recorded before the run, also when
+    /// `run` then refuses to start, and then for each one as it is recorded. A critical activation reaches the sink before the input
     /// closure sees it, so nothing remains to export when the window closes or after
     /// [`AppDirective::RequestStop`]. The sink also receives events the full in-memory trail
     /// does not retain.
@@ -394,6 +394,9 @@ impl App {
     /// Every mode first refuses a screen with a `TriggerHalt` control and no
     /// [`with_input`](Self::with_input) closure: nothing could act on the halt (ADR-027 §8).
     pub fn run(mut self, options: RunOptions) -> Result<(), BoxError> {
+        // First, so that a run refused below still hands over the events recorded before it.
+        let mut audit = AuditRecorder::new(self.audit_sink.take());
+        audit.replay(&self.framework);
         let exclusive_modes = [
             options.headless_smoke,
             options.verify_ui.is_some(),
@@ -431,8 +434,6 @@ impl App {
 
         let is_sc_preview =
             self.framework.ui_runtime().config().graphics_profile == GraphicsProfile::VulkanSc;
-        let mut audit = AuditRecorder::new(self.audit_sink.take());
-        audit.replay(&self.framework);
         if is_sc_preview {
             audit.record(
                 &mut self.framework,
@@ -1234,6 +1235,25 @@ mod tests {
         recorder.record(&mut framework, "first");
         recorder.record(&mut framework, "second");
         assert_eq!(recorder.not_exported, 2);
+    }
+
+    #[test]
+    fn a_refused_run_still_hands_the_sink_the_events_recorded_before_it() {
+        let headless = RunOptions {
+            headless_smoke: true,
+            ..RunOptions::default()
+        };
+        let invalid = RunOptions {
+            bake_verification: true,
+            ..RunOptions::default()
+        };
+        for (screen, options) in [(&HALT_SCREEN, headless), (&NOTE_SCREEN, invalid)] {
+            let (received, sink) = collecting_sink();
+            let app = App::new(framework(), screen).with_audit_sink(sink);
+            let before = app.framework.audit_events().to_vec();
+            app.run(options).expect_err("refused");
+            assert_eq!(*received.borrow(), before);
+        }
     }
 
     #[test]
