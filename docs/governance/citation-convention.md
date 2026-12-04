@@ -1,7 +1,7 @@
 # Regulatory citation convention
 
 This document defines how `docs/iec62304/`, `docs/iso13485/`, `docs/iso14971/`, `docs/iec62366/`,
-`docs/iec81001/`, and `software_development_file/` cite regulatory-standard clauses, and how a
+`docs/iec81001/`, `docs/iec60601-1-8/`, and `software_development_file/` cite regulatory-standard clauses, and how a
 justification linking TrustSC's design to a specific clause is structured. Every other file in the
 regulatory corpus follows this convention rather than restating it.
 
@@ -40,15 +40,18 @@ Examples:
 - `IEC 81001-5-1:2021 §... ` (see `docs/iec81001/README.md` — clause numbering for this standard is
   confirmed less precisely than the other four; treat citations there as provisional until checked
   against the current edition)
+- `IEC 60601-1-8:2006 §6.1 Alarm condition` (the key stands for the edition as amended in 2012 and
+  2020; clause mapping not verified against an authorised copy, see `docs/iec60601-1-8/README.md`)
 
 Rules:
 
 - Standard identifier + edition year exactly as used elsewhere in this repo's `docs/regulatory-compliance.md`
-  (`IEC 62304:2006`, `ISO 13485:2016`, `ISO 14971:2019`, `IEC 62366-1:2015`, `IEC 81001-5-1:2021`).
-  IEC 62304:2006 was amended by AMD1:2015; where a clause's content depends on the amendment this is
+  (`IEC 62304:2006`, `ISO 13485:2016`, `ISO 14971:2019`, `IEC 62366-1:2015`, `IEC 81001-5-1:2021`,
+  `IEC 60601-1-8:2006`). IEC 62304:2006 was amended by AMD1:2015; where a clause's content depends on the amendment this is
   noted in prose, not in the citation key itself.
 - The clause number matches the standard's real numbering (verified against the standard's own table
-  of contents, not assumed from any other source) — this is what makes a citation checkable.
+  of contents, not assumed from any other source) — this is what makes a citation checkable. Where a
+  corpus folder says its numbering is provisional or unverified, that caveat applies to every key.
 - The short title is the clause's own heading, kept short enough to read inline.
 - The same string is used verbatim as: the modular file's `##`/`###` heading, the corresponding row in
   that standard's `AI-Reference.md`, and the `clause_ref` value in any `Requirement` or `Justification`
@@ -57,7 +60,7 @@ Rules:
 
 ## The `Justification` object
 
-`docs/iec62304/schemas/justification.schema.json` defines this shape once; it is shared by all five
+`docs/iec62304/schemas/justification.schema.json` defines this shape once; it is shared by all six
 standards (a justification's `standard` field says which one it's citing) rather than duplicated per
 standard. This is the concrete mechanism for "a justification with a reference to the original
 paragraph": a small, schema-validated record tying a design decision in TrustSC to a specific clause,
@@ -82,7 +85,7 @@ with a human-readable rationale and pointers to the evidence (an ADR, a source f
 Field notes:
 
 - `justification_id` — `JUS-NNN`, sequential, unique across the whole corpus (not per-standard).
-- `standard` — one of `IEC 62304`, `ISO 13485`, `ISO 14971`, `IEC 62366-1`, `IEC 81001-5-1`.
+- `standard` — one of `IEC 62304`, `ISO 13485`, `ISO 14971`, `IEC 62366-1`, `IEC 81001-5-1`, `IEC 60601-1-8`.
 - `clause_ref` — a citation key in the format above.
 - `rationale` — why/how TrustSC's design addresses or informs this clause. Written in prose, not a
   restatement of the clause itself.

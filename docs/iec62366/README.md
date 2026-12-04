@@ -29,7 +29,7 @@ specification, formative/summative testing with real users).
   JSON Schema for one use-scenario/evaluation entry, documentation-level (no `trustsc-governance` Rust
   type mirrors it yet).
 - [`../governance/citation-convention.md`](../governance/citation-convention.md) — citation format
-  and the `Justification` object shared by all five standards in this corpus.
+  and the `Justification` object shared by all six standards in this corpus.
 - [`../regulatory-compliance.md`](../regulatory-compliance.md) — how this corpus fits into the
   project's overall regulatory-compliance story and its stated scope limits.
 - `software_development_file/regulatory/IEC_62366/` (added in a later PR in this stack) —

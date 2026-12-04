@@ -30,7 +30,7 @@ sub-clause by sub-clause, about which mechanisms in TrustSC give evidence toward
   JSON Schema for a QMS-scope record (organization profile, device portfolio, applicable-requirements
   scope).
 - [`../governance/citation-convention.md`](../governance/citation-convention.md) — citation format
-  and the `Justification` object shared by all five standards in this corpus.
+  and the `Justification` object shared by all six standards in this corpus.
 - [`../regulatory-compliance.md`](../regulatory-compliance.md) — how this corpus fits into the
   project's overall regulatory-compliance story and its stated scope limits.
 - `software_development_file/regulatory/ISO_13485/README.md` (added in a later PR in this stack) —

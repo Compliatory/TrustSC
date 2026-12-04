@@ -1,6 +1,6 @@
 ---
 name: regulatory-citations
-description: Cite regulatory standards (IEC 62304, ISO 13485, ISO 14971, IEC 62366-1, IEC 81001-5-1) correctly in this repo. Use when writing or reviewing an ADR, a software_development_file/ document, code comments, or any text that claims alignment with a standard clause — covers the citation-key format, the Justification JSON object, and the no-reproduction rule.
+description: Cite regulatory standards (IEC 62304, ISO 13485, ISO 14971, IEC 62366-1, IEC 81001-5-1, IEC 60601-1-8) correctly in this repo. Use when writing or reviewing an ADR, a software_development_file/ document, code comments, or any text that claims alignment with a standard clause — covers the citation-key format, the Justification JSON object, and the no-reproduction rule.
 ---
 
 # Regulatory citations
@@ -13,7 +13,7 @@ CI — run it after any edit under `docs/` or `software_development_file/`.
 
 1. Identify the standard: software lifecycle → `docs/iec62304/`, QMS → `docs/iso13485/`,
    risk management → `docs/iso14971/`, usability → `docs/iec62366/`, cybersecurity →
-   `docs/iec81001/`.
+   `docs/iec81001/`, alarm systems → `docs/iec60601-1-8/`.
 2. Open that folder's `README.md` — its Modules table maps clause ranges to `NN-*.md` files.
 3. Use the folder's `AI-Reference.md` for fast one-row-per-clause lookup, then open the linked
    module for the explanatory prose and TrustSC cross-references.
@@ -29,18 +29,21 @@ One canonical string per clause, reused verbatim everywhere (module heading, AI-
 
 Example: `IEC 62304:2006 §5.2 Software development planning`
 
-Only these five standard identifiers are valid (edition year included, exactly):
-`IEC 62304:2006`, `ISO 13485:2016`, `ISO 14971:2019`, `IEC 62366-1:2015`, `IEC 81001-5-1:2021`.
+Only these six standard identifiers are valid (edition year included, exactly):
+`IEC 62304:2006`, `ISO 13485:2016`, `ISO 14971:2019`, `IEC 62366-1:2015`, `IEC 81001-5-1:2021`,
+`IEC 60601-1-8:2006`.
 
 Caveats:
 - IEC 62304 amendment content (AMD1:2015) is noted in prose, never in the key.
 - IEC 81001-5-1 clause numbering in this corpus is provisional — read the caveat at the top of
   `docs/iec81001/README.md` before citing it.
+- IEC 60601-1-8 clause mapping is not verified against an authorised copy; the key stands for the
+  edition as amended, with no amendment suffix (`docs/iec60601-1-8/README.md`).
 
 ## The Justification object
 
 When a design decision needs a formal link to a clause, emit a fenced `json` block conforming to
-`docs/iec62304/schemas/justification.schema.json` (one schema shared by all five standards):
+`docs/iec62304/schemas/justification.schema.json` (one schema shared by all six standards):
 
 ```json
 {
@@ -56,7 +59,7 @@ When a design decision needs a formal link to a clause, emit a fenced `json` blo
 - `justification_id` is `JUS-NNN`, sequential and unique across the **whole corpus** — grep
   `docs/` and `software_development_file/` for the highest existing `JUS-` number before
   allocating a new one.
-- `standard` is one of: `IEC 62304`, `ISO 13485`, `ISO 14971`, `IEC 62366-1`, `IEC 81001-5-1`
+- `standard` is one of: `IEC 62304`, `ISO 13485`, `ISO 14971`, `IEC 62366-1`, `IEC 81001-5-1`, `IEC 60601-1-8`
   (no edition year here), and must match the `clause_ref` prefix.
 - `evidence_refs` entries are real repo paths (files, ADRs, example directories) — the linter
   checks they exist.

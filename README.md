@@ -92,8 +92,9 @@ des données, ni de la validation clinique de l'usage prévu.
   compléter par le fabricant et leur mise en œuvre pour TrustSC : architecture, conception,
   SOUP, risques, utilisabilité et cybersécurité.
 - Le corpus [`docs/iec62304/`](docs/iec62304/README.md), [`docs/iso13485/`](docs/iso13485/README.md),
-  [`docs/iso14971/`](docs/iso14971/README.md), [`docs/iec62366/`](docs/iec62366/README.md) et
-  [`docs/iec81001/`](docs/iec81001/README.md) fournit des repères de clauses et une prose originale
+  [`docs/iso14971/`](docs/iso14971/README.md), [`docs/iec62366/`](docs/iec62366/README.md),
+  [`docs/iec81001/`](docs/iec81001/README.md) et [`docs/iec60601-1-8/`](docs/iec60601-1-8/README.md)
+  fournit des repères de clauses et une prose originale
   exploitable sans reproduire le texte protégé des normes.
 - Le [registre SOUP](docs/governance/soup-register.toml) rassemble les dépendances tierces, leur
   provenance, leur usage, leur confinement architectural et les mesures de maîtrise associées.

@@ -86,3 +86,20 @@ project's version needed to avoid:
   licensed copy of each standard or their own regulatory/quality expertise — the same disclaimer
   `docs/regulatory-compliance.md` already states about the rest of this project's compliance scaffolding
   applies here too.
+
+## Amendment (2026-12-04): a sixth standard, IEC 60601-1-8
+
+The corpus gains `docs/iec60601-1-8/`, for alarm systems, so that alarm-related requirements, hazard
+records and component proposals have clause keys to cite (issue #118). Where the text above says five
+standards, read six.
+
+- The corpus documents design intent. It establishes no conformity claim, and no page states that a
+  TrustSC component satisfies a clause.
+- The citation key is `IEC 60601-1-8:2006`, standing for the edition as amended in 2012 and 2020,
+  the same key MduX uses. `trustsc-docs-lint` refuses other spellings of it.
+- Clause numbers and titles are taken from MduX's index and are **not verified against an authorised
+  copy**. Every module says so, and the notice stays until a reviewer with access to the standard
+  confirms the mapping.
+- The folder has no JSON Schema: no `trustsc-governance` type models an alarm, and a schema written
+  ahead of one would have nothing to be aligned with.
+- The rule of this ADR is unchanged: no normative text is reproduced or closely paraphrased.

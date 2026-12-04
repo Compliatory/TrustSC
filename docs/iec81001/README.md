@@ -45,7 +45,7 @@ for how the two standards' processes map onto each other.
   [`../iec62304/schemas/justification.schema.json`](../iec62304/schemas/justification.schema.json)
   and is not duplicated here.
 - [`../governance/citation-convention.md`](../governance/citation-convention.md) — citation format
-  and the `Justification` object shared by all five standards in this corpus; its own entry for
+  and the `Justification` object shared by all six standards in this corpus; its own entry for
   `IEC 81001-5-1:2021` already flags this standard's citations as provisional.
 - [`../regulatory-compliance.md`](../regulatory-compliance.md) — how this corpus fits into the
   project's overall regulatory-compliance story and its stated scope limits.
