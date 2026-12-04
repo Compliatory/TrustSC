@@ -65,6 +65,7 @@ jobs:
           set -euo pipefail
           cargo test --locked -p trustsc-ui-dsl-authoring --test shared_conformance -- --nocapture
           cargo test --locked -p trustsc-ui-verify --test shared_rendered_profile -- --nocapture
+          cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile -- --nocapture
           cargo test --locked -p trustsc-conformance-support --test manifest_contract -- --nocapture
 
       - name: Run test suite
