@@ -36,8 +36,9 @@ cargo run -p class_c_monitor -- --verify-ui=generated/verification --scenario=ac
 ```
 
 `--verify-ui` also compares each screen with its committed
-[`verification.json`](#committed-verification-file-verificationjson); `--bake-verification` writes
-it instead.
+[`verification.json`](#committed-verification-file-verificationjson), and each replayed scenario
+with its [`scenario-verification.json`](#scenario-evidence); `--bake-verification` writes them
+instead.
 
 `--verify-ui` and `--headless-smoke` are mutually exclusive run modes on the same `App`.
 A run that fails does so only *after* writing every report — a CI failure still leaves the full
@@ -48,7 +49,7 @@ evidence set to download and inspect.
 | Code | Meaning |
 |---|---|
 | 0 | every check and scenario step passed and the [reconciliation](#obligations-and-reconciliation) found nothing |
-| 1 | a check, a scenario step, the reconciliation or the comparison with the committed `verification.json` failed |
+| 1 | a check, a scenario step or script rule, the reconciliation or a comparison with a committed verification file failed |
 | 2 | usage error: a malformed, repeated or unapproved locale, an unknown `--scenario`, a malformed argument, two run modes, `--bake-verification` without every approved locale |
 | 3 | the run could not be carried out: no Vulkan device, an unreadable or refused package, a node with no single ground, a file that cannot be written |
 
@@ -114,7 +115,7 @@ colour) and never from the frame. Their exact arithmetic is
 |---|---|---|---|
 | `extent_equality` | The painted extent inside the golden rectangle equals that rectangle. | `Bounds` golden references of `Button`, `CriticalButton`, `Image` | `region_outside_frame`, `nothing_painted`, `bounds_differ` |
 | `tint_composition` | Every painted pixel of the golden rectangle could be a blend of the ground and the colour token (one UNORM step allowed), and one pixel is exactly the tint. | `ColorHash` golden references of `Label` | `no_tint_to_compare`, `region_outside_frame`, `nothing_painted`, `foreign_colour`, `tint_absent` |
-| `region_painted` | At least one pixel of the node differs from the ground. | `SignalTrace`, `VulkanViewport`, `NumericDisplay`, `Clock`, `TextInput`, in scenario step captures only | `region_outside_frame`, `nothing_painted` |
+| `region_painted` | At least one pixel of the node differs from the ground. | `SignalTrace`, `VulkanViewport`, `NumericDisplay`, `Clock`, `TextInput`, `StatusIndicator`, in scenario step captures only | `region_outside_frame`, `nothing_painted` |
 
 Their limits:
 
@@ -180,11 +181,14 @@ capture):
 | `ink_containment` | every node but `Panel` | all | per locale |
 | `text_contrast` | `Label`, `Button`, `CriticalButton`, `Clock`, `NumericDisplay`, `StatusIndicator`, `TextInput` (may be unmeasured, below) | all | per locale |
 | `text_presence` | `Label`, `Button`, `CriticalButton` | all | per locale |
-| `region_painted` | `SignalTrace`, `VulkanViewport`, `NumericDisplay`, `Clock`, `TextInput` | scenario only | per locale |
+| `region_painted` | `SignalTrace`, `VulkanViewport`, `NumericDisplay`, `Clock`, `TextInput`, `StatusIndicator` (the scene-driven kinds) | scenario only | per locale |
 | `golden_bounds` | every `Bounds` golden reference | all | per locale |
-| `color_hash` | every `ColorHash` golden reference | all | per locale |
+| `color_hash` | every `ColorHash` golden reference | all, except scenario captures of a scene-driven node | per locale |
 | `extent_equality` | `Bounds` golden references of `Button`, `CriticalButton`, `Image` | all | per locale |
 | `tint_composition` | `ColorHash` golden references of `Label` | all | per locale |
+
+A scenario owes two more kinds of obligation, [below](#scenario-evidence): `scenario_binding` per
+expectation step and `scenario_capture` per capture marker.
 
 Scope is the locale of the rendered frame, for geometric checks too: each locale is its own frame,
 and bounds that hold in one say nothing about another. Only a screen that draws no text at all has
@@ -229,7 +233,7 @@ the diff reviewed.
 It is **not** a pixel baseline. It holds no pixel, rendered hash or measured value, says nothing
 about `color_hash` beyond that the obligation exists, and does not change the
 [lavapipe baseline promotion rule](#tier-2-color_hash-exact-lavapipe-only). Scenario captures are
-not in it.
+not in it; they have [their own files](#scenario-evidence).
 
 The application declares where the file is with `App::with_verification_file`; the examples build an
 absolute path on `CARGO_MANIFEST_DIR`, so the working directory does not matter. `--verify-ui` then
@@ -425,6 +429,51 @@ Replay is GPU-free event injection; only `capture` steps render and run the full
 against that step's frame, writing `step-<scenario-id>-<label>.ppm` alongside the base screenshot
 and prefixing every check's `check_id` with `<scenario-id>::<label>::`. A scenario step's own
 expected/observed state assertion (independent of the pixel checks) lands in `scenario_traces[]`.
+
+## Scenario evidence
+
+Each registered scenario has a committed
+`generated/scenarios/<scenario-id>/scenario-verification.json`. The application declares the
+directory with `App::with_scenario_verification_dir`, and passes the screen digest. The file is
+pixel-free and follows the [screen file](#committed-verification-file-verificationjson): compared
+by every `--verify-ui` run over all approved locales, written by `--bake-verification` from a
+passing run only, and one entry per line. With `--scenario=<id>`, only that file is compared or
+written. A test of `class_c_monitor` requires exactly one file per compiled scenario. The id names
+the directory as written, so one with other characters than letters, digits, `-` and `_` is refused.
+
+Per scenario and per locale, a run owes:
+
+| `kind` | One per | `held` means |
+|---|---|---|
+| `binding` | `expect_text`, `expect_status` or `expect_number` step | the bound source held the pinned value at that step |
+| `capture` | `capture` marker | the marker was reached, and its frame rendered and checked |
+| `rendered` | check of each captured frame | as in the screen file |
+
+Obligations are [reconciled](#obligations-and-reconciliation) like the others: a capture never
+reached is a missing outcome.
+
+**Scene-driven nodes.** `NumericDisplay`, `Clock`, `StatusIndicator`, `TextInput`, `SignalTrace`
+and `VulkanViewport` draw a data binding or the clock (`trustsc_ui_verify::scene_driven`). In a
+scenario capture they owe `region_painted` instead of `color_hash` and `tint_composition`. All of
+them count, whether or not the scenario fed them: a script does not say what the application's logic
+writes. A binding checks the value handed to the renderer, and `region_painted` only that something
+was drawn; neither checks that the drawing shows the value.
+
+**Script rules.** The run also fails, and bakes nothing, on:
+
+- an expectation before the first `advance`;
+- a capture name used twice in one script;
+- more events queued between two frames than the queue holds (the dropped event fails its step).
+
+**File.** `{ schemaVersion, id, kind: "scenario", inputs, renderScopes, captures, outcomes }`.
+`inputs` is the screen file's, preceded by the `scenarioPackage`: SHA-256 of the compiled script,
+written one step per line, so any change to its steps, clock or requirement ids needs a re-bake.
+The application's own logic and the model it runs are not recorded; a change there shows only if it
+changes a finding.
+
+**Determinism.** The same script and clock give the same trace and frames: a test of
+`class_c_monitor` replays one scenario twice on one renderer and compares both (it needs a Vulkan
+device, and is skipped without one).
 
 ## Manual generation (ADR-016 §7)
 

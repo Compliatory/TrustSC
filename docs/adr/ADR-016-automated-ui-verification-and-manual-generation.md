@@ -247,6 +247,31 @@ covers every approved locale, so a run over fewer neither bakes nor compares it.
 
 It is not a pixel baseline, and the §3 rule for committing a `ColorHash` baseline is unchanged.
 
+## Amendment 2026-12-04: committed scenario evidence (#93)
+
+Status of this amendment: **Proposed** until reviewed.
+
+The amendment for #92 left scenario captures to their own evidence. Each registered scenario now
+has `generated/scenarios/<id>/scenario-verification.json`
+(`{ schemaVersion, id, kind: "scenario", inputs, renderScopes, captures, outcomes }`), baked and
+compared by the rules of the screen file. `inputs` adds the digest of the compiled script
+(`ScenarioScript::canonical_text`). Per scenario and locale the run owes:
+
+- a **binding** per expectation step, with the value the script pins;
+- a **capture** per marker, reached and rendered;
+- the **rendered** checks of each captured frame.
+
+On a node of a kind that draws a data binding or the clock (`scene_driven`), a scenario capture owes
+`RegionPainted` and neither `ColorHash` nor `TintComposition`. A script says which events it sends
+and which values it expects, not which sources the application's logic feeds, so the rule goes by
+node kind. This also ends the comparison of a driven node's scenario frames with the digest of its
+base frame, which failed any second lavapipe run that had bootstrapped baselines.
+
+An expectation before the first `advance`, and a capture name used twice in a script, fail the run.
+
+The scenario format stays TOML and local; no shared format is claimed. The application model that
+feeds the scenario is not among the recorded inputs.
+
 ## References
 
 - ADR-005 (dependency boundary) — offscreen Vulkan stays in the adapter; hand-rolled

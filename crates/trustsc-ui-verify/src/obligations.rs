@@ -41,8 +41,10 @@ pub struct ObligationKey<'a> {
     pub scope: Scope<'a>,
     /// The scenario id, `None` for the base capture.
     pub scenario: Option<&'a str>,
-    /// The scenario's capture label, `None` for the base capture.
+    /// The scenario's capture label, `None` for the base capture and for a binding.
     pub capture: Option<&'a str>,
+    /// The scenario step of a binding, `None` for everything else.
+    pub step: Option<u32>,
 }
 
 impl fmt::Display for ObligationKey<'_> {
@@ -51,28 +53,59 @@ impl fmt::Display for ObligationKey<'_> {
             Scope::LocaleFree => "locale-free",
             Scope::Locale(locale) => locale,
         };
-        write!(
-            f,
-            "screen={} node={} check={} scope={scope}",
-            self.screen,
-            self.node,
-            self.check.as_str()
-        )?;
+        write!(f, "screen={}", self.screen)?;
+        if !self.node.is_empty() {
+            write!(f, " node={}", self.node)?;
+        }
+        write!(f, " check={} scope={scope}", self.check.as_str())?;
         if let Some(scenario) = self.scenario {
             write!(f, " scenario={scenario}")?;
         }
-        write!(f, " capture={}", self.capture.unwrap_or("base"))
+        match self.step {
+            Some(step) => write!(f, " step={step}"),
+            None => write!(f, " capture={}", self.capture.unwrap_or("base")),
+        }
     }
 }
 
-/// A scenario the run is asked to replay, with the capture labels its script declares.
+/// What an expectation step pins.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExpectKind {
+    Text,
+    Status,
+    Number,
+}
+
+impl ExpectKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ExpectKind::Text => "text",
+            ExpectKind::Status => "status",
+            ExpectKind::Number => "number",
+        }
+    }
+}
+
+/// One expectation step of a script: after what precedes `step`, `source` holds `value`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Expectation<'a> {
+    pub step: u32,
+    pub kind: ExpectKind,
+    pub source: &'a str,
+    pub value: String,
+}
+
+/// A scenario the run is asked to replay, as its script declares it: the capture labels in script
+/// order and the expectations.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RequestedScenario<'a> {
     pub id: &'a str,
     pub captures: Vec<&'a str>,
+    pub expectations: Vec<Expectation<'a>>,
 }
 
-/// The checks owed on one captured frame. `in_scenario` says whether a scenario drives its data.
+/// The checks owed on one captured frame. `in_scenario` says whether a scenario drives its data,
+/// which on a [`painted::scene_driven`] node replaces tint and digest checks by `RegionPainted`.
 pub(crate) fn capture_checks(
     screen: &CompiledScreenPackage,
     in_scenario: bool,
@@ -103,14 +136,15 @@ pub(crate) fn capture_checks(
         owe(text, CheckKind::TextContrast);
         owe(node.kind.text_key().is_some(), CheckKind::TextPresence);
         owe(
-            in_scenario && painted::region_painted_applies(&node.kind),
+            in_scenario && painted::scene_driven(&node.kind),
             CheckKind::RegionPainted,
         );
     }
     for entry in screen.golden_references {
         let node = screen.find_node(entry.node_id);
+        let driven = in_scenario && node.is_some_and(|node| painted::scene_driven(&node.kind));
         let bounds = entry.cv_checks.contains(&CvCheckKind::Bounds);
-        let hash = entry.cv_checks.contains(&CvCheckKind::ColorHash);
+        let hash = !driven && entry.cv_checks.contains(&CvCheckKind::ColorHash);
         let mut owe = |applies: bool, check| {
             if applies {
                 owed.push((entry.node_id, check));
@@ -130,8 +164,8 @@ pub(crate) fn capture_checks(
     owed
 }
 
-/// Every obligation of a run over `locales` and `scenarios`: per locale, the base capture and each
-/// declared scenario capture. A screen that draws no text owes one locale-free set. Obligations
+/// Every obligation of a run over `locales` and `scenarios`: per locale, the base capture, and per
+/// scenario one binding per expectation, each declared capture marker and the checks on its frame. A screen that draws no text owes one locale-free set. Obligations
 /// follow the request; [`unrequested_locales`] says what it left out.
 pub fn enumerate_obligations<'a>(
     screen: &'a CompiledScreenPackage,
@@ -146,13 +180,33 @@ pub fn enumerate_obligations<'a>(
         }
     }
     let mut captures = vec![(None, None)];
+    // The obligations that are not checks of a frame: bindings, then capture markers.
+    let mut scripted = Vec::new();
     for scenario in scenarios {
         captures.extend(scenario.captures.iter().map(|label| (Some(scenario.id), Some(*label))));
+        let key = |node, check, capture, step| ObligationKey {
+            screen: screen.screen_id,
+            node,
+            check,
+            scope: Scope::LocaleFree,
+            scenario: Some(scenario.id),
+            capture,
+            step,
+        };
+        scripted.extend(scenario.expectations.iter().map(|expectation| {
+            key(expectation.source, CheckKind::ScenarioBinding, None, Some(expectation.step))
+        }));
+        scripted.extend(
+            scenario
+                .captures
+                .iter()
+                .map(|label| key("", CheckKind::ScenarioCapture, Some(*label), None)),
+        );
     }
     let base = capture_checks(screen, false);
     let driven = capture_checks(screen, true);
     scopes.into_iter().flat_map(move |scope| {
-        let mut keys = Vec::new();
+        let mut keys: Vec<_> = scripted.iter().map(|key| ObligationKey { scope, ..*key }).collect();
         for &(scenario, capture) in &captures {
             let owed = if scenario.is_some() { &driven } else { &base };
             keys.extend(owed.iter().map(|&(node, check)| ObligationKey {
@@ -162,6 +216,7 @@ pub fn enumerate_obligations<'a>(
                 scope,
                 scenario,
                 capture,
+                step: None,
             }));
         }
         keys

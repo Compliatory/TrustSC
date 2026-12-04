@@ -35,6 +35,7 @@ pub fn canonical_rendered_check_for(profile: ObservationProfile) -> Option<Candi
 }
 
 impl CheckKind {
+    /// Every check of a frame; the two scenario obligations are not observations of one.
     pub(crate) const ALL: [CheckKind; 9] = [
         CheckKind::GoldenBounds,
         CheckKind::ChromeColor,
@@ -59,6 +60,8 @@ impl CheckKind {
             CheckKind::ExtentEquality => "trustsc.local/extent-equality",
             CheckKind::TintComposition => "trustsc.local/tint-composition",
             CheckKind::RegionPainted => "trustsc.local/region-painted",
+            CheckKind::ScenarioBinding => "trustsc.local/scenario-binding",
+            CheckKind::ScenarioCapture => "trustsc.local/scenario-capture",
         })
     }
 }

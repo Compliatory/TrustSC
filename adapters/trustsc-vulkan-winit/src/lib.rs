@@ -81,6 +81,7 @@ pub struct App {
     screen: &'static CompiledScreenPackage,
     screen_digest: Option<&'static str>,
     verification_file: Option<PathBuf>,
+    scenario_verification_dir: Option<PathBuf>,
     locale: String,
     realtime: Option<Box<dyn FnMut(&mut FrameInputs)>>,
     input: Option<Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>>,
@@ -95,6 +96,7 @@ impl App {
             screen,
             screen_digest: None,
             verification_file: None,
+            scenario_verification_dir: None,
             locale: "en-US".to_string(),
             realtime: None,
             input: None,
@@ -147,6 +149,14 @@ impl App {
         closure: impl FnMut(&mut FrameEvents, &mut FrameInputs) + 'static,
     ) -> Self {
         self.input = Some(Box::new(closure));
+        self
+    }
+
+    /// Where the committed scenario evidence lives: `<dir>/<scenario-id>/scenario-verification.json`.
+    /// `--verify-ui` compares or bakes the file of each replayed scenario by the same rules as
+    /// [`with_verification_file`](Self::with_verification_file).
+    pub fn with_scenario_verification_dir(mut self, path: impl Into<PathBuf>) -> Self {
+        self.scenario_verification_dir = Some(path.into());
         self
     }
 

@@ -80,7 +80,16 @@ static SCREEN: CompiledScreenPackage = CompiledScreenPackage {
 };
 
 fn scenarios() -> Vec<RequestedScenario<'static>> {
-    vec![RequestedScenario { id: "flow", captures: vec!["typed", "done"] }]
+    vec![RequestedScenario {
+        id: "flow",
+        captures: vec!["typed", "done"],
+        expectations: vec![Expectation {
+            step: 2,
+            kind: ExpectKind::Text,
+            source: "SRC",
+            value: "A".to_string(),
+        }],
+    }]
 }
 
 fn owed(locales: &[&'static str]) -> Vec<ObligationKey<'static>> {
@@ -122,6 +131,7 @@ fn the_enumeration_names_what_verify_frame_runs() {
             .collect();
         // The frame leaves the field empty, so its contrast check has nothing to measure.
         run.push(("field".to_string(), "text_contrast"));
+        // `run` holds checks of a frame; bindings and markers are not among them.
         let mut owed: Vec<(String, &str)> = capture_checks(&SCREEN, in_scenario)
             .into_iter()
             .map(|(node, check)| (node.to_string(), check.as_str()))
@@ -130,6 +140,73 @@ fn the_enumeration_names_what_verify_frame_runs() {
         owed.sort();
         assert_eq!(owed, run);
     }
+}
+
+#[test]
+fn a_scenario_owes_a_binding_per_expectation_and_an_outcome_per_marker() {
+    let keys = owed(&["en-US", "fr-FR"]);
+    let named = |check| -> Vec<String> {
+        keys.iter().filter(|key| key.check == check).map(ToString::to_string).collect()
+    };
+    assert_eq!(
+        named(CheckKind::ScenarioBinding),
+        [
+            "screen=Screen node=SRC check=scenario_binding scope=en-US scenario=flow step=2",
+            "screen=Screen node=SRC check=scenario_binding scope=fr-FR scenario=flow step=2",
+        ]
+    );
+    assert_eq!(named(CheckKind::ScenarioCapture).len(), 4);
+}
+
+#[test]
+fn a_capture_never_reached_is_missing() {
+    let keys = owed(&["en-US"]);
+    let mut rows = passing(&keys);
+    rows.retain(|(key, _)| {
+        !(key.check == CheckKind::ScenarioCapture && key.capture == Some("done"))
+    });
+    assert_eq!(
+        reconcile(&SCREEN, keys, &rows).problems(),
+        ["missing outcome: screen=Screen check=scenario_capture scope=en-US scenario=flow capture=done"]
+    );
+}
+
+#[test]
+fn a_driven_node_trades_its_digest_for_region_painted() {
+    const DRIVEN: CompiledScreenPackage = CompiledScreenPackage {
+        screen_id: "Driven",
+        layout: LayoutSpec { kind: LayoutKind::Vertical, spacing: 0, padding: 0 },
+        nodes: NODES,
+        golden_references: &[golden("caption", 20), golden("field", 60)],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
+    };
+    let of = |node, in_scenario| -> Vec<CheckKind> {
+        capture_checks(&DRIVEN, in_scenario)
+            .into_iter()
+            .filter(|(id, _)| *id == node)
+            .map(|(_, check)| check)
+            .collect()
+    };
+    assert!(of("field", false).contains(&CheckKind::ColorHash));
+    assert!(!of("field", true).contains(&CheckKind::ColorHash));
+    assert!(of("field", true).contains(&CheckKind::RegionPainted));
+    // A static label keeps its exact checks.
+    assert_eq!(of("caption", true), of("caption", false));
+    // And the engine runs the same.
+    let rgba = vec![0; 100 * 20 * 4];
+    let mut expectations = FrameExpectations::new([0, 0, 0, 255]);
+    for node in NODES {
+        expectations = expectations.with_driven_node(node.id);
+    }
+    let frame = FramePixels { width: 100, height: 20, rgba: &rgba };
+    let hashed: Vec<String> = verify_frame(&DRIVEN, frame, &expectations)
+        .into_iter()
+        .filter(|check| check.kind == CheckKind::ColorHash)
+        .map(|check| check.node_id)
+        .collect();
+    assert_eq!(hashed, ["caption"]);
 }
 
 #[test]

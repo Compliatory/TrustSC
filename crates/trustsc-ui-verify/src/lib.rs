@@ -41,14 +41,15 @@ pub use envelope::{
     derive_evidence, emit_evidence_json,
 };
 pub use obligations::{
-    ObligationKey, Reconciliation, RequestedScenario, Scope, enumerate_obligations, reconcile,
+    ExpectKind, Expectation, ObligationKey, Reconciliation, RequestedScenario, Scope,
+    enumerate_obligations, reconcile,
     unrequested_locales,
 };
 pub use profile::{CandidateProfile, ObservationProfile, canonical_rendered_check_for};
 pub use report::{ReconciliationSummary, ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
 pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
-pub use painted::{Finding, needs_ground};
-pub use verification_file::{emit_screen_verification, render_scopes, verification_differences};
+pub use painted::{Finding, needs_ground, scene_driven};
+pub use verification_file::{emit_scenario_verification, emit_screen_verification, render_scopes, verification_differences};
 pub use sha256::sha256_hex;
 
 /// This crate's identity as recorded in every [`VerificationReport`] it produces — `tool_version`
@@ -95,6 +96,10 @@ pub enum CheckKind {
     ExtentEquality,
     TintComposition,
     RegionPainted,
+    /// An expectation step of a scenario. Not a check of a frame: [`verify_frame`] never runs it.
+    ScenarioBinding,
+    /// A capture marker of a scenario, reached and rendered. [`verify_frame`] never runs it.
+    ScenarioCapture,
 }
 
 impl CheckKind {
@@ -109,6 +114,8 @@ impl CheckKind {
             CheckKind::ExtentEquality => "extent_equality",
             CheckKind::TintComposition => "tint_composition",
             CheckKind::RegionPainted => "region_painted",
+            CheckKind::ScenarioBinding => "scenario_binding",
+            CheckKind::ScenarioCapture => "scenario_capture",
         }
     }
 }
@@ -258,11 +265,15 @@ impl FrameExpectations {
         self
     }
 
-    /// Declares that a scenario drives this node's content in the captured frame, which is what
-    /// `RegionPainted` requires.
+    /// Declares that the captured frame is a scenario's, for this node. On the kinds of
+    /// [`scene_driven`], `RegionPainted` then applies and `ColorHash` and `TintComposition` do not.
     pub fn with_driven_node(mut self, node_id: impl Into<String>) -> Self {
         self.driven_nodes.insert(node_id.into());
         self
+    }
+
+    fn drives(&self, node: &trustsc_ui::CompiledNode) -> bool {
+        self.driven_nodes.contains(node.id) && painted::scene_driven(&node.kind)
     }
 
     pub fn ground(&self, node_id: &str) -> Option<[u8; 4]> {
@@ -397,8 +408,7 @@ pub fn verify_frame(
         }
 
         if let Some(ground) = expectations.ground(node.id)
-            && expectations.driven_nodes.contains(node.id)
-            && painted::region_painted_applies(&node.kind)
+            && expectations.drives(node)
         {
             results.push(painted::region_painted_check(node, &frame, ground, requirement_id.clone()));
         }
@@ -430,7 +440,9 @@ pub fn verify_frame(
                 requirement_id.clone(),
             ));
         }
-        if checks::declares_cv_check(entry, CvCheckKind::ColorHash) {
+        // Content a scenario drives has no one tint or digest to compare with.
+        let driven = screen.find_node(entry.node_id).is_some_and(|node| expectations.drives(node));
+        if !driven && checks::declares_cv_check(entry, CvCheckKind::ColorHash) {
             results.push(checks::color_hash_check(entry, frame, expectations, requirement_id.clone()));
         }
 
@@ -441,7 +453,8 @@ pub fn verify_frame(
         if checks::declares_cv_check(entry, CvCheckKind::Bounds) && painted::extent_equality_applies(&node.kind) {
             results.push(painted::extent_equality_check(entry, &frame, ground, requirement_id.clone()));
         }
-        if checks::declares_cv_check(entry, CvCheckKind::ColorHash)
+        if !driven
+            && checks::declares_cv_check(entry, CvCheckKind::ColorHash)
             && let Some(composites) = painted::tint_composites(&node.kind)
         {
             results.push(painted::tint_composition_check(entry, &frame, ground, composites, requirement_id.clone()));
