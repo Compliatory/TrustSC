@@ -12,7 +12,13 @@ use toml::Table;
 const SOURCE_LOCALE: &str = "en-US";
 const REVIEWED_LOCALES: [&str; 2] = ["vi-VN", "ru-RU"];
 /// The lines of an on-screen entry that are derived from the sources.
-const FACTS: [&str; 4] = ["en-US source", "Current", "Line breaking", "On screen"];
+const FACTS: [&str; 5] = [
+    "en-US source",
+    "Current",
+    "Line breaking",
+    "On screen",
+    "Layout id",
+];
 
 /// Entry id to its `- Field: value` lines, in order.
 type Entries = BTreeMap<String, Vec<(String, String)>>;
@@ -70,6 +76,22 @@ fn screens() -> Vec<(String, Json)> {
 
 fn field(key: &str, value: impl Into<String>) -> (String, String) {
     (key.to_string(), value.into())
+}
+
+/// A short name (32-bit FNV-1a) for the line breaking and screen positions of an entry, which a
+/// reviewer copies so that a verdict does not outlive the layout it was given for.
+fn layout_id(layout: &[(String, String)]) -> String {
+    let joined: Vec<String> = layout
+        .iter()
+        .map(|(key, value)| format!("- {key}: {value}"))
+        .collect();
+    let hash = joined
+        .join("\n")
+        .bytes()
+        .fold(0x811c_9dc5_u32, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        });
+    format!("{hash:08x}")
 }
 
 /// What each sheet must say, entry by entry.
@@ -138,6 +160,7 @@ fn expected(locale: &str, recipe: &Table, manual: &Table, screens: &[(String, Js
         if facts.len() == before {
             facts.push(field("On screen", "none"));
         }
+        facts.push(field("Layout id", layout_id(&facts[2..])));
         entries.insert((*key).to_string(), facts);
     }
 
@@ -147,6 +170,7 @@ fn expected(locale: &str, recipe: &Table, manual: &Table, screens: &[(String, Js
             vec![
                 field("en-US source", text(source)),
                 field("Current", text(current)),
+                field("Layout id", "none"),
             ],
         );
     };
@@ -224,6 +248,7 @@ fn review_problem(fields: &[(String, String)]) -> Option<&'static str> {
         Some(verdict),
         Some(source),
         Some(reviewed),
+        Some(layout),
         Some(correction),
         Some(reviewer),
         Some(date),
@@ -232,6 +257,7 @@ fn review_problem(fields: &[(String, String)]) -> Option<&'static str> {
         get("Verdict"),
         get("Reviewed source"),
         get("Reviewed text"),
+        get("Reviewed layout id"),
         get("Proposed correction"),
         get("Reviewer"),
         get("Date"),
@@ -241,13 +267,21 @@ fn review_problem(fields: &[(String, String)]) -> Option<&'static str> {
         return Some("each review field must appear exactly once");
     };
     if verdict.is_empty() {
-        let blank =
-            source.is_empty() && reviewed.is_empty() && reviewer.is_empty() && date.is_empty();
+        let blank = source.is_empty()
+            && reviewed.is_empty()
+            && layout.is_empty()
+            && reviewer.is_empty()
+            && date.is_empty();
         return (!blank).then_some("review fields are filled without a verdict");
     }
-    if source.is_empty() || reviewed.is_empty() || reviewer.is_empty() || !is_date(date) {
+    if source.is_empty()
+        || reviewed.is_empty()
+        || layout.is_empty()
+        || reviewer.is_empty()
+        || !is_date(date)
+    {
         return Some(
-            "a verdict needs the reviewed source and text, a reviewer and a YYYY-MM-DD date",
+            "a verdict needs the reviewed source, text and layout id, a reviewer and a YYYY-MM-DD date",
         );
     }
     match verdict {
@@ -256,6 +290,9 @@ fn review_problem(fields: &[(String, String)]) -> Option<&'static str> {
         }
         "accept" if get("Current") != Some(reviewed) => {
             Some("accepted text is not the current text: it must be reviewed again")
+        }
+        "accept" if get("Layout id") != Some(layout) => {
+            Some("accepted layout is not the current layout: it must be reviewed again")
         }
         "accept" => None,
         "reject" if correction.is_empty() => Some("a rejection needs a proposed correction"),
@@ -315,12 +352,17 @@ fn incomplete_or_outdated_verdicts_are_refused() {
         vec![
             field("en-US source", "source"),
             field("Current", "new"),
+            field("Layout id", "0a"),
             field("Verdict", verdict),
             field(
                 "Reviewed source",
                 if verdict.is_empty() { "" } else { "source" },
             ),
             field("Reviewed text", reviewed),
+            field(
+                "Reviewed layout id",
+                if verdict.is_empty() { "" } else { "0a" },
+            ),
             field("Proposed correction", correction),
             field("Reviewer", if verdict.is_empty() { "" } else { "R" }),
             field("Date", date),
@@ -348,4 +390,7 @@ fn incomplete_or_outdated_verdicts_are_refused() {
     let mut changed_source = entry("accept", "new", "", "2000-01-02");
     changed_source[0] = field("en-US source", "another source");
     assert!(review_problem(&changed_source).is_some());
+    let mut changed_layout = entry("accept", "new", "", "2000-01-02");
+    changed_layout[2] = field("Layout id", "0b");
+    assert!(review_problem(&changed_layout).is_some());
 }

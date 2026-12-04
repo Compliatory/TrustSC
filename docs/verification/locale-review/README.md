@@ -45,6 +45,7 @@ it (`magick screenshot.ppm screenshot.png`).
 | Verdict | `accept` or `reject` |
 | Reviewed source | the `en-US source` text you judged it against, copied exactly |
 | Reviewed text | the `Current` text you judged, copied exactly |
+| Reviewed layout id | the `Layout id` of the entry (`none` for manual prose), copied exactly |
 | Proposed correction | required with `reject` |
 | Reviewer | your name |
 | Date | `YYYY-MM-DD` |
@@ -61,14 +62,15 @@ hold no combining mark, and fit the box and line breaking given in the entry.
 1. For each `reject`, change the string in the recipe or in `manual.toml`.
 2. Re-bake the 16 px font package, then the `HelloWorld`, `NeuroSense500` and `ContainerLayout`
    screen packages ([build integration](../../dsl/build-integration.md)).
-3. Re-bake the committed verification files (`--verify-ui=<dir> --locales=all --bake-verification`
+3. In the sheets, update the facts of every entry that `locale_review` reports (it prints the
+   expected lines). Do this before pushing: CI runs that test before it generates the manual.
+4. Re-bake the committed verification files (`--verify-ui=<dir> --locales=all --bake-verification`
    for `hello_world`, `class_c_monitor` and `container_layout`), and review the differences.
-4. Update what pins those bytes: `crates/trustsc-ui-dsl-authoring/tests/golden/*.rs.txt`, the font
-   digest in the tests of `crates/trustsc-ui-dsl-authoring/src/canonical.rs`,
-   `tools/trustsc-medui-check/tests/fixtures/neurosense.ir.json`, and the committed manual (from the
-   `user-manual-regenerated` artifact of CI).
-5. In the sheet, update the facts of the changed entries. The earlier `reject` no longer covers the
-   new text: it is judged again, and the entry is complete when its verdict is `accept`.
+5. Update what else pins those bytes: `crates/trustsc-ui-dsl-authoring/tests/golden/*.rs.txt`, the
+   font digest in the tests of `crates/trustsc-ui-dsl-authoring/src/canonical.rs` and
+   `tools/trustsc-medui-check/tests/fixtures/neurosense.ir.json`. Then take the committed manual from
+   the `user-manual-regenerated` artifact of CI. A changed entry is judged again; it is complete
+   when its verdict is `accept`.
 6. When every entry of a locale is `accept`, remove the unreviewed-placeholder warning that opens its
    manual introduction, and update the `Current` line of `manual:intro`. This voids that entry's
    `accept`: the reviewer judges the introduction again, as it will be published.
@@ -77,12 +79,14 @@ hold no combining mark, and fit the box and line breaking given in the entry.
    comment, ADR-004, build integration, the usability engineering and risk management files), and
    the review be noted in `CHANGELOG.md` under a new entry.
 
-If an en-US source changes later, an `accept` no longer covers the entry: judge it again.
+If an en-US source, a translation or a `Layout id` changes later, an `accept` no longer covers the
+entry: judge it again.
 
 ## What is checked automatically
 
 `cargo test -p trustsc-medui-check --test locale_review` fails when a sheet and its sources differ:
 a missing or extra string, a changed source or current text, a changed line breaking, screen box or
-measured width. It also refuses an incomplete verdict, and an `accept` whose reviewed source or
-text is no longer the current one. It cannot tell whether a review is genuine or right, and the hand-written
+measured width. It also refuses an incomplete verdict, and an `accept` whose reviewed source,
+text or layout id is no longer the current one. The layout id covers line breaking, box size and
+measured width, not position, colour or neighbouring content. It cannot tell whether a review is genuine or right, and the hand-written
 context and safety notes are not checked.
