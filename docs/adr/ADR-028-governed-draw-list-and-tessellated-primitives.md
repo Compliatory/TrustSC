@@ -132,6 +132,9 @@ with captures that it does not, or reports the difference.
 
 ### 3. Budget
 
+> 2026-12-04: [ADR-029](ADR-029-nested-containers-column-grid-overlay.md) §7 (Proposed) would repeat
+> this pass sequence once per paint layer when nodes overlap. Not yet implemented.
+
 `PrimitiveCost { vertices, indices, commands }` is summable, and each primitive exports the constant
 that is its worst case:
 
