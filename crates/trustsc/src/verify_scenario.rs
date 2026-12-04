@@ -378,7 +378,7 @@ mod tests {
     use crate::realtime::ScreenBindings;
     use crate::{
         ButtonSpec, CompiledNode, CompiledNodeKind, CompiledScreenPackage, LayoutKind, LayoutSpec,
-        Rect, StatusIndicatorSpec, TextInputModel, TextInputSpec, default_display_text_packages,
+        FieldBounds, Rect, StatusIndicatorSpec, TextInputModel, TextInputSpec, default_display_text_packages,
         default_standard_text_package,
     };
 
@@ -445,13 +445,15 @@ mod tests {
         let mut frame_inputs = FrameInputs::from_bindings(&bindings).expect("frame inputs");
         let mut events = FrameEvents::new();
 
-        let mut patient_id = TextInputModel::new("PATIENT_ID", 16);
+        let package = default_standard_text_package().expect("standard package");
+        let field_bounds = FieldBounds::resolve(&package, "SET-ASCII-TEXT").expect("glyph set");
+        let mut patient_id = TextInputModel::new("PATIENT_ID", 16, field_bounds);
         let realtime_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
         let realtime_calls_for_closure = std::rc::Rc::clone(&realtime_calls);
 
         let mut input = move |events: &mut FrameEvents, frame: &mut FrameInputs| {
             for event in events.drain() {
-                patient_id.apply(&event);
+                patient_id.apply(&event).expect("scripted edit");
             }
             frame.set_text("PATIENT_ID", patient_id.as_str()).expect("PATIENT_ID wiring");
             AppDirective::Continue
