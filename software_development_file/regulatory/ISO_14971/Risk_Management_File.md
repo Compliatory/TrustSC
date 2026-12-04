@@ -112,6 +112,29 @@ device refuses these locales, so the risk is **not controlled in software**. The
 information for safety (this file, the recipe, ADR-004, the manual's introduction): a manufacturer
 must have the wording reviewed, replaced or removed before clinical use.
 
+### Hazardous situations: text in scripts that need shaping
+
+Identified before any of that support exists
+([ADR-030](../../../docs/adr/ADR-030-script-support-and-locale-approval.md), Proposed; identifiers
+shared with the sibling MduX). No severity, probability or acceptability is estimated: those are the
+device manufacturer's. See
+`ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
+
+| Hazard | Situation | Possible consequence | Proposed control (not implemented) |
+|---|---|---|---|
+| HAZ-SCRIPT-001 | A wrong glyph form: joining form, ligature or conjunct | A clinical word reads as another word or cannot be read | Fixture corpus reviewed by a native reader; unlisted features not applied |
+| HAZ-SCRIPT-002 | A mark is missing or misplaced | A word changes meaning | Tests per mark feature; rendered check of stacked-mark containment |
+| HAZ-SCRIPT-004 | Bidirectional resolution reorders a number, sign, range or unit | A value is misread or attached to the wrong unit | Values and units isolated as left-to-right runs; fixtures in right-to-left context |
+| HAZ-SCRIPT-007 | A fallback font substitutes silently | Text is illegible or in a form the reader does not accept | Fallback resolved at bake time, the supplying font recorded and pinned by digest |
+
+Use errors that follow from these belong to the manufacturer's analysis under
+`IEC 62366-1:2015 §5.2 Identify frequently used functions and hazard-related use scenarios`, the
+design measures against them to `IEC 62366-1:2015 §5.5 User interface design and implementation`.
+
+Present controls are partial: the baker refuses combining marks, non-NFC text, a declared
+right-to-left direction and code points outside a declared charset or absent from the font. A recipe
+with no charset can still bake some scripts that identity shaping draws wrong (ADR-030, decision 7).
+
 ## 3. Risk evaluation
 
 > `ISO 14971:2019 §6 Risk evaluation`
@@ -181,6 +204,19 @@ governance model — this project provides the record type, not the intake proce
     "crates/trustsc-governance/src/lib.rs",
     "docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md",
     "examples/class_c_monitor"
+  ]
+}
+```
+
+```json
+{
+  "justification_id": "JUS-017",
+  "standard": "ISO 14971",
+  "clause_ref": "ISO 14971:2019 §5.4 Identification of hazards and hazardous situations",
+  "rationale": "The hazardous situations that shaping, bidirectional text and font fallback can introduce are identified before any of them is implemented, so that their controls are conditions of approving a locale. Those controls are not implemented.",
+  "evidence_refs": [
+    "docs/adr/ADR-030-script-support-and-locale-approval.md",
+    "tools/trustsc-font-baker/src/lib.rs"
   ]
 }
 ```
