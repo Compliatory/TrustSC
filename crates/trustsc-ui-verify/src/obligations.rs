@@ -136,13 +136,16 @@ pub(crate) fn capture_checks(
         owe(text, CheckKind::TextContrast);
         owe(node.kind.text_key().is_some(), CheckKind::TextPresence);
         owe(
-            in_scenario && painted::scene_driven(&node.kind),
+            in_scenario
+                && painted::scene_driven(&node.kind)
+                && painted::uniform_ground(screen.nodes, node).is_some(),
             CheckKind::RegionPainted,
         );
     }
     for entry in screen.golden_references {
         let node = screen.find_node(entry.node_id);
         let driven = in_scenario && node.is_some_and(|node| painted::scene_driven(&node.kind));
+        let grounded = node.filter(|node| painted::uniform_ground(screen.nodes, node).is_some());
         let bounds = entry.cv_checks.contains(&CvCheckKind::Bounds);
         let hash = !driven && entry.cv_checks.contains(&CvCheckKind::ColorHash);
         let mut owe = |applies: bool, check| {
@@ -153,11 +156,11 @@ pub(crate) fn capture_checks(
         owe(bounds, CheckKind::GoldenBounds);
         owe(hash, CheckKind::ColorHash);
         owe(
-            bounds && node.is_some_and(|node| painted::extent_equality_applies(&node.kind)),
+            bounds && grounded.is_some_and(|node| painted::extent_equality_applies(&node.kind)),
             CheckKind::ExtentEquality,
         );
         owe(
-            hash && node.is_some_and(|node| painted::tint_composites(&node.kind).is_some()),
+            hash && grounded.is_some_and(|node| painted::tint_composites(&node.kind).is_some()),
             CheckKind::TintComposition,
         );
     }

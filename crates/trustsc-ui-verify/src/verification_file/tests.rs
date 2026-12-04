@@ -21,7 +21,7 @@ const fn label(id: &'static str) -> CompiledNode {
 
 const FIELD: CompiledNode = CompiledNode {
     id: "field",
-    bounds: BOUNDS,
+    bounds: Rect { x: 0, y: 20, width: 20, height: 20 },
     kind: CompiledNodeKind::TextInput(TextInputSpec {
         source: "SRC",
         max_length: 4,
@@ -57,7 +57,13 @@ const fn screen(nodes: &'static [CompiledNode]) -> CompiledScreenPackage {
 }
 
 static SCREEN: CompiledScreenPackage = screen(&[label("caption"), FIELD]);
-static GROWN: CompiledScreenPackage = screen(&[label("caption"), FIELD, label("added")]);
+static GROWN: CompiledScreenPackage = screen(&[label("caption"), FIELD, added()]);
+
+const fn added() -> CompiledNode {
+    let mut node = label("added");
+    node.bounds = Rect { x: 20, y: 0, width: 20, height: 20 };
+    node
+}
 
 /// A passing run: every obligation but the empty field's contrast, and `color_hash` as a backend
 /// with (`Pass`) or without (`NoBaseline`) a baseline reports it.
@@ -166,4 +172,19 @@ fn the_scenario_file_lists_bindings_markers_and_captured_checks() {
     assert!(differences.iter().all(|line| {
         line.starts_with("no longer produced obligation: {\"kind\": \"binding\"")
     }));
+}
+
+#[test]
+fn a_check_against_an_assumed_ground_is_not_claimed_without_a_uniform_one() {
+    // The second label is drawn over the caption: neither has a uniform ground.
+    static STACKED: CompiledScreenPackage = screen(&[label("caption"), label("over")]);
+    let emitted = emit(&STACKED, &run(&STACKED, CheckOutcome::Pass));
+    let finding = |node: &str, check: &str| {
+        let prefix = format!(r#""nodeId": "{node}", "check": "{check}", "scope": "en-US""#);
+        let line = emitted.lines().find(|line| line.contains(&prefix)).expect("an outcome");
+        line.rsplit(r#""finding": "#).next().unwrap().trim_end_matches(['}', ',']).to_string()
+    };
+    assert_eq!(finding("caption", "ink_containment"), r#""not_claimed""#);
+    assert_eq!(finding("caption", "text_presence"), r#""not_claimed""#);
+    assert_eq!(finding("caption", "color_hash"), r#""backend_scoped""#);
 }

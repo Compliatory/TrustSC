@@ -4,8 +4,8 @@
 use trustsc_ui::CvCheckKind;
 
 use crate::{
-    Diagnostic, NodeDefinition, NodeKind, ScreenDefinition, ScreenItem, code,
-    diagnostic::coded_at, sort_diagnostics,
+    ContainerDefinition, ContainerKind, Diagnostic, NodeDefinition, NodeKind, ScreenDefinition,
+    ScreenItem, code, diagnostic::coded_at, sort_diagnostics,
 };
 
 /// Reports every annotation, `cv_check` and requirement-promotion violation, ordered by position.
@@ -19,10 +19,62 @@ fn validate_items(items: &[ScreenItem], errors: &mut Vec<Diagnostic>) {
     for item in items {
         match item {
             ScreenItem::Component(node) => validate_node(node, errors),
-            // The rules for an annotated container arrive with its golden reference (#106);
-            // until then layout refuses every screen that could carry one.
-            ScreenItem::Container(container) => validate_items(&container.children, errors),
+            ScreenItem::Container(container) => {
+                validate_container(container, errors);
+                validate_items(&container.children, errors);
+            }
         }
+    }
+}
+
+/// The message for an annotated container that has no background to name.
+pub(crate) fn no_background(container: &ContainerDefinition) -> String {
+    format!(
+        "{} {} is annotated @safety_critical but declares no `background`: the golden reference names the background, so none would be emitted",
+        container.kind.name(),
+        container.id
+    )
+}
+
+/// An annotation on a `Column`, `Grid` or `Overlay` names its background panel (ADR-029 §6). A `Row`
+/// cannot be annotated: the parser and layout refuse it.
+fn validate_container(container: &ContainerDefinition, errors: &mut Vec<Diagnostic>) {
+    let requirement = match &container.kind {
+        ContainerKind::Row { .. } => return,
+        ContainerKind::Column { requirement_id, .. }
+        | ContainerKind::Grid { requirement_id, .. }
+        | ContainerKind::Overlay { requirement_id, .. } => requirement_id,
+    };
+    let Some(safety) = &container.safety_critical else {
+        return;
+    };
+    let mut report = |span, code, message: String| {
+        errors.push(Diagnostic::from_validation_error(&coded_at(span, code, message)));
+    };
+    if safety.cv_checks.is_empty() {
+        report(container.spans.annotation, code::MISSING_FIELD, format!(
+            "{} {} safety-critical annotation must declare at least one CV check",
+            container.kind.name(),
+            container.id
+        ));
+    }
+    if container.background.is_none() {
+        report(container.spans.annotation, code::MISSING_FIELD, no_background(container));
+    }
+    // Its children paint other colours inside the rectangle, so no tint can be expected of it.
+    if let Some(index) = safety.cv_checks.iter().position(|check| *check == CvCheckKind::ColorHash) {
+        report(container.spans.cv_checks.get(index).copied(), code::UNKNOWN_CV_CHECK, format!(
+            "{} {} cannot use the ColorHash CV check; use Bounds",
+            container.kind.name(),
+            container.id
+        ));
+    }
+    if requirement.as_deref().is_none_or(|text| text.trim().is_empty()) {
+        report(container.spans.annotation, code::SAFETY_CRITICAL_WITHOUT_REQUIREMENT, format!(
+            "{} {} is annotated @safety_critical but declares no `requirement`",
+            container.kind.name(),
+            container.id
+        ));
     }
 }
 

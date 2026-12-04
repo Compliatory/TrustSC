@@ -34,3 +34,4 @@ profiles = [{ id = "MEDUI-PROFILE-RENDERED", version = 1 }, { id = "MEDUI-PROFIL
 # local-extension: TRUSTSC-X005 TrustSC-DRAFT-DIAG
 # local-extension: TRUSTSC-X006 TrustSC-DRAFT-DIAG
 # local-extension: TRUSTSC-X007 TrustSC-DRAFT-DIAG
+# local-extension: TRUSTSC-X008 TrustSC-DRAFT-DIAG

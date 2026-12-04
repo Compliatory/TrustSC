@@ -396,6 +396,13 @@ these as they are; changing any of them is a new version.
 - `text-contrast` uses a platform `powf`; a ratio exactly on a rounding boundary could differ between
   platforms.
 
+Amendment of 2026-12-04 (#106), replacing the ground resolution of §7.1: a ground now exists only
+where `trustsc_ui_verify::uniform_ground` gives one
+([ADR-029](ADR-029-nested-containers-column-grid-overlay.md) §8): every earlier node overlapping the
+node is a `Panel`, the last of them contains it, and no later node overlaps it. Without one, none of
+the three checks is owed or emitted, and the run no longer stops. For every screen compiled before,
+the ground is the same. No predicate changed.
+
 ## Alternatives considered
 
 - **Reuse the check names as identities.** Rejected: the names already mean different things in the

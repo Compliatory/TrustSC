@@ -142,6 +142,8 @@ pub mod local_code {
         UNUSABLE_PACKAGE = "TRUSTSC-X006";
         /// The generated module cannot be written.
         OUTPUT_UNWRITABLE = "TRUSTSC-X007";
+        /// A later node covers, even partially, a node that has a golden reference.
+        VERIFIED_NODE_COVERED = "TRUSTSC-X008";
     }
 }
 

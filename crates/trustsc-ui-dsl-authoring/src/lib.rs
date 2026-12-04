@@ -398,6 +398,35 @@ struct PendingSafety {
     cv_checks: Vec<Span>,
 }
 
+/// Adds an annotation line to the ones waiting for the next component: several on one component
+/// ask for all their checks together, as in the reference.
+fn annotate(pending: &mut Option<PendingSafety>, line: &SourceLine<'_>) -> TrustScResult<()> {
+    let next = parse_safety_critical(line)?;
+    match pending {
+        None => *pending = Some(next),
+        Some(pending) => {
+            for (check, span) in next.definition.cv_checks.into_iter().zip(next.cv_checks) {
+                if !pending.definition.cv_checks.contains(&check) {
+                    pending.definition.cv_checks.push(check);
+                    pending.cv_checks.push(span);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuses an annotation that no component follows, rather than dropping it.
+fn nothing_to_annotate(pending: &Option<PendingSafety>) -> TrustScResult<()> {
+    match pending {
+        None => Ok(()),
+        Some(pending) => Err(coded_at(pending.annotation, code::UNEXPECTED_TOKEN, format!(
+            "@safety_critical at line {} is followed by no component",
+            pending.annotation.line
+        ))),
+    }
+}
+
 fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
     let lines = source
         .lines()
@@ -449,6 +478,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
     while cursor < lines.len() {
         let line = &lines[cursor];
         if line.text == "}" {
+            nothing_to_annotate(&pending_safety)?;
             if cursor != lines.len() - 1 {
                 return Err(coded_at(lines[cursor + 1].span(), code::UNEXPECTED_TOKEN, format!(
                     "unexpected content after screen closing brace at line {}",
@@ -459,7 +489,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
         }
 
         if line.text.starts_with("@safety_critical(") {
-            pending_safety = Some(parse_safety_critical(line)?);
+            annotate(&mut pending_safety, line)?;
             cursor += 1;
             continue;
         }
@@ -498,6 +528,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
         items.push(ScreenItem::Component(node));
     }
 
+    nothing_to_annotate(&pending_safety)?;
     if items.is_empty() {
         return Err(coded_at(
             spans.keyword,
@@ -604,13 +635,14 @@ fn parse_container(
         let line = &lines[cursor];
 
         if line.text == "}" {
+            nothing_to_annotate(&pending_child_safety)?;
             cursor += 1;
             closed = true;
             break;
         }
 
         if line.text.starts_with("@safety_critical(") {
-            pending_child_safety = Some(parse_safety_critical(line)?);
+            annotate(&mut pending_child_safety, line)?;
             cursor += 1;
             continue;
         }
@@ -651,7 +683,8 @@ fn parse_container(
             continue;
         }
 
-        // Scalar container property.
+        // Scalar container property. An annotation does not reach past one to a later child.
+        nothing_to_annotate(&pending_child_safety)?;
         let (key, value, field) = split_field(line, &format!("{keyword} property"))?;
         let at = field.value;
         if !schema.properties.iter().any(|property| property.key == key) {

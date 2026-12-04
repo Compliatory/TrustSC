@@ -57,6 +57,19 @@ pub(crate) struct PlacedNode {
     pub(crate) contained: bool,
     /// The `Overlay`s the node is under, outermost first.
     branches: Vec<Branch>,
+    /// The containers around the node, numbered in document order, outermost first.
+    enclosing: Vec<usize>,
+    /// For a container's background, the number of that container.
+    background_of: Option<usize>,
+    /// Where a diagnostic about this node as a cover points.
+    anchor: Option<Span>,
+}
+
+impl PlacedNode {
+    /// Whether a golden reference is compiled for the node (see [`golden_reference`]).
+    fn is_verified(&self) -> bool {
+        self.node.position.is_some() || self.node.safety_critical.is_some()
+    }
 }
 
 /// One `Overlay` (numbered in document order) and which of its children holds a node.
@@ -70,6 +83,9 @@ pub(crate) struct Placement {
     /// The `Overlay` branches around what is being placed.
     branches: Vec<Branch>,
     overlays: usize,
+    /// The containers around what is being placed.
+    enclosing: Vec<usize>,
+    containers: usize,
     /// How many top-level `Row` backgrounds lead `nodes`.
     row_backgrounds: usize,
 }
@@ -81,16 +97,26 @@ impl Placement {
             errors,
             branches: Vec::new(),
             overlays: 0,
+            enclosing: Vec::new(),
+            containers: 0,
             row_backgrounds: 0,
         }
     }
 
     fn placed(&self, node: NodeDefinition, bounds: RectSpec, contained: bool) -> PlacedNode {
+        let anchor = if node.position.is_some() {
+            node.spans.key("position")
+        } else {
+            node.spans.keyword
+        };
         PlacedNode {
             node,
             bounds,
             contained,
             branches: self.branches.clone(),
+            enclosing: self.enclosing.clone(),
+            background_of: None,
+            anchor,
         }
     }
 
@@ -336,9 +362,12 @@ fn solve_container(
     surface: Surface,
     depth: usize,
 ) {
-    // The background: a synthetic Panel spanning the container, before its descendants.
+    let number = placement.containers;
+    placement.containers += 1;
+    // The background: a synthetic Panel spanning the container, before its descendants. It carries
+    // the container's annotation, so that it gets the golden reference (ADR-029 §6).
     if let Some(color_token) = &container.background {
-        let background = placement.placed(
+        let mut background = placement.placed(
             NodeDefinition {
                 id: format!("{}-background", container.id),
                 width: Dimension::Px(bounds.width),
@@ -347,12 +376,14 @@ fn solve_container(
                 kind: NodeKind::Panel {
                     color_token: color_token.clone(),
                 },
-                safety_critical: None,
+                safety_critical: container.safety_critical.clone(),
                 spans: SourceSpans::default(),
             },
             bounds,
             true,
         );
+        background.background_of = Some(number);
+        background.anchor = container.spans.keyword;
         // A top-level Row's background goes first (ADR-029 §7), so that a node positioned
         // before the row stays visible and pressable over it.
         if depth == 0 && matches!(container.kind, ContainerKind::Row { .. }) {
@@ -369,6 +400,7 @@ fn solve_container(
         surface,
         depth,
     };
+    placement.enclosing.push(number);
     match container.kind {
         ContainerKind::Row { spacing } => solver.row(placement, i64::from(spacing)),
         ContainerKind::Column {
@@ -385,6 +417,7 @@ fn solve_container(
         } => solver.grid(placement, columns, i64::from(spacing), align),
         ContainerKind::Overlay { align, valign, .. } => solver.overlay(placement, align, valign),
     }
+    placement.enclosing.pop();
 }
 
 /// One container being resolved. The rules are those of MduX's `Layout.cpp` at `83eab2d`
@@ -867,9 +900,9 @@ fn taller_than_row(child: &NodeDefinition, row_id: &str) -> ValidationError {
     )
 }
 
-/// Why the containers of a screen cannot be laid out: first what the language refuses (the parser
-/// has already refused it in source text; an AST built by a tool has not been through it), then
-/// what has no safety rules yet.
+/// Why the containers of a screen cannot be laid out: what the language refuses. The parser and
+/// the safety phase have already refused it in source text; an AST built by a tool may not have been
+/// through them.
 fn container_refusal(screen: &ScreenDefinition) -> Option<ValidationError> {
     let containers = || {
         screen.items.iter().filter_map(|item| match item {
@@ -888,7 +921,7 @@ fn container_refusal(screen: &ScreenDefinition) -> Option<ValidationError> {
     }
     containers()
         .find_map(|container| structure_error(container, 1, false))
-        .or_else(|| containers().find_map(unimplemented_annotation))
+        .or_else(|| containers().find_map(unnameable_annotation))
 }
 
 fn structure_error(
@@ -922,22 +955,18 @@ fn structure_error(
     })
 }
 
-/// An annotated container has no safety rules or golden reference yet (ADR-029 §6), so it is
-/// refused rather than compiled unverified. Called after [`structure_error`] has bounded the tree.
-fn unimplemented_annotation(container: &ContainerDefinition) -> Option<ValidationError> {
-    if container.safety_critical.is_some() {
+/// An annotated container with no background would select no node, and its annotation would be
+/// dropped without a trace. Called after [`structure_error`] has bounded the tree.
+fn unnameable_annotation(container: &ContainerDefinition) -> Option<ValidationError> {
+    if container.safety_critical.is_some() && container.background.is_none() {
         return Some(coded_at(
-            container.spans.keyword,
-            code::FORBIDDEN_CONSTRUCT,
-            format!(
-                "{} {}: @safety_critical on a container is not implemented yet",
-                container.kind.name(),
-                container.id
-            ),
+            container.spans.annotation,
+            code::MISSING_FIELD,
+            crate::safety::no_background(container),
         ));
     }
     container.children.iter().find_map(|child| match child {
-        ScreenItem::Container(child) => unimplemented_annotation(child),
+        ScreenItem::Container(child) => unnameable_annotation(child),
         ScreenItem::Component(_) => None,
     })
 }
@@ -1003,9 +1032,10 @@ fn validate_unique_node_ids(screen: &ScreenDefinition, placement: &mut Placement
 
 /// What may overlap (ADR-029 §7): nodes in different child branches of one `Overlay`, and a panel
 /// under (earlier than) what it covers. A later synthetic background would hide the node, and a
-/// positioned node otherwise overlaps nothing (ADR-014).
+/// positioned node otherwise overlaps nothing (ADR-014). Over that, a node with a golden reference
+/// is covered by no later node (§8, `TRUSTSC-X008`), except an annotated background by what its own
+/// container holds.
 fn validate_no_overlap(placement: &mut Placement) {
-    let is_panel = |placed: &PlacedNode| matches!(placed.node.kind, NodeKind::Panel { .. });
     let separated = |a: &PlacedNode, b: &PlacedNode| {
         a.branches.iter().any(|(overlay, branch)| {
             b.branches
@@ -1015,36 +1045,63 @@ fn validate_no_overlap(placement: &mut Placement) {
     };
     let mut errors = Vec::new();
     for (index, a) in placement.nodes.iter().enumerate() {
-        if is_panel(a) {
-            continue;
-        }
         for b in &placement.nodes[index + 1..] {
-            if !rects_strictly_overlap(a.bounds, b.bounds) || separated(a, b) {
+            if !rects_strictly_overlap(a.bounds, b.bounds) {
                 continue;
             }
-            if is_panel(b) {
-                errors.push(coded_at(a.node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
-                    "background {} is painted over component {}, declared before it",
-                    b.node.id, a.node.id
-                )));
-                continue;
+            if !separated(a, b) {
+                if let Some(error) = overlap_error(a, b) {
+                    errors.push(error);
+                    continue;
+                }
             }
-            let (positioned, other) = if a.node.position.is_some() {
-                (a, b)
-            } else if b.node.position.is_some() {
-                (b, a)
-            } else {
-                continue;
-            };
-            errors.push(coded_at(positioned.node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
-                "component {} (position {},{}, size {}x{}) overlaps component {} (bounds {},{} {}x{}); positioned components must not overlap any other component",
-                positioned.node.id, positioned.bounds.x, positioned.bounds.y,
-                positioned.bounds.width, positioned.bounds.height, other.node.id,
-                other.bounds.x, other.bounds.y, other.bounds.width, other.bounds.height
-            )));
+            let own_content = a
+                .background_of
+                .is_some_and(|container| b.enclosing.contains(&container));
+            if a.is_verified() && !own_content {
+                errors.push(coded_at(
+                    b.anchor,
+                    local_code::VERIFIED_NODE_COVERED,
+                    format!(
+                        "component {} is painted over component {}, which has a golden reference",
+                        b.node.id, a.node.id
+                    ),
+                ));
+            }
         }
     }
     errors.into_iter().for_each(|error| placement.report(error));
+}
+
+/// Why `a` and the later `b`, not separated by an `Overlay`, may not overlap.
+fn overlap_error(a: &PlacedNode, b: &PlacedNode) -> Option<ValidationError> {
+    let is_panel = |placed: &PlacedNode| matches!(placed.node.kind, NodeKind::Panel { .. });
+    if is_panel(a) {
+        return None;
+    }
+    if is_panel(b) {
+        return Some(coded_at(
+            a.node.spans.key("position"),
+            code::LAYOUT_OVERFLOW,
+            format!(
+                "background {} is painted over component {}, declared before it",
+                b.node.id, a.node.id
+            ),
+        ));
+    }
+    let (positioned, other) = if a.node.position.is_some() {
+        (a, b)
+    } else if b.node.position.is_some() {
+        (b, a)
+    } else {
+        return None;
+    };
+    Some(coded_at(positioned.node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
+        "component {} (position {},{}, size {}x{}) overlaps component {} (bounds {},{} {}x{}); positioned components must not overlap any other component",
+        positioned.node.id, positioned.bounds.x, positioned.bounds.y,
+        positioned.bounds.width, positioned.bounds.height, other.node.id,
+        other.bounds.x, other.bounds.y, other.bounds.width, other.bounds.height
+    )))
 }
 
 fn resolve_axis_sizes(

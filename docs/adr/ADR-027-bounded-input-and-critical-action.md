@@ -157,7 +157,8 @@ paint order and hit order the same, and must not rely on this clause as it stand
 > for the `Overlay` container: paint follows node order wherever nodes overlap. Implemented by #105:
 > `trustsc::paint_layers` and the renderer's per-layer passes. The compiler now lists only the
 > backgrounds of top-level rows first, not every panel as the next paragraph says, and refuses a
-> later background over an earlier node.
+> later background over an earlier node. #106 further refuses any later node over one that has a
+> golden reference, an annotated background's own content excepted.
 
 So that the synthesised panels never block a control drawn over them, the compiler lists them
 before every other node ([#83](https://github.com/Compliatory/TrustSC/issues/83)); a row's own

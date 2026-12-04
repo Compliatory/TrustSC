@@ -14,19 +14,19 @@
 use std::{fmt, fs, path::{Path, PathBuf}};
 
 use trustsc::input::FrameEvents;
-use trustsc::{CompiledNode, CompiledNodeKind};
+use trustsc::CompiledNode;
 use trustsc::realtime::{FrameInputs, ScreenBindings};
 use trustsc::screen_text::ScreenTextLayout;
 use trustsc::verify_scenario::{ScenarioScript, ScenarioStep, ScenarioTrace, run_scenario};
 use trustsc_ui_verify::evidence::{Asset, Producer, aggregate_evidence};
 use trustsc_ui_verify::{
     CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels,
-    ExpectKind, Expectation, ObligationKey, Observation, PlannedCapture, ReconciliationSummary,
+    ExpectKind, Expectation, Ground, ObligationKey, Observation, PlannedCapture, ReconciliationSummary,
     RequestedScenario,
     RunIdentity, ScenarioTraceRow, Scope, TOOL_NAME, TOOL_VERSION, VerificationReport,
     derive_evidence, emit_evidence_json, emit_report_json, emit_scenario_verification,
     emit_screen_verification,
-    enumerate_obligations, needs_ground, reconcile, render_scopes, sha256_hex,
+    enumerate_obligations, needs_ground, reconcile, render_scopes, sha256_hex, uniform_ground,
     unrequested_locales, verification_differences, verify_frame,
 };
 
@@ -393,6 +393,14 @@ pub(crate) fn run_verify(
 
         let driven_captures = scenario_logic.is_some() && !scenarios_to_run.is_empty();
         for node in screen.nodes {
+            if screen.golden_references.iter().any(|entry| entry.node_id == node.id)
+                && uniform_ground(screen.nodes, node).is_none()
+            {
+                println!(
+                    "verify-ui: screen={} node={} has a golden reference but no uniform ground: ground-based checks are not claimed",
+                    screen.screen_id, node.id
+                );
+            }
             if needs_ground(screen, node, driven_captures) {
                 let ground = resolve_ground(screen.nodes, node, clear_color_bytes())?;
                 expectations = expectations.with_ground(node.id, ground);
@@ -877,40 +885,23 @@ fn run_identity(artifact: &str, backend: &str, width: u32, height: u32) -> RunId
     }
 }
 
-/// The ground under a node: the colour of the `Panel` underneath it, else `clear`. Panels are
-/// drawn before everything else, so the last one in node order containing the node is what lies
-/// under it. Refused when there is no single such colour: a later panel covering only part of the
-/// node, or a panel whose token does not resolve.
+/// The colour of a node's [`uniform_ground`]. Refused for a node without one, which `needs_ground`
+/// never asks for, and for a panel whose token does not resolve.
 fn resolve_ground(
     nodes: &[CompiledNode],
     node: &CompiledNode,
     clear: [u8; 4],
 ) -> Result<[u8; 4], String> {
-    let edges = |rect: trustsc::Rect| {
-        let (x, y) = (i64::from(rect.x), i64::from(rect.y));
-        (x, y, x + i64::from(rect.width), y + i64::from(rect.height))
-    };
-    let (x0, y0, x1, y1) = edges(node.bounds);
-    for other in nodes.iter().rev() {
-        let CompiledNodeKind::Panel(spec) = other.kind else {
-            continue;
-        };
-        let (px0, py0, px1, py1) = edges(other.bounds);
-        if x0 >= px1 || x1 <= px0 || y0 >= py1 || y1 <= py0 {
-            continue;
+    match uniform_ground(nodes, node) {
+        None => Err(format!("node {} has no single ground", node.id)),
+        Some(Ground::Clear) => Ok(clear),
+        Some(Ground::Panel { id, color_token }) => {
+            let rgba = trustsc::resolve_color_token(color_token).ok_or_else(|| {
+                format!("panel {id} references unknown theme color token {color_token}")
+            })?;
+            Ok(rgba.map(|component| (component * 255.0).round() as u8))
         }
-        if x0 < px0 || y0 < py0 || x1 > px1 || y1 > py1 {
-            return Err(format!(
-                "node {} lies partly on panel {}: it has no single ground",
-                node.id, other.id
-            ));
-        }
-        let rgba = trustsc::resolve_color_token(spec.color_token).ok_or_else(|| {
-            format!("panel {} references unknown theme color token {}", other.id, spec.color_token)
-        })?;
-        return Ok(rgba.map(|component| (component * 255.0).round() as u8));
     }
-    Ok(clear)
 }
 
 /// The registered scenarios a run mode replays: all of them, or the one `--scenario=<id>` names.
@@ -1115,6 +1106,7 @@ fn wall_clock_iso(clock: WallClock) -> String {
 
 #[cfg(test)]
 mod tests {
+    use trustsc::CompiledNodeKind;
     use super::*;
 
     #[test]

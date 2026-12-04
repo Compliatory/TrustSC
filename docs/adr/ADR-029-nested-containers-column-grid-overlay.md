@@ -23,6 +23,11 @@ containers; the node order, paint layers and renderer loop of §7; and the equiv
 #106, because removing the all-panels-first sort is what makes that cover possible. A container
 annotated `@safety_critical` is still refused until #106, which also delivers §8.
 
+Delivered so far (2026-12-04, #106): the rules of §6, which replace that refusal; `TRUSTSC-X008`
+(§8); and the ground rule of §8, as recorded in the amendment under it. An annotation that no
+component follows is now `MEDUI-E010`, and several annotations on one component add up, as in the
+reference; before, both were dropped without a diagnostic.
+
 It extends the closed widget set of [ADR-015](ADR-015-widget-organization-principles.md) inside the
 build-time boundary of [ADR-008](ADR-008-deterministic-medui-dsl-boundary.md), and amends the paint
 order of [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) §3, which
@@ -235,6 +240,28 @@ colour is then the ground, and for a nested container it is the nearest painted 
 earlier overlapping node the ground is the clear colour. Otherwise (non-panel content beneath, or a
 last panel covering only part of the rectangle) a check that assumes a uniform ground proves nothing
 and must not be claimed; #106 and #107 decide how that is reported.
+
+Amendment (#106), how a node without a uniform ground is reported:
+
+- `trustsc_ui_verify::uniform_ground` is the one definition. It also refuses a ground to a node that
+  any *later* node overlaps (a branch of an `Overlay` over a node without a golden reference, or an
+  annotated background under its own content): the pixels measured would be the cover's.
+- The three ground-based checks of ADR-026 §7 are neither owed nor emitted for such a node, and
+  `--verify-ui` names each one that has a golden reference.
+- `golden_bounds`, `ink_containment`, `text_presence` and `text_contrast` also tell ink from an
+  assumed ground. They still run and still fail the run, but where they do not fail the committed
+  finding is `not_claimed`, not `held`. The per-run `report.json` keeps their raw outcome.
+- `chrome_color` and `color_hash` assume no ground and are unchanged.
+
+The background of an annotated container with content therefore has a `Bounds` golden reference
+whose rendered finding is `not_claimed`: the annotation protects the rectangle from covers at build
+time, and no pixel check of this engine proves its extent.
+
+Known limit, unchanged by #106: `golden_bounds` searches 8 pixels around a golden rectangle
+(ADR-026 §3) and counts a neighbour's ink there as the node's own. An annotated container, whose
+neighbours usually sit close to it, can therefore fail `--verify-ui` for a valid layout. It fails
+towards refusal; the author needs clearance around it. Attributing pixels to neighbours would be a
+new version of the predicate.
 
 ### 9. Contract status
 

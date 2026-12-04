@@ -225,8 +225,12 @@ cargo run -p class_c_monitor -- --verify-ui=generated/verification --locales=all
 one finding per [obligation](#obligations-and-reconciliation) of the base capture, and holds nothing
 that differs between conforming backends.
 
-Every outcome of a passing run is `held`, except `backend_scoped` (`color_hash`) and `unmeasured`
-(contrast of an empty `TextInput`). The value of the file is therefore its **structure**: adding a
+Every outcome of a passing run is `held`, except `backend_scoped` (`color_hash`), `unmeasured`
+(contrast of an empty `TextInput`) and `not_claimed`: `golden_bounds`, `ink_containment`,
+`text_presence` or `text_contrast` did not fail on a node without a uniform ground (content beneath
+it, or anything over it), where telling ink from ground proves nothing. `extent_equality`,
+`tint_composition` and `region_painted` are not owed for such a node at all
+([ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md) §8). The value of the file is therefore its **structure**: adding a
 node, a locale or a check, or changing a package or shader, changes it, so it must be re-baked and
 the diff reviewed.
 

@@ -401,28 +401,6 @@ fn a_later_background_over_an_earlier_node_is_refused() {
     );
 }
 
-#[test]
-fn annotated_containers_are_still_refused() {
-    let annotated = format!(
-        "@safety_critical(cv_check: [Bounds])\n{}",
-        block(
-            "Column",
-            "id: bar; width: 60px; height: 30px; requirement: \"REQ-1\"; background: Theme.Colors.Title",
-            &[],
-        )
-    );
-    for body in [
-        annotated.clone(),
-        block("Overlay", "id: ov; width: Fill; height: Fill", &[annotated]),
-    ] {
-        let diagnostics = refused(&[body], code::FORBIDDEN_CONSTRUCT);
-        assert!(
-            diagnostics[0].message.contains("not implemented"),
-            "{diagnostics:?}"
-        );
-    }
-}
-
 /// `generated/screen/container-layout/package.json` of MduX at
 /// `83eab2d9e6e5626419f651c582b08140284b519b`: every node's id and bounds, in order.
 #[test]
