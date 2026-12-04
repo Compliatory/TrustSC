@@ -6,6 +6,11 @@ fields and closed named values. The `compiler_tables_match_the_pinned_specificat
 `crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs` keeps the compiler and that
 specification in step; this page explains, and does not define.
 
+What each component guarantees, and what it still owes against the twelve admission criteria of
+[ADR-025](../adr/ADR-025-component-admission-criteria.md), is recorded in
+[`component-inventory.json`](component-inventory.json). A component in this dictionary is not
+necessarily admitted: read its status there.
+
 ## `CriticalButton`
 
 Required properties:

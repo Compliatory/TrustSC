@@ -1,4 +1,5 @@
-//! `trustsc-docs-lint check` — machine-checks the regulatory citation contract (ADR-020).
+//! `trustsc-docs-lint check` — machine-checks the regulatory citation contract (ADR-020) and the
+//! component inventory (ADR-025, see `inventory.rs`).
 //!
 //! Scans every `*.md` file under `docs/` and `software_development_file/` and fails on:
 //! - a citation-key-shaped string (`<Standard>:<year> §<clause> ...`) whose standard id +
@@ -14,6 +15,8 @@
 //! Placeholder text is tolerated where the corpus deliberately uses it: clause placeholders
 //! without digits (`§N.M`, `§...`) are skipped everywhere, and `software_development_file/
 //! templates/` may use the literal `JUS-NNN` id and `[ ... ]` evidence placeholders.
+
+mod inventory;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -53,6 +56,7 @@ fn main() -> ExitCode {
         }
     };
     let stats = linter.check_corpus();
+    linter.violations.extend(inventory::check(&root));
 
     println!(
         "trustsc-docs-lint: {} files, {} citation keys, {} justification blocks checked",
