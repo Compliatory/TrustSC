@@ -146,7 +146,8 @@ Screen NeuroSense500 {
   pinned box, and emits an automatic `Bounds` golden reference (ADR-014)
 - a screen may pin its surface with `surface: <W>px, <H>px;` after the `layout:` line — a
   build configured for another surface fails the compile
-- `Row` accepts `background: <token>;`, emitting a synthetic full-width `Panel` underlay
+- `Row` accepts `background: <token>;`, emitting a synthetic full-width `Panel` underlay,
+  listed before every other compiled node
 - `color` is the text color of a `Label` and a `NumericDisplay`, the face color of a `Button` or
   `CriticalButton` (whose caption stays light), and the caret color of a `TextInput`; without
   `colors`, every `StatusIndicator` state is drawn in the neutral token

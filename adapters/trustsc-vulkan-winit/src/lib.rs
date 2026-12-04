@@ -467,7 +467,9 @@ impl InteractionState {
         self.queue.push(InputEvent::Pointer { kind, x, y });
     }
 
+    /// Also forgets the pointer position: a click needs a fresh one after focus returns.
     fn window_focus_lost(&mut self) {
+        self.cursor = None;
         self.queue.push(InputEvent::Focus {
             kind: FocusKind::Leave,
             node: None,
@@ -881,6 +883,12 @@ mod tests {
                 InputEvent::Text('b'),
             ]
         );
+
+        interaction.pointer_moved(10.0, 20.0).unwrap();
+        interaction.window_focus_lost();
+        queued(&mut interaction);
+        interaction.primary_button(ElementState::Pressed);
+        assert_eq!(queued(&mut interaction), []);
     }
 }
 

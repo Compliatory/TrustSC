@@ -2642,6 +2642,19 @@ Screen PositionedMonitor {
     }
 
     #[test]
+    fn a_row_background_is_listed_before_a_control_declared_before_its_row() {
+        // A positioned node declared first, over the area of the row declared after it.
+        let source = POSITIONED_MEDUI.replacen(
+            "    Row {",
+            "    VulkanViewport {\n        id: early;\n        width: 8px;\n        height: 8px;\n        position: 1000px, 8px;\n        stream_source: \"EEG_DSA\";\n    }\n    Row {",
+            1,
+        );
+        let generated = compile_positioned(&source).expect("an underlay is overlap-exempt");
+        let at = |id: &str| generated.find(&format!("id: {id:?}")).expect("a compiled node");
+        assert!(at("topbar-background") < at("early"));
+    }
+
+    #[test]
     fn positioned_nodes_get_automatic_bounds_golden_references() {
         let generated = compile_positioned(POSITIONED_MEDUI)
             .expect("positioned monitor screen should compile");

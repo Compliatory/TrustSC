@@ -316,6 +316,12 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
 
     validate_unique_node_ids(screen, &mut placement);
     validate_no_overlap(&mut placement);
+    // The renderer draws every Panel first, and a press is resolved in reverse declaration order
+    // (ADR-027 §4): list the underlays first, so that one never covers, for a press, a control
+    // declared before its row and drawn over it. The sort is stable.
+    placement
+        .nodes
+        .sort_by_key(|placed| !matches!(placed.node.kind, NodeKind::Panel { .. }));
     placement
 }
 

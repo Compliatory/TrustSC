@@ -151,11 +151,11 @@ never block them. The renderer does **not** draw strictly in declaration order: 
 agree today. Any change that allows another overlap (an overlay or modal layer) must first make
 paint order and hit order the same, and must not rely on this clause as it stands.
 
-The synthesised panels do not block their row's children, and a test over each committed example
-screen checks that only an earlier panel is overlapped and that every control is reached at its
-corners. The compiler's rule leaves one case open: a positioned node declared *before* a row with a
-background covering it is drawn over that background but blocked by it. The press is then lost,
-never redirected to another control.
+So that the synthesised panels never block a control drawn over them, the compiler lists them
+before every other node ([#83](https://github.com/Compliatory/TrustSC/issues/83)); a row's own
+declaration order would leave a positioned node declared before that row visible but blocked. A test
+over each committed example screen checks that only an earlier panel is overlapped and that every
+control is reached at its corners.
 
 ```json
 {

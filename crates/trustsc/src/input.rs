@@ -384,14 +384,12 @@ impl std::error::Error for PressError {}
 /// Nodes are searched from the last declared to the first, and the first one covering the point
 /// wins whatever its kind: a label, image, panel, trace or viewport blocks the press.
 ///
-/// Declaration order is **not** exactly the paint order. The Vulkan renderer draws by pass
-/// (panels, viewports, images, traces, control faces, text), so declaration order matches what
-/// is visible only while nodes do not overlap, panels apart. The MedUI compiler refuses every
-/// overlap that involves a positioned node except with a `Panel`; the `<row>-background` panels
-/// it synthesises are declared before their row's children. A positioned node declared *before*
-/// a row whose background covers it is drawn over that background but is blocked by it here: the
-/// press is lost, never redirected. A change that allows any other overlap must first make paint
-/// order and hit order the same.
+/// Node order is **not** by itself the paint order: the Vulkan renderer draws by pass (panels,
+/// viewports, images, traces, control faces, text). The two agree on a compiled screen because
+/// the MedUI compiler lists every `Panel` (the synthesised `<row>-background` underlays) before
+/// all other nodes, and refuses every overlap between other nodes that involves a positioned one.
+/// A screen built by hand must keep the same two properties, and a change that allows any other
+/// overlap must first make paint order and hit order the same.
 pub fn resolve_press<'a>(
     screen: &'a CompiledScreenPackage,
     x: i32,
@@ -498,7 +496,7 @@ fn text_inputs(
 
 /// Interaction state of one screen: pointer position, pending press, the single focus slot and
 /// the caret. Presentation state; the application's `TextInputModel` stays authoritative.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct InputResolver {
     pointer: Option<(i32, i32)>,
     latch: PressLatch<'static>,
@@ -507,11 +505,22 @@ pub struct InputResolver {
     /// Predicted length of the focused content, so that no `CharTyped` is emitted into a full
     /// field.
     text_length: u16,
+    /// Predicted length of each source edited in the batch being resolved, whose echo is
+    /// therefore stale if focus comes back to it.
+    pending: Vec<(&'static str, u16)>,
 }
 
 impl InputResolver {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            pointer: None,
+            latch: PressLatch::new(),
+            focused: None,
+            caret: 0,
+            text_length: 0,
+            // One entry per edited source: a default batch cannot edit more.
+            pending: Vec::with_capacity(DEFAULT_FRAME_EVENT_CAPACITY),
+        }
     }
 
     /// Consumes the whole queued batch in order. One platform event yields at most two widget
@@ -566,6 +575,16 @@ impl InputResolver {
         }
         if suppressed {
             self.latch.cancel();
+        }
+        // The application applies the batch next, and its echo is authoritative again.
+        self.pending.clear();
+    }
+
+    /// Records the predicted length of the focused source after an edit.
+    fn predict(&mut self, source: &'static str) {
+        match self.pending.iter_mut().find(|entry| entry.0 == source) {
+            Some(entry) => entry.1 = self.text_length,
+            None => self.pending.push((source, self.text_length)),
         }
     }
 
@@ -714,12 +733,14 @@ impl InputResolver {
                     self.caret -= 1;
                     self.text_length = self.text_length.saturating_sub(1);
                 }
+                self.predict(source);
                 WidgetEvent::Backspace { source }
             }
             KeyCode::DeleteForward => {
                 if self.text_length > self.caret {
                     self.text_length -= 1;
                 }
+                self.predict(source);
                 WidgetEvent::Delete { source }
             }
             KeyCode::Commit => WidgetEvent::TextCommitted { source },
@@ -755,6 +776,7 @@ impl InputResolver {
         }
         self.text_length += 1;
         self.caret = self.caret.saturating_add(1).min(input.max_length);
+        self.predict(input.source);
         emit(Resolution::Widget(WidgetEvent::CharTyped {
             source: input.source,
             character,
@@ -768,7 +790,11 @@ impl InputResolver {
         emit: &mut impl FnMut(Resolution),
     ) {
         self.focused = Some(input);
-        self.text_length = fields.content_len(input.source);
+        self.text_length = self
+            .pending
+            .iter()
+            .find(|entry| entry.0 == input.source)
+            .map_or_else(|| fields.content_len(input.source), |entry| entry.1);
         self.caret = self.text_length;
         emit(Resolution::Widget(WidgetEvent::FocusChanged {
             source: Some(input.source),
@@ -1593,6 +1619,38 @@ mod tests {
         assert_eq!(session.run(&[key(KeyCode::FocusNext)]), focused("A", 2));
         session.run(&[SURFACE_LEAVE]);
         assert_eq!(session.run(&[key(KeyCode::FocusPrev)]), focused("B", 2));
+    }
+
+    #[test]
+    fn pending_edits_survive_a_refocus_within_one_batch() {
+        let mut session = Session::new(two_inputs());
+        let results = session.run(&[
+            down(2, 2),
+            InputEvent::Text('1'),
+            InputEvent::Text('2'),
+            key(KeyCode::FocusNext),
+            key(KeyCode::FocusPrev),
+            InputEvent::Text('3'),
+            InputEvent::Text('4'),
+            down(2, 2),
+        ]);
+        let typed = |character| {
+            Resolution::Widget(WidgetEvent::CharTyped {
+                source: "A",
+                character,
+            })
+        };
+        let mut expected = focused("A", 0).to_vec();
+        expected.extend([typed('1'), typed('2')]);
+        expected.extend(focused("B", 0));
+        expected.extend(focused("A", 2));
+        // The field holds three: the fourth is not emitted, and a re-press keeps the end.
+        expected.push(typed('3'));
+        expected.extend(focused("A", 3));
+        assert_eq!(results, expected);
+        // The next batch trusts the echo again.
+        session.content = 1;
+        assert_eq!(session.run(&[down(2, 2)]), focused("A", 1));
     }
 
     #[test]
