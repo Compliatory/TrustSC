@@ -1,0 +1,165 @@
+# Changelog
+
+Written for a reader deciding whether a version does what they need, and for an auditor asking what
+changed between two artefacts they hold. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries name the issue or pull request
+that owns the work, because it carries the reasoning and this file carries the outcome.
+
+## [0.8.0] - 2026-12-04
+
+The first release of this repository. The version number matches that of the sibling project MduX;
+TrustSC has no 0.1.0 to 0.7.0 releases. Every workspace crate carries 0.8.0.
+
+**This release is not certified, claims conformity with no standard and is not ready for
+production use in a medical device.** Read "Known limitations" before relying on any part of it.
+
+### What the SDK contains
+
+- **Governed crates** (`crates/`, pure Rust, `#![forbid(unsafe_code)]`): device and safety-class
+  model, governance records (requirements, hazards, verification cases, problem reports, traceability
+  and audit trail), UI and frame model, text packages and bounded layout, image packages, machine
+  learning model packages and inference, a draw list, and rendered-check arithmetic. The text, model
+  and draw paths for targets with no allocator are built for `thumbv7em-none-eabi` in CI.
+- **`.medui` screens**, compiled at build time only: `Row`, `CriticalButton`, `Button`, `Label`,
+  `Clock`, `NumericDisplay`, `StatusIndicator`, `Image`, `TextInput`, `VulkanViewport`,
+  `SignalTrace`, and the local extensions `Column`, `Grid` and `Overlay`.
+- **Presentation adapter** `trustsc-vulkan-winit`: Vulkan and windowing, offscreen rendering,
+  headless smoke runs, `--verify-ui` and `--manual-capture`.
+- **Host tools** (`tools/`): font, image, shader, model and screen bakers with `bake`/`verify`,
+  `trustsc-medui-check`, MedUI Studio, the manual generator and the documentation lint.
+- **Committed evidence** under `generated/` and the shader directory, re-verified byte by byte in CI.
+- **Documentation**: a clause-reference corpus of original prose for IEC 62304, ISO 13485,
+  ISO 14971, IEC 62366-1, IEC 81001-5-1 and IEC 60601-1-8, software development file templates and
+  their filled-in versions, the SOUP register and the ADR trail.
+- **Examples**: `hello_world`, `container_layout`, `class_c_monitor` (NeuroSense 500, a fictitious
+  monitor), `class_b_device` and `class_c_vulkansc_device`.
+
+### Added
+
+Changes from the work toward parity with MduX (#64, pull requests #126 to #179).
+
+- Component admission criteria and a linted, machine-readable component inventory; local extensions
+  to the MedUI dictionary are labelled and checked (#126, #127).
+- The shared `MEDUI-PROFILE-RENDERED` and `MEDUI-PROFILE-EVIDENCE` version 1 profiles, locally
+  versioned `trustsc.local/*` observation profiles for the `--verify-ui` checks, the
+  `extent-equality`, `tint-composition` and `region-painted` checks, a derived evidence envelope,
+  and validation of the consumer manifest against the pinned schema (#128 to #134).
+- Compiled screens committed as canonical packages with a digest, bound to the font and image
+  packages they were compiled against; a locale tag grammar (#135 to #137).
+- Verification obligations enumerated independently of the checks that ran, and a pixel-free
+  `verification.json` committed per screen and per scenario (#138 to #140).
+- Model packages as `const` data for targets with no allocator (#141).
+- Bounded input: integer coordinate mapping, a bounded platform queue, press resolution in the
+  governed crate, a traced critical action returned to the host, bounded text editing, and a proof
+  that the input path allocates nothing after construction (#142 to #149).
+- `trustsc-draw`: a draw list with caller-owned storage, rounded rectangle, border, line, arc, ring,
+  clip and opacity. The renderer uses it for panels, button and input faces and the caret (#150 to
+  #155).
+- `Column`, `Grid` and `Overlay` containers, nested to four deep, with paint order following hit
+  order and protection of golden-referenced nodes (#156 to #160).
+- Multi-line static text broken at build time with a line-count budget; `vi-VN` and `ru-RU` locales
+  with placeholder strings; a checked font charset; ADR-030 on script support (#161 to #163).
+- `docs/dsl/grammar.json`, `trustsc-medui-check --explain` and `--dump-ir`, recipe JSON Schemas, a
+  generated tool manifest, and the IEC 60601-1-8 corpus module (#164 to #168).
+
+### Changed
+
+- `trustsc.local/glyph-area-coverage` is version 2: it takes the line count into account (#173).
+- `trustsc.local/ink-containment` is version 2: ink spilling onto a panel is counted (#177).
+- `trustsc.local/chrome-colour` is version 2: a panel is not sampled under a later panel (#160).
+- Toolchain identifiers of the image and screen bakers, and the `tool_version` of verification
+  reports, follow the crate version.
+
+### Fixed
+
+- A refused `FrameInputs` write allocates nothing (#174).
+- The `.medui` parser no longer accepts input it does not use (#176).
+- A model package whose content does not match its recorded digest is refused at load (#178).
+- Audit events recorded during a windowed run can be handed to the host (#179).
+
+### Breaking / migration
+
+There is no earlier release. These notes are for code built from an earlier state of the repository.
+
+- **`FrameInputs` setters** (`set_number`, `set_status`, `push_row`, `push_sample`, `set_text`)
+  return `Result<(), trustsc::realtime::FrameInputRefusal>`. `?` still converts into
+  `ValidationError`; code that names that type as the setters' error, or reads its fields, must
+  change. Messages for an unknown source no longer name the source.
+- **`Classifier1D::from_validated_package` is removed.** Use `Classifier1D::new`, which checks the
+  package.
+- **`ModelError::DigestMismatch` is added** (an exhaustive `match` must handle it). The heap path
+  refuses with a `ValidationError` coded `ModelDigestMismatch`.
+- **The model digest format changed.** Re-bake every model package; an earlier one is refused.
+- **`glyph-area-coverage` and `ink-containment` are version 2.** Re-bake committed verification files
+  with `--bake-verification` and review the diff. A screen that passed `ink-containment` version 1
+  may now fail.
+- **The parser refuses `.medui` it used to accept**: unknown or repeated `layout:` entries, content
+  after the layout block, annotation arguments other than `cv_check`, a field, `surface:` or layout
+  entry without its `;`, a second `;`, an empty list element and a missing closing `}` (#176).
+- **`@safety_critical` requires `requirement`** (`MEDUI-E070`) (#121).
+- **The audit trail is bounded** to 4096 events by default (`ComplianceProgram::set_audit_capacity`).
+  When full, the newest event is not retained and is counted. `App::with_audit_sink` receives the
+  retained events recorded before the run and every event recorded during it. `MemoryAuditSink::default()` now
+  equals `new()`: its sequence starts at 1, not 0.
+- **Input closures** of `with_input`, `with_scenarios` and `run_scenario` return `AppDirective`;
+  `WidgetEvent::CriticalButtonPressed` is replaced by `WidgetEvent::CriticalAction`. The adapter no
+  longer executes `TriggerHalt`: the host must, and a screen declaring it with no input closure is
+  refused at startup (#146).
+- **Text editing**: `TextInputModel::new` takes `FieldBounds`, `apply` returns
+  `Result<bool, EditRefusal>` and `caret()` returns `Option<usize>` (#147).
+- **Pointer input is ignored** in a window whose aspect ratio is not exactly the authored one (#143).
+- **A hand-written `CompiledScreenPackage` needs package approvals** to bind, and re-baking a font or
+  image package requires re-baking the screens (#135, #137).
+- **Locale tags** are validated; `--locales=` entries are not trimmed and empty entries are refused
+  (#136).
+- **`Row` children exceeding the row** are reported as `MEDUI-E051`, not `MEDUI-E052` (#158).
+
+### Known limitations
+
+**Status of the claims**
+
+- No certification, no conformity claim and no production readiness. The manufacturer remains
+  responsible for classification, risk management, validation, tool and SOUP qualification and its
+  quality system. No clinical validation of any example, model, colour or wording exists.
+- These ADRs are **Proposed**, not accepted, although most of what they describe is implemented:
+  ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030 and ADR-031. ADR-030 (script support) is not
+  implemented, and neither is the theming of the accepted ADR-023 (only its screen digest is).
+- The IEC 60601-1-8 clause mapping is **not verified** against an authorised copy, and TrustSC has no
+  alarm system. IEC 81001-5-1 clause numbering is provisional.
+- Every component in the inventory is `provisional`; none is `admitted`.
+
+**MedUI conformance** ([`medui-conformance.toml`](medui-conformance.toml))
+
+- Claimed, against MedUI `0.3.0-rc.1` at `9a57f646`: the `syntax`, `semantics`, `layout` and `safety`
+  capabilities, full diagnostic positions, and the `MEDUI-PROFILE-RENDERED` and
+  `MEDUI-PROFILE-EVIDENCE` version 1 profiles.
+- Not claimed: the INTERACTION, BINDING, PRESENTATION and PIXELS profiles, pixel equivalence, and the
+  local extensions (`Column`, `Grid`, `Overlay`, `TRUSTSC-X001` to `X008`).
+- The profile claims cover the arithmetic and aggregation functions run on the pinned vectors, not
+  the `--verify-ui` checks or the derived envelope.
+- No outcome-for-outcome comparison with MduX evidence envelopes on an equivalent screen has been
+  made.
+
+**Behaviour**
+
+- A repeated field on a `.medui` component or container is silently last-value-wins.
+- A container's `requirement` is not carried into the compiled package.
+- `ink-containment` does not see a spill into an abutting non-panel node, or beyond its 8 px window.
+- `vi-VN` and `ru-RU` strings are placeholders **not reviewed by a native reader**.
+- Text shaping is one code point to one glyph: no bidirectional text, combining marks or OpenType
+  shaping. A recipe without a charset could bake a script it would draw wrong.
+- No Vulkan SC driver adapter: the Vulkan SC profile is only previewed on ordinary Vulkan.
+- Draw costs are not declared for text, image, trace and waterfall passes.
+- Model digests are unkeyed, no expected digest is pinned by the application, and the check runs at
+  load only.
+- The audit toolkit stores nothing durably: persistence, integrity, retention and timestamps are the
+  integrator's, and events have no time.
+- The windowed event loop has no automated test, and interactive input has not been exercised by
+  hand.
+
+**Open follow-ups**
+
+- The parity epic (#64) stays open.
+- Local extensions and ADR-023 are not agreed upstream in the shared MedUI contract.
+- The ADR-030 follow-ups, and a decision on who writes the shaper.
+- The repeated-field rule, the unmet inventory criteria and the limits above.

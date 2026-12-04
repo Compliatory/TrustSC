@@ -1,13 +1,13 @@
 [package]
 name = "trustsc-font-baker"
-version = "0.1.0"
+version = "0.8.0"
 edition = "2024"
 
 [dependencies]
 fontdue = "0.9.3"
-trustsc-core = { version = "0.1.0", path = "../../crates/trustsc-core" }
-trustsc-text-authoring = { version = "0.1.0", path = "../../crates/trustsc-text-authoring" }
-trustsc-text-schema = { version = "0.1.0", path = "../../crates/trustsc-text-schema" }
+trustsc-core = { version = "0.8.0", path = "../../crates/trustsc-core" }
+trustsc-text-authoring = { version = "0.8.0", path = "../../crates/trustsc-text-authoring" }
+trustsc-text-schema = { version = "0.8.0", path = "../../crates/trustsc-text-schema" }
 unicode-normalization = "0.1.25"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"

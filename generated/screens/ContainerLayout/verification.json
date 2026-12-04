@@ -3,8 +3,8 @@
   "id": "ContainerLayout",
   "kind": "screen",
   "inputs": [
-    {"id": "ContainerLayout", "role": "screenPackage", "sha256": "3521fa752e9782ce9572ba62ce4d1e6e8fe80604a7b8504d430e559ea11c325e"},
-    {"id": "LOGO-ACME", "role": "imagePackage", "sha256": "b0882347fe8fbb0aca613cb312b45fc3d0b8949ba9b0f283f745fc5146fe0d70"},
+    {"id": "ContainerLayout", "role": "screenPackage", "sha256": "064ded12ce518e591ff5d236703d2b4914499aff2f6181fc18a75438548291de"},
+    {"id": "LOGO-ACME", "role": "imagePackage", "sha256": "d8375b6b62b465260be449c64e400769902e0312f363247f90c10f018c791728"},
     {"id": "shader/flat.frag.spv", "role": "shaderPackage", "sha256": "4d4c1f3c32610219fd7aab87893aaf40fcf9928f3d7efc8d581786a37df15ec1"},
     {"id": "shader/flat.vert.spv", "role": "shaderPackage", "sha256": "75a6d59523c8e981c4377925edb2385911d9e29743910f02f57dc29f170c2a8b"},
     {"id": "shader/heightfield.frag.spv", "role": "shaderPackage", "sha256": "777aa54b563280479b5bea039aedd0fd7d521c2794fb641449244afcc845075a"},

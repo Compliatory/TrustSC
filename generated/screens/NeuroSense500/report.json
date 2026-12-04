@@ -1,10 +1,10 @@
 {
   "report_kind": "trustsc-screen-baker-report",
-  "toolchain_id": "trustsc-screen-baker-0.1.0",
+  "toolchain_id": "trustsc-screen-baker-0.8.0",
   "screen_id": "NeuroSense500",
   "source_path": "examples/class_c_monitor/neurosense.medui",
   "source_sha256": "4ba23bec7b190b7b3bf7106d5680fa3d34d10d0d5ea40222525979d981bd6e7a",
-  "recipe_sha256": "ffc90a6746474c13b9fa4bd524587a4d534a48ceceed2a27838c9dc2719b594d",
+  "recipe_sha256": "9d750b9eec6f56310069e552d30c5ea21f71a47cc372f466c54ebf88885e8e92",
   "input_packages": [
     {
       "id": "font/roboto-regular-16px",
@@ -20,8 +20,8 @@
     },
     {
       "id": "image/acme-logo",
-      "sha256": "0c7ee1114d41e0c1eeb451f78734ac73b56bf26a8caf706fdc39eef13ae37ea0"
+      "sha256": "e0c907d06a6bfd8a1647705d94519f72556b1562fa9fd07d90db42ffef38c3e1"
     }
   ],
-  "package_sha256": "3274165a3c3433e8cd6d89ea662429eeb29415afc3b644e39ccff25f7facbda5"
+  "package_sha256": "d4f99fa3d46fe45ff50df70825acae4edf33429d0aa8b297a5cef2882d69e3b4"
 }

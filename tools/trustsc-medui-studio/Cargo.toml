@@ -1,13 +1,13 @@
 [package]
 name = "trustsc-medui-studio"
-version = "0.1.0"
+version = "0.8.0"
 edition = "2024"
 publish = false
 
 [dependencies]
-trustsc-ui-dsl-authoring = { version = "0.1.0", path = "../../crates/trustsc-ui-dsl-authoring" }
-trustsc = { version = "0.1.0", path = "../../crates/trustsc" }
-trustsc-vulkan-winit = { version = "0.1.0", path = "../../adapters/trustsc-vulkan-winit" }
+trustsc-ui-dsl-authoring = { version = "0.8.0", path = "../../crates/trustsc-ui-dsl-authoring" }
+trustsc = { version = "0.8.0", path = "../../crates/trustsc" }
+trustsc-vulkan-winit = { version = "0.8.0", path = "../../adapters/trustsc-vulkan-winit" }
 axum = "0.8.9"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "net", "signal"] }
 clap = { version = "4.6.1", features = ["derive"] }

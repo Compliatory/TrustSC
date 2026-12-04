@@ -1,7 +1,7 @@
 {
   "report_kind": "trustsc-image-baker-report",
-  "package_sha256": "b0882347fe8fbb0aca613cb312b45fc3d0b8949ba9b0f283f745fc5146fe0d70",
-  "recipe_sha256": "440c48ab1642a5705fff557b9fbb07ce6ce18c84913b3fb2538136fe4766f47a",
+  "package_sha256": "d8375b6b62b465260be449c64e400769902e0312f363247f90c10f018c791728",
+  "recipe_sha256": "a799995447ac8c59a07677286f3ffc6af0672c8f638e82ec6df1b2cd1c892147",
   "source_sha256": "58b8c6925db8f9af34be9aa260ed03f5891b55ec446aa85f457648937bbd32bb",
   "image_id": "LOGO-ACME",
   "width": 144,

@@ -1,4 +1,4 @@
-toolchain_id = "trustsc-screen-baker-0.1.0"
+toolchain_id = "trustsc-screen-baker-0.8.0"
 screen_id = "NeuroSense500"
 source = "examples/class_c_monitor/neurosense.medui"
 surface_width = 1920

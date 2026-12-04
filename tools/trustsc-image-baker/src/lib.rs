@@ -16,7 +16,7 @@ use trustsc_image_schema::{ImageEvidence, ImagePackage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const TOOLCHAIN_ID: &str = "trustsc-image-baker-0.1.0";
+pub const TOOLCHAIN_ID: &str = concat!("trustsc-image-baker-", env!("CARGO_PKG_VERSION"));
 
 /// Intrinsic size of the generated Acme placeholder logo.
 pub const PLACEHOLDER_LOGO_WIDTH: u32 = 144;
