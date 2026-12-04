@@ -34,6 +34,7 @@ adapter/tools boundary, or alter a compile-time-only contract.
 | [ADR-026](ADR-026-locally-versioned-observation-profiles.md) | Locally versioned observation profiles for the rendered checks | Proposed. A `trustsc.local/<name>` id and version per `--verify-ui` predicate, the exact arithmetic of each, and why none maps to a shared rendered rule as it stands. |
 | [ADR-027](ADR-027-bounded-input-and-critical-action.md) | Bounded input events, update order and critical-action policy | Proposed. Platform event vocabulary and queue, integer coordinate mapping, occlusion, press/release, editing bounds, and a traced critical action the host executes; amends ADR-015. |
 | [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) | Governed draw list with tessellated primitives | Proposed. A `no_std` draw list with caller-owned storage and declared primitive costs, CPU tessellation with deterministic trigonometry, clip and opacity; extends ADR-012/013. The renderer consumes it for solid chrome. |
+| [ADR-029](ADR-029-nested-containers-column-grid-overlay.md) | Nested containers, Column, Grid and Overlay | Proposed. Three local-extension containers nesting to depth four, solved at build time; node order is hit order, paint follows it through layered passes, and a golden-referenced node cannot be covered. |
 
 See also [`docs/governance/soup-register.toml`](../governance/soup-register.toml) for the
 third-party dependency register these ADRs reference, and
