@@ -45,7 +45,7 @@ An observation profile is a pair of a string `id` and a positive integer `versio
 | `InkContainment` | `ink_containment` | `trustsc.local/ink-containment` v1 | none |
 | `ColorHash` | `color_hash` | `trustsc.local/raw-image-digest` v1 | none |
 | `ChromeColor` | `chrome_color` | `trustsc.local/chrome-colour` v2 (§2.5) | none |
-| `TextPresence` | `text_presence` | `trustsc.local/glyph-area-coverage` v1 | none |
+| `TextPresence` | `text_presence` | `trustsc.local/glyph-area-coverage` v2 (§2.6) | none |
 | `TextContrast` | `text_contrast` | `trustsc.local/text-contrast` v1 | none |
 
 A local predicate maps to a shared rule only when it computes exactly that rule. None of the six
@@ -116,6 +116,8 @@ Payload: the baseline or `null`, and the measured digest.
 
 #### 2.5 `trustsc.local/chrome-colour` v1
 
+Version 1; the build runs version 2 (amendment for #107 below).
+
 The sampled regions and the expected colour depend on the node kind:
 
 | Kind | Expected colour | Sampled regions of bounds `(x, y, w, h)` | No check emitted when |
@@ -137,6 +139,8 @@ Payload: the token name (`Theme.Colors.Neutral*0.35` for `TextInput`), the expec
 colours, the largest delta and the sample count.
 
 #### 2.6 `trustsc.local/glyph-area-coverage` v1
+
+Version 1; the build runs version 2 (amendment for #72 below).
 
 Applies to every node for which the caller supplies a glyph count `n`. The `--verify-ui` driver
 supplies the number of draw commands in the locale's compiled run, for nodes with a static text key
@@ -411,8 +415,54 @@ outer container background that holds another background
 panel the two versions measure the same pixels. A panel wholly covered has no sample and fails, as
 before.
 
+Amendment for #72, `trustsc.local/glyph-area-coverage` version 2. It is version 1 (§2.6) with one
+more input and one changed term:
+
+- **Line count** `l`: the number of lines of the node's baked run, supplied by the caller
+  (`FrameExpectations::with_line_count`), 1 when none is supplied and 1 when 0 is supplied.
+  `--verify-ui` supplies the line count of the locale's run
+  (`TextPackage::measure_run`).
+- In step 3, `side = max((h / l) / 2, 1)`, both divisions rounding down. The lines share the height,
+  so the assumed glyph cell is half of one line's share of it.
+
+Everything else is version 1: applicability, ink segmentation, `n`, `coverage_ppm`, the 5 % and 70 %
+figures, the zero cases, the pass rule and the payload.
+
+With `l = 1`, version 2 computes the same payload and outcome as version 1. Every `text_presence`
+outcome is nevertheless recorded as version 2. The identity names the arithmetic the build runs, as
+for `chrome-colour`, not the branch the data took: the line count differs between locales and comes
+from the text package, while the committed obligations are enumerated from the compiled screen. A
+one-line result recorded as version 1 keeps its meaning.
+
+[#109](https://github.com/Compliatory/TrustSC/issues/109) introduced the line count without a new
+version. A `text_presence` result of a run of more than one line, produced by a build between that
+change and this amendment, is labelled version 1 but was computed as version 2.
+
+### Audit of every predicate against its published definition (#72)
+
+The sources of every check were compared with the text of this record, over all changes since it was
+first written.
+
+| Profile | Changes to what is computed | Recorded as |
+|---|---|---|
+| `ink-in-bounds` v1 | none | |
+| `ink-containment` v1 | none | |
+| `raw-image-digest` v1 | The bytes are now hashed through `arithmetic::roi_digest` and an incremental SHA-256 (#74); same bytes, zero fill included, same digest. Not owed on driven nodes of scenario captures (#93). | §3, §7.5 amendment for #93 |
+| `chrome-colour` | Later panels are no longer sampled (#107). | version 2 |
+| `glyph-area-coverage` | Line count (#109). | version 2, above; was unrecorded |
+| `text-contrast` v1 | none | |
+| `extent-equality`, `tint-composition`, `region-painted` v1 | Their arithmetic is unchanged since #78. Where they are owed changed: `StatusIndicator` joined the driven kinds (#93), and a ground exists only where it is uniform (#106). | §7.5 and resolution amendments |
+
+Two related changes are outside the profiles. The committed `verification.json` reports
+`not_claimed`, not `held`, for a ground-classifying check that did not fail on a node without a
+uniform ground ([ADR-029](ADR-029-nested-containers-column-grid-overlay.md) §8): the check outcome
+and its profile are unchanged, and no screen compiled before #106 has such a node. Changes to the
+renderer and to compiled node order change inputs of the predicates (§1), not their arithmetic.
+
 ## Alternatives considered
 
+- **Record version 1 for one-line text and version 2 for the rest.** Rejected: the identity of an
+  obligation would depend on locale data that its enumeration from the compiled screen does not have.
 - **Reuse the check names as identities.** Rejected: the names already mean different things in the
   shared rules and in MduX.
 - **One profile id for the whole engine.** Rejected: a change to one predicate would re-identify the
