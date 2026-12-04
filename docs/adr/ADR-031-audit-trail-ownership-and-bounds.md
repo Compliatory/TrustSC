@@ -54,8 +54,8 @@ The bound counts events, not bytes. When the trail is full:
 
 The adapter reports on stderr events dropped before the run (`audit_events_dropped_before_run`),
 which no sink can receive any more. Without a sink it reports an event the full trail did not keep
-(`audit_event_lost`) and, when the run ends, how many events nothing received
-(`audit_events_not_exported`).
+(`audit_event_lost`) and, when the run ends or is refused, how many events nothing received or
+printed (`audit_events_not_exported`).
 
 ### 4. A sink is optional
 

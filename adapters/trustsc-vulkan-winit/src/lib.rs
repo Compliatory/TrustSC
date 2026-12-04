@@ -62,15 +62,18 @@ type AuditSink = Box<dyn FnMut(&AuditEvent)>;
 /// every way out of a run reports it.
 struct AuditRecorder {
     sink: Option<AuditSink>,
-    /// Events recorded that neither a sink received nor the startup printout showed.
-    not_exported: u64,
+    /// Without a sink: events the trail retains that the startup printout has not shown.
+    unprinted: u64,
+    /// Without a sink: events the full trail did not retain, which no printout can show.
+    unretained: u64,
 }
 
 impl AuditRecorder {
     fn new(sink: Option<AuditSink>) -> Self {
         Self {
             sink,
-            not_exported: 0,
+            unprinted: 0,
+            unretained: 0,
         }
     }
 
@@ -81,14 +84,20 @@ impl AuditRecorder {
         if dropped > 0 {
             eprintln!("audit_events_dropped_before_run={dropped}");
         }
-        if let Some(sink) = self.sink.as_mut() {
-            framework.audit_events().iter().for_each(sink);
+        match self.sink.as_mut() {
+            Some(sink) => framework.audit_events().iter().for_each(sink),
+            None => self.unprinted = framework.audit_events().len() as u64,
         }
     }
 
     /// The startup printout has shown the trail as it stands.
     fn trail_printed(&mut self) {
-        self.not_exported = 0;
+        self.unprinted = 0;
+    }
+
+    /// How many events nothing has received or shown.
+    fn not_exported(&self) -> u64 {
+        self.unprinted.saturating_add(self.unretained)
     }
 
     fn record(&mut self, framework: &mut Framework, message: impl Into<String>) {
@@ -97,8 +106,10 @@ impl AuditRecorder {
         match self.sink.as_mut() {
             Some(sink) => sink(&event),
             None => {
-                self.not_exported = self.not_exported.saturating_add(1);
-                if framework.dropped_audit_events() != dropped {
+                if framework.dropped_audit_events() == dropped {
+                    self.unprinted = self.unprinted.saturating_add(1);
+                } else {
+                    self.unretained = self.unretained.saturating_add(1);
                     eprintln!("audit_event_lost sequence={}", event.sequence);
                 }
             }
@@ -108,10 +119,10 @@ impl AuditRecorder {
 
 impl Drop for AuditRecorder {
     fn drop(&mut self) {
-        if self.not_exported > 0 {
+        let not_exported = self.not_exported();
+        if not_exported > 0 {
             eprintln!(
-                "audit_events_not_exported={}: no App::with_audit_sink is registered",
-                self.not_exported
+                "audit_events_not_exported={not_exported}: no App::with_audit_sink is registered"
             );
         }
     }
@@ -1224,17 +1235,34 @@ mod tests {
         let received = received.borrow();
         assert_eq!(received.len() as u64, before.len() as u64 + total);
         assert!(received.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
-        assert_eq!(recorder.not_exported, 0);
+        assert_eq!(recorder.not_exported(), 0);
     }
 
     #[test]
     fn without_a_sink_the_events_nothing_received_are_counted() {
         let mut framework = framework();
         let mut recorder = AuditRecorder::new(None);
+        let before = framework.audit_events().len() as u64;
         recorder.replay(&framework);
+        // A run refused here would report the events recorded before it.
+        assert_eq!(recorder.not_exported(), before);
+        recorder.trail_printed();
         recorder.record(&mut framework, "first");
         recorder.record(&mut framework, "second");
-        assert_eq!(recorder.not_exported, 2);
+        assert_eq!(recorder.not_exported(), 2);
+    }
+
+    #[test]
+    fn an_event_the_full_trail_did_not_keep_stays_counted_after_the_printout() {
+        let mut framework = framework();
+        let mut recorder = AuditRecorder::new(None);
+        // The default trail, filled to its capacity.
+        for _ in framework.audit_events().len()..trustsc::DEFAULT_AUDIT_CAPACITY {
+            framework.record_runtime_event("filler");
+        }
+        recorder.record(&mut framework, "not retained");
+        recorder.trail_printed();
+        assert_eq!(recorder.not_exported(), 1);
     }
 
     #[test]
