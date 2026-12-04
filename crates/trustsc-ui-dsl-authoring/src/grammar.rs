@@ -117,21 +117,39 @@ pub const PRODUCTIONS: &[Production] = &[
     },
     Production {
         name: "layout",
-        rule: "layout = \"layout\" \":\" layout-name \"{\" \"spacing\" \":\" pixels \";\" \"padding\" \":\" pixels \";\" \"}\" newline ;",
-        note: "The second line of the screen, written on one line. layout-name is a member of namedValues.layout.",
+        rule: "layout = \"layout\" \":\" layout-name \"{\" \"spacing\" \":\" pixels \";\" \"padding\" \":\" pixels \";\" \"}\" [ \";\" ] newline ;",
+        note: "The second line of the screen, written on one line. layout-name is a member of namedValues.layout. spacing and padding appear once each, in either order, and no other entry is accepted.",
         accepts: &[concat!(
             "Screen Example {\n    layout: Horizontal { spacing: 8px; padding: 4px; }\n",
             label!(),
             "}\n"
         )],
-        rejects: &[(
+        rejects: &[
+            (
+                "MEDUI-E013",
+                concat!(
+                    "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; margin: 0px; }\n",
+                    label!(),
+                    "}\n"
+                ),
+            ),
+            (
+                "MEDUI-E010",
+                concat!(
+                    "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px }\n",
+                    label!(),
+                    "}\n"
+                ),
+            ),
+            (
             "TRUSTSC-X001",
             concat!(
                 "Screen Example {\n    layout: Diagonal { spacing: 0px; padding: 0px; }\n",
                 label!(),
                 "}\n"
             ),
-        )],
+            ),
+        ],
     },
     Production {
         name: "surface",
@@ -171,21 +189,39 @@ pub const PRODUCTIONS: &[Production] = &[
     },
     Production {
         name: "annotation",
-        rule: "annotation = \"@safety_critical\" \"(\" \"cv_check\" \":\" \"[\" cv-check { \",\" cv-check } \"]\" \")\" ;",
-        note: "cv-check is a member of namedValues.cv_check. A Row cannot be annotated.",
+        rule: "annotation = \"@safety_critical\" \"(\" \"cv_check\" \":\" \"[\" cv-check { \",\" cv-check } \"]\" [ \",\" ] \")\" ;",
+        note: "cv-check is a member of namedValues.cv_check. The annotation takes no other argument and nothing follows it on its line. A Row cannot be annotated.",
         accepts: &[concat!(
             "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    @safety_critical(cv_check: [Bounds, ColorHash])\n",
             label!(),
             "}\n"
         )],
-        rejects: &[(
+        rejects: &[
+            (
+                "MEDUI-E013",
+                concat!(
+                    "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    @safety_critical(cv_checks: [Bounds])\n",
+                    label!(),
+                    "}\n"
+                ),
+            ),
+            (
+                "MEDUI-E010",
+                concat!(
+                    "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    @safety_critical(cv_check: [Bounds]) extra\n",
+                    label!(),
+                    "}\n"
+                ),
+            ),
+            (
             "MEDUI-E071",
             concat!(
                 "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    @safety_critical(cv_check: [Pixels])\n",
                 label!(),
                 "}\n"
             ),
-        )],
+            ),
+        ],
     },
     Production {
         name: "component",
@@ -229,8 +265,8 @@ pub const PRODUCTIONS: &[Production] = &[
     },
     Production {
         name: "field",
-        rule: "field = identifier \":\" value { \";\" } ;",
-        note: "One per line. The canonical form ends it with one ';'. The value form is the field's domain in fieldDomains.",
+        rule: "field = identifier \":\" value \";\" ;",
+        note: "One per line, ended by exactly one ';'. The value form is the field's domain in fieldDomains.",
         accepts: &[screen!(
             "    // a comment line\n    Clock {\n        id: now;\n        width: Fill;\n        height: 20px;\n        format: DateTimeSeconds;\n    }\n"
         )],
@@ -238,6 +274,14 @@ pub const PRODUCTIONS: &[Production] = &[
             (
                 "MEDUI-E010",
                 screen!("    Clock {\n        id: now; width: 200px;\n    }\n"),
+            ),
+            (
+                "MEDUI-E010",
+                screen!("    Clock {\n        id: now\n    }\n"),
+            ),
+            (
+                "MEDUI-E010",
+                screen!("    Clock {\n        id: now;;\n    }\n"),
             ),
             (
                 "MEDUI-E013",
@@ -248,7 +292,7 @@ pub const PRODUCTIONS: &[Production] = &[
     Production {
         name: "value",
         rule: "value = identifier | pixels | \"Fill\" | number | string | text-key | image-ref | color-token | point | list ;",
-        note: "pixels = number \"px\"; point = pixels \",\" pixels; list = \"[\" value { \",\" value } \"]\"; text-key = \"t\" \"(\" string \")\"; image-ref = \"img\" \"(\" string \")\"; color-token = \"Theme\" \".\" \"Colors\" \".\" identifier.",
+        note: "pixels = number \"px\"; point = pixels \",\" pixels; list = \"[\" value { \",\" value } [ \",\" ] \"]\"; text-key = \"t\" \"(\" string \")\"; image-ref = \"img\" \"(\" string \")\"; color-token = \"Theme\" \".\" \"Colors\" \".\" identifier.",
         accepts: &[screen!(
             "    StatusIndicator {\n        id: state;\n        width: 200px;\n        height: 20px;\n        position: 0px, 0px;\n        requirement: \"REQ-1\";\n        source: \"STATE\";\n        states: [t(\"STR-A\"), t(\"STR-B\")];\n    }\n"
         )],
