@@ -1,5 +1,5 @@
 //! Syntax of the containers of ADR-029: nesting, fields, diagnostics with their positions, and the
-//! canonical form. Their geometry arrives with the solver (#105).
+//! canonical form. Their geometry is tested in `container_layout.rs`.
 
 use trustsc_ui_dsl_authoring::{
     Align, ContainerDefinition, ContainerKind, Diagnostic, Distribute, ScreenDefinition,
@@ -229,23 +229,6 @@ fn parse_serialize_parse_is_stable() {
 }
 
 #[test]
-fn compiling_a_container_without_a_solver_is_refused_at_its_keyword() {
-    for (body, line) in [
-        (nest(&["Column"]), 3),
-        (nest(&["Overlay"]), 3),
-        (nest(&["Grid"]), 3),
-        // A Row holding a container: refused at the child, not silently dropped.
-        (nest(&["Row", "Column"]), 6),
-    ] {
-        let outcome = resolve_layout(&parsed(&screen("Vertical", &body)), Some((100, 100)));
-        assert!(outcome.screen.is_none());
-        let refused = &outcome.diagnostics[0];
-        assert_eq!((refused.code, refused.line), (code::FORBIDDEN_CONSTRUCT, Some(line)), "{body}");
-        assert!(refused.message.contains("not implemented"), "{}", refused.message);
-    }
-}
-
-#[test]
 fn containers_require_a_vertical_screen() {
     for kind in ["Row", "Column", "Grid", "Overlay"] {
         let outcome = resolve_layout(&parsed(&screen("Horizontal", &nest(&[kind]))), Some((100, 100)));
@@ -269,7 +252,6 @@ fn a_tool_built_tree_is_held_to_the_nesting_rules() {
 
 /// ADR-029 §3: a root `Column` filling the screen gives the rectangles of the top-level list.
 #[test]
-#[ignore = "needs the container solver (#105)"]
 fn a_root_column_gives_the_rectangles_of_the_top_level_list() {
     let leaves = [("a", "Fill", "20px"), ("b", "40px", "Fill"), ("c", "Fill", "Fill")]
         .map(|(id, width, height)| {
