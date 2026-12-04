@@ -49,6 +49,15 @@ deterministic, allocation-free inference latency and the fail-closed self-test a
   content echoed at run time, which the glyph-set and capacity bounds address. Severity,
   probability and acceptability are the device manufacturer's to estimate.
 
+### Hazardous situations: drawing through the governed draw list (planned)
+
+[ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed) §10
+registers them before any code exists: part of a screen dropped by a draw budget overflow
+(HAZ-DRAW-001), a vertex that differs between targets (HAZ-DRAW-002), a clip that fails open
+(HAZ-DRAW-003) and an aliased thin stroke that is hard to read (HAZ-DRAW-004). The first three have
+planned controls that are not yet implemented or verified; the fourth is open. See
+`ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
+
 ## 3. Risk evaluation
 
 > `ISO 14971:2019 §6 Risk evaluation`
@@ -118,6 +127,18 @@ governance model — this project provides the record type, not the intake proce
     "crates/trustsc-governance/src/lib.rs",
     "docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md",
     "examples/class_c_monitor"
+  ]
+}
+```
+
+```json
+{
+  "justification_id": "JUS-015",
+  "standard": "ISO 14971",
+  "clause_ref": "ISO 14971:2019 §5.4 Identification of hazards and hazardous situations",
+  "rationale": "The hazardous situations a governed draw list can introduce are identified in the record that decides its design, before implementation, so that their controls are requirements of the delivering changes. None of those controls is implemented yet.",
+  "evidence_refs": [
+    "docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md"
   ]
 }
 ```

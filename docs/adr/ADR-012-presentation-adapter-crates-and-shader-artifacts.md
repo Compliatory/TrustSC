@@ -4,6 +4,10 @@
 
 Accepted
 
+> 2026-12-04: [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed) would
+> have this adapter consume a governed draw list instead of deriving geometry itself. Not yet
+> implemented.
+
 ## Context
 
 `examples/hello_world` currently hand-writes its entire Vulkan/winit renderer (~1,800 lines) inline in
