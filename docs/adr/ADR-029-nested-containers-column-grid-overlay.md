@@ -257,6 +257,12 @@ The background of an annotated container with content therefore has a `Bounds` g
 whose rendered finding is `not_claimed`: the annotation protects the rectangle from covers at build
 time, and no pixel check of this engine proves its extent.
 
+Known limit, unchanged by #106: `golden_bounds` searches 8 pixels around a golden rectangle
+(ADR-026 §3) and counts a neighbour's ink there as the node's own. An annotated container, whose
+neighbours usually sit close to it, can therefore fail `--verify-ui` for a valid layout. It fails
+towards refusal; the author needs clearance around it. Attributing pixels to neighbours would be a
+new version of the predicate.
+
 ### 9. Contract status
 
 `Column`, `Grid`, `Overlay` and `TRUSTSC-X008` are local extensions, labelled as
