@@ -16,7 +16,7 @@ global allocator, and `ValidationError` is used by every governed crate.
 
 ## Decision
 
-Such targets are in scope for **text** only, served by a new governed crate,
+Such targets are, in this decision, in scope for **text** only, served by a new governed crate,
 `crates/trustsc-text-static`:
 
 - `#![no_std]`, no `alloc`, no dependency but `arrayvec` without default features;
@@ -45,7 +45,9 @@ build script, on the host.
 
 - The compiled screen: `trustsc-ui` and `trustsc` are not `no_std`, so a no-allocator application
   places text itself, with `layout::place_in` for the anchoring rule.
-- Rasterization, presentation and the rest of the SDK.
+- Rasterization, presentation and the rest of the SDK. Model inference was added later, outside
+  this crate: see the 2026-12-04 amendment of
+  [ADR-017](ADR-017-zero-soup-ml-inference-pipeline.md) (#94).
 - Validation cost is quadratic in collection sizes; it is meant to run once at startup and has not
   been timed on target hardware.
 - No target has been run on. This is not a certification or conformance claim.

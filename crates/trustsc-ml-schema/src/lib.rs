@@ -8,13 +8,7 @@
 use std::collections::BTreeSet;
 
 use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty};
-
-/// v1 supports `f32` tensors only (ADR-017 §5); the variant exists so a future quantized
-/// dtype can be added without breaking the schema shape.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Dtype {
-    F32,
-}
+pub use trustsc_ml_static::Dtype;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InputSpec {

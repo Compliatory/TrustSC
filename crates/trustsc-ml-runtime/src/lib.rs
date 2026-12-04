@@ -6,40 +6,16 @@
 //! This is the entire "SOUP-free" inference stack: no ONNX Runtime, no PyTorch, just the
 //! arithmetic a Dense/Conv1D/pooling/activation network needs, written and reviewed as
 //! ordinary Rust under design control.
+//!
+//! The kernels themselves live in `trustsc-ml-static`, so a target with no allocator runs the
+//! same arithmetic through [`StaticClassifier1D`].
 
 use trustsc_core::{TrustScResult, Validates, ValidationError};
 use trustsc_ml_schema::{Layer, ModelPackage};
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Prediction<const MAX_OUT: usize> {
-    pub class: u8,
-    pub scores: [f32; MAX_OUT],
-    pub score_len: usize,
-}
-
-impl<const MAX_OUT: usize> Prediction<MAX_OUT> {
-    pub fn scores(&self) -> &[f32] {
-        &self.scores[..self.score_len]
-    }
-}
-
-/// Activation tensor shape flowing between layers during `predict`. Mirrors the private
-/// shape trace `trustsc-ml-schema` uses at compile time, recomputed here so the runtime never
-/// depends on schema internals.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Shape {
-    Sequence { channels: usize, length: usize },
-    Flat { features: usize },
-}
-
-impl Shape {
-    fn element_count(self) -> usize {
-        match self {
-            Shape::Sequence { channels, length } => channels * length,
-            Shape::Flat { features } => features,
-        }
-    }
-}
+use trustsc_ml_static::{StaticLayer, forward};
+pub use trustsc_ml_static::{
+    Exp, ModelError, Prediction, StaticClassifier1D, StaticModelPackage, ValidatedModelPackage,
+};
 
 /// Borrows an immutable, validated [`ModelPackage`] and runs bounded, allocation-free
 /// inference. `MAX_UNITS` bounds the widest intermediate activation (see
@@ -126,293 +102,59 @@ impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> Classifier1D<'a, MAX_UNIT
             )));
         }
 
-        let mut buf_a = [0f32; MAX_UNITS];
-        let mut buf_b = [0f32; MAX_UNITS];
-        buf_a[..input.len()].copy_from_slice(input);
-
-        let mut shape = Shape::Sequence {
-            channels: usize::from(self.package.input_spec.channels),
-            length: usize::from(self.package.input_spec.length),
-        };
-        let mut use_a = true;
-
-        for layer in &self.package.layers {
-            let len = shape.element_count();
-            let new_shape = if use_a {
-                let (src, dst) = (&buf_a, &mut buf_b);
-                self.apply_layer(layer, &src[..len], dst, shape)?
-            } else {
-                let (src, dst) = (&buf_b, &mut buf_a);
-                self.apply_layer(layer, &src[..len], dst, shape)?
-            };
-            shape = new_shape;
-            use_a = !use_a;
-        }
-
-        let final_buf = if use_a { &buf_a } else { &buf_b };
-        if classes == 0 {
-            return Err(ValidationError::new("model has zero output classes"));
-        }
-        let mut scores = [0f32; MAX_OUT];
-        scores[..classes].copy_from_slice(&final_buf[..classes]);
-
-        let mut best_index = 0usize;
-        let mut best_value = scores[0];
-        for (index, &value) in scores.iter().enumerate().take(classes).skip(1) {
-            if value > best_value {
-                best_value = value;
-                best_index = index;
-            }
-        }
-        let class = u8::try_from(best_index).map_err(|_| {
-            ValidationError::new(format!(
-                "predicted class index {best_index} does not fit in u8 (models must declare at most 256 output classes)"
-            ))
-        })?;
-
-        Ok(Prediction {
-            class,
-            scores,
-            score_len: classes,
-        })
-    }
-
-    fn apply_layer(
-        &self,
-        layer: &Layer,
-        src: &[f32],
-        dst: &mut [f32; MAX_UNITS],
-        shape: Shape,
-    ) -> TrustScResult<Shape> {
-        match layer {
-            Layer::Conv1D {
-                weights_id,
-                bias_id,
-                in_channels,
-                out_channels,
-                kernel,
-                stride,
-                padding,
-            } => {
-                let Shape::Sequence { channels, length } = shape else {
-                    return Err(ValidationError::new(
-                        "Conv1D layer requires a sequence activation",
-                    ));
-                };
-                debug_assert_eq!(channels, usize::from(*in_channels));
-
-                let (in_channels, out_channels, kernel, stride, padding) = (
-                    usize::from(*in_channels),
-                    usize::from(*out_channels),
-                    usize::from(*kernel),
-                    usize::from(*stride),
-                    usize::from(*padding),
-                );
-                let out_length = conv_output_length(length, kernel, stride, padding)
-                    .ok_or_else(|| ValidationError::new("Conv1D output length is undefined"))?;
-                let out_units = out_channels * out_length;
-                self.check_capacity(out_units)?;
-
-                let weights = self.find_tensor(weights_id)?;
-                let bias = self.find_tensor(bias_id)?;
-
-                for oc in 0..out_channels {
-                    for t in 0..out_length {
-                        let mut sum = bias.data[oc];
-                        for ic in 0..in_channels {
-                            for k in 0..kernel {
-                                let pos = t * stride + k;
-                                let value = if pos >= padding && pos - padding < length {
-                                    src[ic * length + (pos - padding)]
-                                } else {
-                                    0.0
-                                };
-                                let weight_index = oc * (in_channels * kernel) + ic * kernel + k;
-                                sum += weights.data[weight_index] * value;
-                            }
-                        }
-                        dst[oc * out_length + t] = sum;
-                    }
-                }
-
-                Ok(Shape::Sequence {
-                    channels: out_channels,
-                    length: out_length,
-                })
-            }
-            Layer::MaxPool1D { window, stride } => {
-                self.apply_pool(src, dst, shape, *window, *stride, PoolKind::Max)
-            }
-            Layer::AvgPool1D { window, stride } => {
-                self.apply_pool(src, dst, shape, *window, *stride, PoolKind::Avg)
-            }
-            Layer::Flatten => {
-                let Shape::Sequence { channels, length } = shape else {
-                    return Err(ValidationError::new("Flatten requires a sequence activation"));
-                };
-                let features = channels * length;
-                self.check_capacity(features)?;
-                dst[..features].copy_from_slice(&src[..features]);
-                Ok(Shape::Flat { features })
-            }
-            Layer::Dense {
-                weights_id,
-                bias_id,
-                in_features,
-                out_features,
-            } => {
-                let Shape::Flat { features } = shape else {
-                    return Err(ValidationError::new("Dense layer requires a flat activation"));
-                };
-                debug_assert_eq!(features, *in_features as usize);
-
-                let (in_features, out_features) =
-                    (*in_features as usize, *out_features as usize);
-                self.check_capacity(out_features)?;
-
-                let weights = self.find_tensor(weights_id)?;
-                let bias = self.find_tensor(bias_id)?;
-
-                for o in 0..out_features {
-                    let mut sum = bias.data[o];
-                    for i in 0..in_features {
-                        sum += weights.data[o * in_features + i] * src[i];
-                    }
-                    dst[o] = sum;
-                }
-
-                Ok(Shape::Flat {
-                    features: out_features,
-                })
-            }
-            Layer::Relu => {
-                let n = shape.element_count();
-                for i in 0..n {
-                    dst[i] = src[i].max(0.0);
-                }
-                Ok(shape)
-            }
-            Layer::Sigmoid => {
-                // Uses `f32::exp`, which resolves to the target's libm — not guaranteed
-                // bit-identical across host and device toolchains. The golden self-test in
-                // `Classifier1D::new()` is the designed defense against that divergence
-                // (ADR-017 §4): it fails closed if a target's libm disagrees with the
-                // baked-in host expectation, rather than silently drifting.
-                let n = shape.element_count();
-                for i in 0..n {
-                    dst[i] = 1.0 / (1.0 + (-src[i]).exp());
-                }
-                Ok(shape)
-            }
-            Layer::Softmax => {
-                let n = shape.element_count();
-                let mut max_value = src[0];
-                for &value in &src[1..n] {
-                    if value > max_value {
-                        max_value = value;
-                    }
-                }
-                let mut sum = 0.0f32;
-                for i in 0..n {
-                    let exp_value = (src[i] - max_value).exp();
-                    dst[i] = exp_value;
-                    sum += exp_value;
-                }
-                for value in &mut dst[..n] {
-                    *value /= sum;
-                }
-                Ok(shape)
-            }
-        }
-    }
-
-    fn apply_pool(
-        &self,
-        src: &[f32],
-        dst: &mut [f32; MAX_UNITS],
-        shape: Shape,
-        window: u16,
-        stride: u16,
-        kind: PoolKind,
-    ) -> TrustScResult<Shape> {
-        let Shape::Sequence { channels, length } = shape else {
-            return Err(ValidationError::new("pooling layer requires a sequence activation"));
-        };
-        let (window, stride) = (usize::from(window), usize::from(stride));
-        let out_length = pool_output_length(length, window, stride)
-            .ok_or_else(|| ValidationError::new("pooling output length is undefined"))?;
-        let out_units = channels * out_length;
-        self.check_capacity(out_units)?;
-
-        for c in 0..channels {
-            for t in 0..out_length {
-                let start = c * length + t * stride;
-                let window_slice = &src[start..start + window];
-                dst[c * out_length + t] = match kind {
-                    PoolKind::Max => {
-                        let mut max_value = window_slice[0];
-                        for &value in &window_slice[1..] {
-                            if value > max_value {
-                                max_value = value;
-                            }
-                        }
-                        max_value
-                    }
-                    PoolKind::Avg => {
-                        let mut sum = 0.0f32;
-                        for &value in window_slice {
-                            sum += value;
-                        }
-                        sum / window as f32
-                    }
-                };
-            }
-        }
-
-        Ok(Shape::Sequence {
-            channels,
-            length: out_length,
-        })
-    }
-
-    fn find_tensor(&self, id: &str) -> TrustScResult<&'a trustsc_ml_schema::Tensor> {
-        self.package
-            .find_tensor(id)
-            .ok_or_else(|| ValidationError::new(format!("unknown tensor {id}")))
-    }
-
-    fn check_capacity(&self, units: usize) -> TrustScResult<()> {
-        if units > MAX_UNITS {
-            return Err(ValidationError::new(format!(
-                "activation buffer capacity exceeded ({units} units, MAX_UNITS is {MAX_UNITS})"
-            )));
-        }
-        Ok(())
+        let package = self.package;
+        let layers = package.layers.iter().map(borrow_layer);
+        forward::<MAX_UNITS, MAX_OUT>(
+            package.input_spec.channels,
+            package.input_spec.length,
+            package.output_spec.classes,
+            layers,
+            |id| package.find_tensor(id).map(|tensor| tensor.data.as_slice()),
+            f32::exp,
+            input,
+        )
+        .map_err(|error| ValidationError::new(error.to_string()))
     }
 }
 
-#[derive(Clone, Copy)]
-enum PoolKind {
-    Max,
-    Avg,
-}
-
-fn conv_output_length(length: usize, kernel: usize, stride: usize, padding: usize) -> Option<usize> {
-    if stride == 0 || kernel == 0 {
-        return None;
+/// The borrowed view of a heap layer that the shared kernels take.
+fn borrow_layer(layer: &Layer) -> StaticLayer<'_> {
+    match *layer {
+        Layer::Conv1D {
+            ref weights_id,
+            ref bias_id,
+            in_channels,
+            out_channels,
+            kernel,
+            stride,
+            padding,
+        } => StaticLayer::Conv1D {
+            weights_id,
+            bias_id,
+            in_channels,
+            out_channels,
+            kernel,
+            stride,
+            padding,
+        },
+        Layer::MaxPool1D { window, stride } => StaticLayer::MaxPool1D { window, stride },
+        Layer::AvgPool1D { window, stride } => StaticLayer::AvgPool1D { window, stride },
+        Layer::Flatten => StaticLayer::Flatten,
+        Layer::Dense {
+            ref weights_id,
+            ref bias_id,
+            in_features,
+            out_features,
+        } => StaticLayer::Dense {
+            weights_id,
+            bias_id,
+            in_features,
+            out_features,
+        },
+        Layer::Relu => StaticLayer::Relu,
+        Layer::Sigmoid => StaticLayer::Sigmoid,
+        Layer::Softmax => StaticLayer::Softmax,
     }
-    let padded = length.checked_add(padding.checked_mul(2)?)?;
-    if padded < kernel {
-        return None;
-    }
-    Some((padded - kernel) / stride + 1)
-}
-
-fn pool_output_length(length: usize, window: usize, stride: usize) -> Option<usize> {
-    if stride == 0 || window == 0 || length < window {
-        return None;
-    }
-    Some((length - window) / stride + 1)
 }
 
 #[cfg(test)]

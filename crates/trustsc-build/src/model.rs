@@ -44,10 +44,27 @@ impl ModelPackage {
     /// that already happened when `tools/trustsc-ml-baker` produced (and CI verified) the
     /// committed `package.json`; this step only transcribes it into static Rust data.
     pub fn compile(self) -> Result<(), DynError> {
+        self.write("trustsc_ml_model.rs", render_model_package)
+    }
+
+    /// Writes `$OUT_DIR/trustsc_ml_model_static.rs`, declaring
+    /// `pub static MODEL: trustsc_ml_static::StaticModelPackage` with its weights and golden
+    /// vectors as static arrays, for a target with no allocator (ADR-017, ADR-024). The including
+    /// crate depends on `trustsc-ml-static` and brings the file in with
+    /// `include!(concat!(env!("OUT_DIR"), "/trustsc_ml_model_static.rs"));`.
+    pub fn emit_static(self) -> Result<(), DynError> {
+        self.write("trustsc_ml_model_static.rs", render_static_model_package)
+    }
+
+    fn write(
+        &self,
+        file_name: &str,
+        render: fn(&ModelPackageDocument) -> String,
+    ) -> Result<(), DynError> {
         let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
         let package_path = manifest_dir.join(&self.package_json);
         let out_dir = PathBuf::from(env::var("OUT_DIR")?);
-        let generated_path = out_dir.join("trustsc_ml_model.rs");
+        let generated_path = out_dir.join(file_name);
 
         println!("cargo:rerun-if-changed={}", package_path.display());
 
@@ -57,7 +74,8 @@ impl ModelPackage {
                 package_path.display()
             )
         })?;
-        let rendered = parse_and_render(&document_text, &package_path.display().to_string())?;
+        let document = parse(&document_text, &package_path.display().to_string())?;
+        let rendered = render(&document);
 
         fs::create_dir_all(&out_dir)?;
         fs::write(&generated_path, rendered).map_err(|error| {
@@ -71,10 +89,10 @@ impl ModelPackage {
     }
 }
 
-/// Parses a model package document and renders it into `$OUT_DIR/trustsc_ml_model.rs` source, or
+/// Parses a model package document, or
 /// rejects a non-`F32` dtype (ADR-017 §5). `source_label` is only used for error messages, so
 /// this half of the pipeline is fully testable without touching the filesystem or environment.
-fn parse_and_render(document_text: &str, source_label: &str) -> Result<String, DynError> {
+fn parse(document_text: &str, source_label: &str) -> Result<ModelPackageDocument, DynError> {
     let document: ModelPackageDocument = serde_json::from_str(document_text)
         .map_err(|error| format!("failed to parse model package {source_label}: {error}"))?;
     if document.dtype != "F32" {
@@ -84,7 +102,13 @@ fn parse_and_render(document_text: &str, source_label: &str) -> Result<String, D
         )
         .into());
     }
-    Ok(render_model_package(&document))
+    Ok(document)
+}
+
+/// What the tests exercise: both halves of [`ModelPackage::compile`] without the filesystem.
+#[cfg(test)]
+fn parse_and_render(document_text: &str, source_label: &str) -> Result<String, DynError> {
+    Ok(render_model_package(&parse(document_text, source_label)?))
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -264,6 +288,106 @@ fn render_layer(layer: &LayerDocument) -> String {
     }
 }
 
+fn render_static_model_package(document: &ModelPackageDocument) -> String {
+    const PATH: &str = "::trustsc_ml_static";
+    let mut out = String::new();
+    for (index, tensor) in document.tensors.iter().enumerate() {
+        write_f32_array(&mut out, &format!("MODEL_TENSOR_{index}"), &tensor.data);
+    }
+    for (index, golden) in document.golden_vectors.iter().enumerate() {
+        write_f32_array(&mut out, &format!("MODEL_GOLDEN_INPUT_{index}"), &golden.input);
+        write_f32_array(
+            &mut out,
+            &format!("MODEL_GOLDEN_EXPECTED_{index}"),
+            &golden.expected,
+        );
+    }
+
+    let _ = writeln!(
+        out,
+        "pub static MODEL: {PATH}::StaticModelPackage<'static> = {PATH}::StaticModelPackage {{"
+    );
+    let _ = writeln!(out, "    model_id: {:?},", document.model_id);
+    let _ = writeln!(out, "    dtype: {PATH}::Dtype::F32,");
+    let _ = writeln!(out, "    input_length: {},", document.input_spec.length);
+    let _ = writeln!(out, "    input_channels: {},", document.input_spec.channels);
+    let _ = writeln!(out, "    classes: {},", document.output_spec.classes);
+    let _ = writeln!(out, "    labels: &{:?},", document.output_spec.labels);
+    let _ = writeln!(out, "    layers: &[");
+    for layer in &document.layers {
+        let _ = writeln!(out, "        {},", render_static_layer(layer));
+    }
+    let _ = writeln!(out, "    ],\n    tensors: &[");
+    for (index, tensor) in document.tensors.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "        {PATH}::StaticTensor {{ id: {:?}, shape: &{:?}, data: &MODEL_TENSOR_{index} }},",
+            tensor.id, tensor.shape
+        );
+    }
+    let _ = writeln!(out, "    ],\n    golden_vectors: &[");
+    for index in 0..document.golden_vectors.len() {
+        let _ = writeln!(
+            out,
+            "        {PATH}::StaticGoldenVector {{ input: &MODEL_GOLDEN_INPUT_{index}, expected: &MODEL_GOLDEN_EXPECTED_{index} }},"
+        );
+    }
+    let evidence = &document.evidence;
+    let _ = writeln!(
+        out,
+        "    ],\n    evidence: {PATH}::StaticDeterminismEvidence {{ package_sha256: {:?}, toolchain_id: {:?}, build_recipe_sha256: {:?}, weights_source_sha256: {:?} }},\n}};",
+        evidence.package_sha256,
+        evidence.toolchain_id,
+        evidence.build_recipe_sha256,
+        evidence.weights_source_sha256,
+    );
+    out
+}
+
+fn write_f32_array(out: &mut String, name: &str, values: &[f32]) {
+    let _ = writeln!(
+        out,
+        "static {name}: [f32; {}] = [{}];",
+        values.len(),
+        render_f32_vec(values)
+    );
+}
+
+fn render_static_layer(layer: &LayerDocument) -> String {
+    const PATH: &str = "::trustsc_ml_static::StaticLayer";
+    match layer {
+        LayerDocument::Conv1d {
+            weights_id,
+            bias_id,
+            in_channels,
+            out_channels,
+            kernel,
+            stride,
+            padding,
+        } => format!(
+            "{PATH}::Conv1D {{ weights_id: {weights_id:?}, bias_id: {bias_id:?}, in_channels: {in_channels}, out_channels: {out_channels}, kernel: {kernel}, stride: {stride}, padding: {padding} }}"
+        ),
+        LayerDocument::MaxPool1d { window, stride } => {
+            format!("{PATH}::MaxPool1D {{ window: {window}, stride: {stride} }}")
+        }
+        LayerDocument::AvgPool1d { window, stride } => {
+            format!("{PATH}::AvgPool1D {{ window: {window}, stride: {stride} }}")
+        }
+        LayerDocument::Flatten => format!("{PATH}::Flatten"),
+        LayerDocument::Dense {
+            weights_id,
+            bias_id,
+            in_features,
+            out_features,
+        } => format!(
+            "{PATH}::Dense {{ weights_id: {weights_id:?}, bias_id: {bias_id:?}, in_features: {in_features}, out_features: {out_features} }}"
+        ),
+        LayerDocument::Relu => format!("{PATH}::Relu"),
+        LayerDocument::Sigmoid => format!("{PATH}::Sigmoid"),
+        LayerDocument::Softmax => format!("{PATH}::Softmax"),
+    }
+}
+
 fn render_string_vec(values: &[String]) -> String {
     values
         .iter()
@@ -373,5 +497,20 @@ mod tests {
         for value in values {
             assert!(rendered.contains(&format!("f32::from_bits({}u32)", value.to_bits())));
         }
+    }
+
+    #[test]
+    fn static_source_declares_weights_by_bit_pattern() {
+        let package_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../generated/models/eeg-demo/package.json");
+        let document_text = fs::read_to_string(&package_path).expect("committed package");
+        let document = parse(&document_text, "eeg-demo/package.json").expect("parse");
+        let rendered = render_static_model_package(&document);
+
+        assert!(rendered.contains("pub static MODEL: ::trustsc_ml_static::StaticModelPackage"));
+        assert!(rendered.contains("static MODEL_TENSOR_0: [f32; 3] = [f32::from_bits("));
+        assert!(!rendered.contains("vec!") && !rendered.contains("to_string"));
+        let weight = document.tensors[0].data[0].to_bits();
+        assert!(rendered.contains(&format!("f32::from_bits({weight}u32)")));
     }
 }

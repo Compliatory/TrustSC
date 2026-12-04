@@ -7,6 +7,8 @@ publish = false
 [dev-dependencies]
 trustsc = { path = "../../crates/trustsc" }
 trustsc-core = { path = "../../crates/trustsc-core" }
+trustsc-ml-runtime = { path = "../../crates/trustsc-ml-runtime" }
+trustsc-ml-static = { path = "../../crates/trustsc-ml-static" }
 trustsc-text-static = { path = "../../crates/trustsc-text-static" }
 
 [build-dependencies]

@@ -1,4 +1,5 @@
-//! Generates the static form of the approved packages the tests compare with the heap form.
+//! Generates the static form of the approved packages and of the eeg-demo model the tests
+//! compare with the heap forms.
 
 use std::path::PathBuf;
 
@@ -14,5 +15,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "display_text",
         &out_dir,
     )?;
+    let model = "../../generated/models/eeg-demo/package.json";
+    trustsc_build::ModelPackage::new(model).compile()?;
+    trustsc_build::ModelPackage::new(model).emit_static()?;
     Ok(())
 }

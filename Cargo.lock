@@ -1810,6 +1810,8 @@ dependencies = [
  "trustsc",
  "trustsc-build",
  "trustsc-core",
+ "trustsc-ml-runtime",
+ "trustsc-ml-static",
  "trustsc-text-static",
 ]
 
@@ -1950,6 +1952,7 @@ version = "0.1.0"
 dependencies = [
  "trustsc-core",
  "trustsc-ml-schema",
+ "trustsc-ml-static",
 ]
 
 [[package]]
@@ -1957,7 +1960,12 @@ name = "trustsc-ml-schema"
 version = "0.1.0"
 dependencies = [
  "trustsc-core",
+ "trustsc-ml-static",
 ]
+
+[[package]]
+name = "trustsc-ml-static"
+version = "0.1.0"
 
 [[package]]
 name = "trustsc-screen-baker"
