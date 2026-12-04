@@ -44,6 +44,7 @@ cargo test <test_name>                  # run a single test
 # examples (windowed paths need a system Vulkan loader; --headless-smoke does not)
 cargo run -p hello_world -- --auto-close-ms=1000
 cargo run -p class_c_monitor            # NeuroSense 500 demo (ML inference + waveform)
+cargo run -p container_layout           # nested-container fixture screen (ADR-029)
 ```
 
 ### Replaying CI locally
@@ -64,9 +65,12 @@ cargo run --locked -q -p trustsc-shader-baker -- verify tools/trustsc-shader-bak
 cargo run --locked -q -p trustsc-ml-baker -- verify tools/trustsc-ml-baker/fixtures/eeg-demo.toml generated/models/eeg-demo/package.json generated/models/eeg-demo/report.json
 cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/hello-world.toml generated/screens/HelloWorld/package.json generated/screens/HelloWorld/report.json
 cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/neurosense.toml generated/screens/NeuroSense500/package.json generated/screens/NeuroSense500/report.json
+cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/container-layout.toml generated/screens/ContainerLayout/package.json generated/screens/ContainerLayout/report.json
 cargo run --locked -q -p hello_world -- --headless-smoke
+cargo run --locked -q -p container_layout -- --headless-smoke
 cargo run --locked -q -p class_c_monitor -- --headless-smoke
 cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all
+cargo run --locked -q -p container_layout -- --verify-ui=generated/verification --locales=all
 cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence
 # needs MEDUI_CONFORMANCE_DIR (the pinned MedUI checkout)
 TRUSTSC_MEDUI_EVIDENCE=generated/verification/medui-evidence/NeuroSense500.medui-evidence.json cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile derived_envelope -- --ignored --exact

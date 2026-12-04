@@ -1,0 +1,77 @@
+Screen ContainerLayout {
+    layout: Vertical { spacing: 8px; padding: 8px; }
+    surface: 528px, 400px;
+
+    // The structure of the reference's `container-layout` recipe, so the two can be compared: a
+    // Column holding a two-column Grid of images and an Overlay badge. Images are not scaled, so
+    // each is exactly the size of the committed LOGO-ACME package, 144x48. It draws backgrounds
+    // and images and no text.
+    Column {
+        id: panel;
+        width: Fill;
+        height: Fill;
+        spacing: 8px;
+        background: Theme.Colors.TopbarBackground;
+        align: Center;
+
+        // Cells are (512 - 8) / 2 = 252px wide and (168 - 8) / 2 = 80px high; `align: Center`
+        // centres each 144px image in its cell.
+        Grid {
+            id: tiles;
+            width: Fill;
+            height: 168px;
+            columns: 2;
+            spacing: 8px;
+            background: Theme.Colors.Neutral;
+            align: Center;
+
+            Image {
+                id: tile-a;
+                width: 144px;
+                height: 48px;
+                source: img("LOGO-ACME");
+            }
+
+            Image {
+                id: tile-b;
+                width: 144px;
+                height: 48px;
+                source: img("LOGO-ACME");
+            }
+
+            Image {
+                id: tile-c;
+                width: 144px;
+                height: 48px;
+                source: img("LOGO-ACME");
+            }
+        }
+
+        // `badge-back` is placed End/Bottom, and `badge-mark` is pinned at an absolute position
+        // inside the Overlay. Unlike in the reference, the two stay 10px apart: `golden_bounds`
+        // counts a neighbour's ink within 8px as the node's own (ADR-029, known limit).
+        Overlay {
+            id: badge;
+            width: 300px;
+            height: 100px;
+            align: End;
+            valign: Bottom;
+            background: Theme.Colors.Nominal;
+
+            Image {
+                id: badge-back;
+                width: 144px;
+                height: 48px;
+                source: img("LOGO-ACME");
+            }
+
+            Image {
+                id: badge-mark;
+                width: 144px;
+                height: 48px;
+                position: 116px, 190px;
+                source: img("LOGO-ACME");
+            }
+        }
+    }
+}

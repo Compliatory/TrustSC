@@ -466,6 +466,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "container_layout"
+version = "0.1.0"
+dependencies = [
+ "trustsc",
+ "trustsc-build",
+ "trustsc-ui-verify",
+ "trustsc-vulkan-winit",
+]
+
+[[package]]
 name = "core-foundation"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

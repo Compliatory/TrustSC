@@ -22,6 +22,7 @@ members = [
     "examples/class_b_device",
     "examples/class_c_monitor",
     "examples/class_c_vulkansc_device",
+    "examples/container_layout",
     "tools/trustsc-alloc-check",
     "tools/trustsc-conformance-support",
     "tools/trustsc-docs-lint",

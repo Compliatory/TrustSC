@@ -1,0 +1,5 @@
+toolchain_id = "trustsc-screen-baker-0.1.0"
+screen_id = "ContainerLayout"
+source = "examples/container_layout/container_layout.medui"
+surface_width = 528
+surface_height = 400
