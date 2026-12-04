@@ -1,0 +1,331 @@
+# ADR-027: Bounded input events, update order and critical-action policy
+
+## Status
+
+Proposed.
+
+This record changes no code. It is delivered by
+[#82](https://github.com/Compliatory/TrustSC/issues/82) to
+[#86](https://github.com/Compliatory/TrustSC/issues/86); until they land, the behaviour described
+by [ADR-015](ADR-015-widget-organization-principles.md) is the behaviour of the software.
+
+It amends ADR-015, the record that describes input: its §2 (`FrameEvents`), §4 (`CriticalButton`
+dispatch), §5 (`TextInput` editing) and §6 (focus and pressed state). The issue behind this record
+also names [ADR-011](ADR-011-medui-safety-monitor-and-vulkan-viewport-contract.md) and
+[ADR-013](ADR-013-host-preview-and-bounded-realtime-contract.md); neither describes operator input,
+so neither is amended. The compiled screen contract (ADR-011) and the bounded realtime contract
+(ADR-013) stay as they are.
+
+## Context
+
+Today the adapter (`adapters/trustsc-vulkan-winit/src/lib.rs`) does all of the interaction logic:
+
+- pointer positions are scaled in `f64`, per axis, with no rounding rule, and compared as floats;
+- a press searches the `Button` list, then the `CriticalButton` list, and takes the first match;
+  `TextInput` is searched separately; nothing else stops a press;
+- nothing cancels an armed press: focus loss, the cursor leaving the window and resizing are not
+  handled, and a full queue only counts the dropped event;
+- on `TriggerHalt` the adapter records an audit event and exits the event loop itself;
+- `TextInputModel` and `FrameInputs::set_text` check one character set, the node's.
+
+The MduX sibling specified the same area more strictly (its ADR-018 and ADR-019 at commit
+`83eab2d9e6e5626419f651c582b08140284b519b`), and MedUI's `MEDUI-PROFILE-INTERACTION` version 1
+(rules I01 to I06, pinned commit `9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb`) describes logical
+observations of it. That profile is a candidate upstream. This record aligns with it where stated
+and claims no support for it.
+
+## Decision
+
+### 1. Two vocabularies: platform events in, widget events out
+
+The **platform event** is what the adapter queues. It is a closed set, defined in the governed
+module `crates/trustsc/src/input.rs`:
+
+| Event | Members and payload |
+|---|---|
+| pointer | `Down`, `Up`, `Move`, `Cancel`, with authored coordinates `(x, y)` as `i32` |
+| key | `Down`, `Up`, with one key code: `CaretLeft`, `CaretRight`, `CaretHome`, `CaretEnd`, `DeleteBack`, `DeleteForward`, `FocusNext`, `FocusPrev`, `Commit`, `Cancel` |
+| text | one Unicode scalar (`char`) that the platform has already composed |
+| focus | `Enter`, `Leave`, for one node, or for the whole surface when no node is named |
+
+The **widget event** (`WidgetEvent`) is what the application sees. It is the *resolved* event: the
+result of hit testing, the press latch and focus handling, keyed by `source`. The governed module
+produces it from platform events; the application never sees a coordinate or a key code.
+
+The adapter maps keys as follows: Left, Right, Home, End to the caret codes; Backspace to
+`DeleteBack`; Delete to `DeleteForward`; Tab to `FocusNext`; Shift+Tab to `FocusPrev`; Enter to
+`Commit`; Escape to `Cancel`; typed characters and Space to text events. Only the primary pointer
+button produces `Down` and `Up`. Key `Up` has no effect. The adapter reports window focus loss as
+focus `Leave` with no node, and the cursor leaving the window as pointer `Cancel`.
+
+Resolution, in the governed module:
+
+| Platform events | Widget events |
+|---|---|
+| `Down` and `Up` on the same `Button` | `ButtonPressed { source }` |
+| `Down` and `Up` on the same `CriticalButton` | `CriticalAction(ActionTrace)` (§8) |
+| `Down` on a `TextInput`, `FocusNext`, `FocusPrev` | `FocusChanged`, then `CaretMoved` to the end of the content |
+| `Down` elsewhere, key `Cancel`, surface focus `Leave` | `FocusChanged { source: None }`, if a field had focus |
+| text, delete and caret keys, `Commit`, with a focused field | `CharTyped`, `Backspace`, `Delete`, `CaretMoved`, `TextCommitted` |
+
+`FocusNext` and `FocusPrev` follow text inputs in document order and wrap. With no focused field,
+`FocusNext` selects the first and `FocusPrev` the last. `FocusNext`, `FocusPrev` and key `Cancel`
+also cancel the pending press. Editing events with no focused field produce nothing. A character
+the field cannot accept (§6) produces no `CharTyped`.
+
+### 2. A bounded queue, and what overflow does
+
+Platform events enter a queue of caller-chosen capacity, `DEFAULT_FRAME_EVENT_CAPACITY` (64) by
+default, allocated once. A push into a full queue drops the **newest** event and increments a
+saturating drop counter, as `FrameEvents` does today.
+
+New: an overflow **cancels the pending press**, and **no activation is emitted for the whole
+batch** that overflowed, including a `Down`/`Up` pair queued before the drop and consumed after it.
+The batch ends unarmed, and the next batch starts normally. Cancelling the latch alone would not be
+enough: a `Down` still in the queue would arm it again. Focus changes and edits in the accepted
+part of the batch are still applied.
+
+Consecutive pointer `Move` events are merged into the latest one at push time, so that mouse motion
+alone does not fill the queue.
+
+`FrameEvents` remains the bounded queue of widget events. One platform event yields at most two
+widget events, so the adapter gives `FrameEvents` twice the platform queue's capacity and an
+application that drains it each frame loses none.
+
+### 3. Coordinates are normalised once, with integer floor arithmetic
+
+The adapter converts winit's physical position to an integer physical pixel with `floor`, once.
+The governed function then computes, per axis,
+
+```text
+authored = floor((physical - origin) * numerator / denominator)
+```
+
+rounding toward negative infinity (so `-1/2` gives `-1`), in 64-bit integers. `origin` is in
+physical pixels. `numerator` and `denominator` are authored pixels per physical pixel, each in
+`1..=4096`; any other value is `MalformedScale`. A result outside `i32` is
+`CoordinateOutOfRange`, never a wrapped or clamped value.
+
+The mapping is built from the framebuffer size and the authored size. The width ratio is reduced by
+its greatest common divisor, and the height must carry the **identical** ratio. A non-integer ratio
+such as 2/3 (a 1.5 times display) is a valid pair of integers and is accepted. A ratio that differs
+between the axes is refused, and so is a reduced term above 4096. A float scale factor is never an
+input.
+
+While no valid mapping exists, the adapter queues no pointer position, queues a pointer `Cancel`,
+and reports the refusal. A coordinate that cannot be normalised is handled the same way; it does
+not count as an overflow drop. The mapping is rebuilt, and a pointer `Cancel` queued, on every
+resize and scale-factor change.
+
+MedUI's rule I01 and its `normalize-*` vectors state the scale as **device pixels per authored
+pixel**, the inverse of the pair above: a vector's `scaleNumerator` is this `denominator`. The
+origin is subtracted **before** scaling, as in I01 and in MduX's `normalizeSurfacePoint`; the
+wording of [#82](https://github.com/Compliatory/TrustSC/issues/82), which subtracts it afterwards,
+is not followed.
+
+### 4. Hit policy: half-open, reverse paint order, every node occludes
+
+A node covers a point when `x >= r.x && x < r.x + r.width`, and the same for `y`, computed in
+64-bit sums. Nodes are searched from the last declared to the first. The first node that covers the
+point wins, whatever its kind. If it is not a `Button`, `CriticalButton` or `TextInput`, the result
+is no target: a label, image, panel, trace or viewport blocks the press. A point outside every node
+is no target; it is never clamped to the nearest control.
+
+A `CriticalButton` with an empty requirement, or with an event outside the closed `SystemEvent`
+set, is a **refusal**, not "no target": nothing is armed, and the refusal is reported.
+
+Declaration order matches what is visible only while the sole overlaps are the synthesised
+`<row>-background` panels, which are declared before their row's children and drawn first, so they
+never block them. The renderer does **not** draw strictly in declaration order: it draws by pass
+(panels, viewports, images, traces, control faces, text). The compiler's overlap rule makes the two
+agree today. Any change that allows another overlap (an overlay or modal layer) must first make
+paint order and hit order the same, and must not rely on this clause as it stands.
+
+```json
+{
+  "justification_id": "JUS-010",
+  "standard": "IEC 62304",
+  "clause_ref": "IEC 62304:2006 §5.4.2 Develop a detailed design for interfaces",
+  "rationale": "The interface between the compiled screen and operator input is specified as one deterministic rule: half-open rectangles, reverse paint order and occlusion by every node, with a refusal for a critical control that cannot be traced. A control covered by other content then cannot be activated through it, and the rule can be tested without a window or a GPU.",
+  "evidence_refs": [
+    "docs/adr/ADR-027-bounded-input-and-critical-action.md",
+    "crates/trustsc-ui-dsl-authoring/src/layout.rs",
+    "adapters/trustsc-vulkan-winit/src/renderer.rs"
+  ]
+}
+```
+
+### 5. Press arms, release activates the same target
+
+- `Down` on a `Button` or `CriticalButton` arms it, replacing any earlier arm. `Down` anywhere
+  else, a `TextInput` included, disarms.
+- `Up` activates only if the target under the release point is the armed node. It disarms in every
+  case. `Up` with nothing armed does nothing.
+- The pending press is cancelled by: pointer `Cancel`, surface focus loss, the cursor leaving the
+  window, queue overflow, resize or scale-factor change, `FocusNext`, `FocusPrev` and key `Cancel`.
+
+The latch holds one non-empty node id. A `Button` renders pressed only while it is armed and under
+the pointer, as today.
+
+```json
+{
+  "justification_id": "JUS-011",
+  "standard": "IEC 62304",
+  "clause_ref": "IEC 62304:2006 §5.4.2 Develop a detailed design for interfaces",
+  "rationale": "Activation is specified as a one-slot state machine with an enumerated list of cancellation causes, so that each way of invalidating a pending press is a stated, testable interface behaviour rather than a side effect of which window events an adapter happens to handle.",
+  "evidence_refs": [
+    "docs/adr/ADR-027-bounded-input-and-critical-action.md",
+    "crates/trustsc/src/input.rs"
+  ]
+}
+```
+
+```json
+{
+  "justification_id": "JUS-012",
+  "standard": "IEC 62366-1",
+  "clause_ref": "IEC 62366-1:2015 §5.5 User interface design and implementation",
+  "rationale": "Requiring press and release on the same control, and cancelling on focus loss, a lost event or a change of geometry, lets an operator abandon a press and keeps a control from being activated by input that no longer matches what the operator saw. This is a design measure against a use error; it is not evidence that the interface has been evaluated with users.",
+  "evidence_refs": [
+    "docs/adr/ADR-027-bounded-input-and-critical-action.md",
+    "software_development_file/regulatory/IEC_62366/Usability_Engineering_File.md"
+  ]
+}
+```
+
+### 6. Editing: scalar positions, two bounds, no partial mutation
+
+Positions are Unicode scalar indices over `[0, length]`. The operations are
+`InsertScalar(char)`, `DeleteBack`, `DeleteForward` and `MoveCaret(position)`. Storage is reserved
+once.
+
+An insertion is checked in this order: the field is full (`length >= max_length`); the scalar is
+not in the **font package's** repertoire (an empty repertoire refuses everything); the scalar is
+not in the **node's** character set (an empty node set admits everything the font has). Further
+refusals are "not focused" and "caret out of range". A refused operation changes nothing. A value
+bound by the application for display is checked **whole** against the same bounds, and refused
+whole, never truncated or filtered.
+
+Focus `Enter` puts the caret at the end; `Leave` removes it. `Commit`, `Cancel`, `FocusNext` and
+`FocusPrev` are reported as not consumed by the editor.
+
+`TextInputModel::apply(&WidgetEvent)` stays the application's entry point. A widget event addressed
+to its source was already resolved against focus, so it is applied without a preceding
+`FocusChanged` (committed scenario scripts rely on this), and a `CaretMoved` beyond the end is
+clamped to the length before it becomes a `MoveCaret`.
+
+The compiled contract (`glyph_set_id`, `max_length`) does not change.
+
+Out of scope: IME composition, selection, clipboard and paste, and a key-repeat policy (a repeat is
+whatever the platform delivers).
+
+### 7. Update order
+
+One update, in this order:
+
+1. consume one batch: the platform events accepted so far, resolved in order;
+2. apply the resulting widget events to application state;
+3. bind one snapshot of that state, including the injected time, to `FrameInputs`;
+4. render that snapshot;
+5. capture it, if the run captures.
+
+A capture never shows input that has been accepted and not yet resolved. Input arriving during
+steps 2 to 5 belongs to the next batch. Scenario replay (`run_scenario`) scripts widget events and
+keeps the same order for steps 2 to 5.
+
+### 8. The toolkit resolves and traces; the host executes
+
+Activating a `CriticalButton` yields
+
+```rust
+pub struct ActionTrace<'a> {
+    pub node_id: &'a str,
+    pub requirement: &'a str, // never empty
+    pub event: SystemEvent,   // NoOp or TriggerHalt
+    pub sequence: u64,        // per run, starts at 1, saturates
+}
+```
+
+as `WidgetEvent::CriticalAction(ActionTrace<'static>)`. `sequence` increases by one for each
+critical activation and stops at `u64::MAX`. `NoOp` and `TriggerHalt` take the **same** path and
+stay distinguishable by `event`.
+
+The adapter records a `Runtime` audit event for every critical activation, before queueing the
+widget event, and does nothing else. **The adapter no longer exits on `TriggerHalt`.** The input
+closure returns `AppDirective::Continue` or `AppDirective::RequestStop`; on `RequestStop` the
+adapter finishes the current update, then shuts the renderer down and exits.
+
+What the examples do instead: no committed `.medui` screen declares `TriggerHalt` (`hello_world`
+declares `NoOp` and registers no input closure; `class_c_monitor` has no `CriticalButton`), and
+`class_b_device` and `class_c_vulkansc_device` open no window. The closure of `class_c_monitor`
+returns `Continue`. [#84](https://github.com/Compliatory/TrustSC/issues/84) documents the pattern
+for a `TriggerHalt` application, returning `RequestStop` and labelled as demonstrator behaviour,
+not a clinical policy.
+
+**Open for domain review:** what a halt means for a device, who executes it, how its execution and
+failure are audited and persisted, how quickly it must happen, and what an orderly stop is. TrustSC
+decides none of these and claims no clinical behaviour.
+
+```json
+{
+  "justification_id": "JUS-013",
+  "standard": "IEC 62304",
+  "clause_ref": "IEC 62304:2006 §5.4.2 Develop a detailed design for interfaces",
+  "rationale": "The interface between the toolkit and the device software for a critical action is a data record carrying the node, its requirement, the closed event and a sequence number. The toolkit performs no device action, so the integrator can place, verify and audit the execution policy in its own software items.",
+  "evidence_refs": [
+    "docs/adr/ADR-027-bounded-input-and-critical-action.md",
+    "crates/trustsc/src/input.rs",
+    "software_development_file/regulatory/IEC_62304/SDD.md"
+  ]
+}
+```
+
+### 9. Behaviour changes for an existing application, and migration
+
+| # | Today | After #82 to #85 | Migration |
+|---|---|---|---|
+| 1 | `TriggerHalt` records an audit event and exits the loop. | The application receives `CriticalAction`; the loop continues. | **Silent if missed.** Register an input closure that handles the action and returns `RequestStop`, or performs the device's own policy. Without a closure, nothing stops. |
+| 2 | `CriticalButtonPressed { node_id, action }`, for `NoOp` only. | `CriticalAction(ActionTrace)`, for both events. | Match the new variant (compile error until done). |
+| 3 | Only `TriggerHalt` records a runtime audit event. | Every critical activation does. | Review consumers of the audit export. |
+| 4 | The input closure returns `()`. | It returns `AppDirective`; `run_scenario` takes the same signature. | Return `AppDirective::Continue` (compile error until done). |
+| 5 | Float scaling, independently per axis. | Integer floor; different ratios per axis, or terms above 4096, refuse **all pointer input** until the geometry changes. | A window resized or clamped to another aspect ratio ignores the pointer; keyboard input still works. Keep the window at the authored aspect ratio. |
+| 6 | Only buttons and inputs are searched. | Every node occludes. | None for compiled screens; check hand-built packages for overlaps. |
+| 7 | An armed press survives focus loss, cursor exit and resize. | It is cancelled. | None. |
+| 8 | Window focus loss keeps the text field focused. | Field focus is cleared. | The operator focuses the field again. |
+| 9 | Overflow drops and counts. | It also suppresses all activation in that batch. | None; the operator presses again. |
+| 10 | Input is hit-tested when the platform delivers it. | It is queued and resolved at the next update. | None for `with_input` applications. |
+| 11 | Shift+Tab moves forward; Tab and Escape leave a press armed. | Shift+Tab moves backward; all three cancel the press. | None. |
+| 12 | `set_text` and typing check the node's character set. | They also check the font repertoire; editing operations report refusals; `TextInputModel` construction takes both bounds. | Update the constructor; handle the refusals. |
+
+Typing ASCII within the node's character set, and press-and-release on an uncovered button at an
+integer scale, behave as before.
+
+## What this does not cover
+
+Compared with `MEDUI-PROFILE-INTERACTION` version 1, TrustSC has no eligibility or disabled state,
+no ancestor clip and no node removal at run time; no selection, paste or repeat rule; and no
+snapshot identity. On focus, the caret goes to the end of the content, where I06 keeps the field's
+current caret. No interaction profile is claimed, and a later claim must close these.
+
+At a non-integer scale, the pixel centres the renderer fills and the floor rule above can disagree
+by one physical pixel at a rectangle edge. They agree at integer scales, which #82 tests at 1 and
+2 times.
+
+## Alternatives considered
+
+- **Keep resolution in the adapter.** Rejected: it cannot be tested without a window, and a second
+  adapter would write it again.
+- **Only cancel the latch on overflow.** Rejected (§2).
+- **Letterbox, or scale each axis separately, instead of refusing.** Letterboxing needs a renderer
+  change and is left open. Separate axis scales are rejected by the contract this record follows.
+- **Keep the adapter's exit on `TriggerHalt` as a default.** Rejected: the toolkit would go on
+  executing a device action whose policy it does not know.
+
+## References
+
+- MduX [`ADR-018`](https://github.com/ambroise-leclerc/MduX/blob/83eab2d9e6e5626419f651c582b08140284b519b/docs/adr/ADR-018-bounded-input-and-update-order.md)
+  and [`ADR-019`](https://github.com/ambroise-leclerc/MduX/blob/83eab2d9e6e5626419f651c582b08140284b519b/docs/adr/ADR-019-windowed-presentation-and-input-adapter.md)
+- MedUI [`spec/profiles.md`](https://github.com/Compliatory/MedUI/blob/9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb/spec/profiles.md)
+  and [`MEDUI-DEC-008`](https://github.com/Compliatory/MedUI/blob/9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb/decisions/MEDUI-DEC-008-interaction-profiles.md)
+- Issues [#80](https://github.com/Compliatory/TrustSC/issues/80) to
+  [#86](https://github.com/Compliatory/TrustSC/issues/86)

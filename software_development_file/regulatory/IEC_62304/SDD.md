@@ -75,6 +75,28 @@ Each governed crate carries its own `cargo test` suite; `.github/workflows/ci.ym
 exercises rendered UI output against compiled bounds
 ([ADR-016](../../../docs/adr/ADR-016-automated-ui-verification-and-manual-generation.md)).
 
+## 5. Prospective input requirements
+
+The requirements below are **proposed and not yet implemented**. They record what
+[ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md) would require of the input
+path; the software today behaves as
+[ADR-015](../../../docs/adr/ADR-015-widget-organization-principles.md) describes. No verification
+evidence exists for them, and they are not entries of a `trustsc-governance` program.
+
+| Id | Proposed requirement | Delivered by |
+|---|---|---|
+| REQ-TSC-INPUT-001 | Platform input is a closed event vocabulary, queued with a fixed capacity; overflow drops the newest event, counts it and suppresses activation for that batch. | #83 |
+| REQ-TSC-INPUT-002 | Pointer coordinates are mapped once by integer floor arithmetic; an invalid or per-axis-different scale is refused. | #82 |
+| REQ-TSC-INPUT-003 | A press resolves through every node in reverse paint order; an untraced critical control is refused. | #83 |
+| REQ-TSC-INPUT-004 | A control activates only on release over the armed target; the listed cancellation causes disarm it. | #83 |
+| REQ-TSC-INPUT-005 | Text editing is scalar-indexed, bounded by length, font repertoire and node set, with no partial change. | #85 |
+| REQ-TSC-INPUT-006 | Input is resolved and applied before one snapshot is bound, rendered and captured. | #83 |
+| REQ-TSC-INPUT-007 | A critical activation is returned to the host with node, requirement, event and sequence; the toolkit executes no device action. | #84 |
+| REQ-TSC-INPUT-008 | The input path allocates nothing after construction. | #86 |
+
+The policy for executing a critical action, auditing it and stopping the device in an orderly way
+belongs to the integrating manufacturer and is **open for domain review**.
+
 ## Justification records
 
 ```json
