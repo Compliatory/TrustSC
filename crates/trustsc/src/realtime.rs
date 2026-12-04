@@ -7,7 +7,7 @@
 //!
 //! Everything is sized at construction: the per-frame API ([`FrameInputs`]) allocates nothing.
 
-use crate::{FieldBounds, PaintLayers, paint_layers};
+use crate::{EditRefusal, FieldBounds, PaintLayers, paint_layers};
 use trustsc_core::{TrustScResult, ValidationError};
 use trustsc_text_schema::TextPackage;
 use trustsc_image_schema::ImagePackage;
@@ -526,10 +526,69 @@ fn max_glyph_height(package: &TextPackage, glyph_set_id: &str) -> TrustScResult<
     Ok(height)
 }
 
+/// Why [`FrameInputs`] refused a write. A refused write changes nothing.
+///
+/// Building, copying and returning a refusal allocates nothing; formatting it with `Display` is
+/// the caller's choice. The unknown-source variants carry no name: the caller holds the string it
+/// passed. The others name the source as the screen declares it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameInputRefusal {
+    UnknownNumericSource,
+    UnknownStatusSource,
+    UnknownStreamSource,
+    UnknownTraceSource,
+    UnknownTextSource,
+    /// A state index at or beyond the status source's `states`.
+    StateOutOfRange { source: &'static str, states: usize, index: u8 },
+    /// A spectrum row whose length is not the stream's `bins`.
+    RowWidth { source: &'static str, bins: usize, length: usize },
+    /// A text value of more than `max_length` scalars.
+    TextTooLong { source: &'static str, max_length: usize, length: usize },
+    /// The first scalar of a text value that one of the field's bounds excludes.
+    TextScalar { source: &'static str, scalar: char, refusal: EditRefusal },
+}
+
+impl core::fmt::Display for FrameInputRefusal {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match *self {
+            Self::UnknownNumericSource => formatter.write_str("unknown numeric source"),
+            Self::UnknownStatusSource => formatter.write_str("unknown status source"),
+            Self::UnknownStreamSource => formatter.write_str("unknown stream source"),
+            Self::UnknownTraceSource => formatter.write_str("unknown trace source"),
+            Self::UnknownTextSource => formatter.write_str("unknown text source"),
+            Self::StateOutOfRange { source, states, index } => write!(
+                formatter,
+                "status source {source} has {states} states, index {index} is out of range"
+            ),
+            Self::RowWidth { source, bins, length } => {
+                write!(formatter, "stream {source} expects rows of {bins} bins, got {length}")
+            }
+            Self::TextTooLong { source, max_length, length } => write!(
+                formatter,
+                "text source {source} accepts at most {max_length} characters, got {length}"
+            ),
+            Self::TextScalar { source, scalar, refusal } => write!(
+                formatter,
+                "text source {source} rejects character '{scalar}': {refusal}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for FrameInputRefusal {}
+
+/// Lets `?` carry a refusal into a [`TrustScResult`]. This conversion allocates the message.
+impl From<FrameInputRefusal> for ValidationError {
+    fn from(refusal: FrameInputRefusal) -> Self {
+        ValidationError::new(refusal.to_string())
+    }
+}
+
 /// The bounded per-frame mailbox: the application's realtime closure writes into it, the
 /// adapter drains it before recording each frame. All storage is allocated at construction from
-/// the screen's bindings; an accepted value allocates nothing (a refusal builds its error message
-/// on the heap), and unknown sources are rejected with typed errors. Values persist between frames until overwritten.
+/// the screen's bindings; a write, accepted or refused, allocates nothing. Unknown sources and
+/// out-of-bounds values are refused with a [`FrameInputRefusal`]. Values persist between frames
+/// until overwritten.
 #[derive(Clone, Debug)]
 pub struct FrameInputs {
     numbers: Vec<(&'static str, i64)>,
@@ -642,32 +701,33 @@ impl FrameInputs {
 
     /// Sets the current value of a `NumericDisplay` source. The value is range-checked at render
     /// time against the template (`max_chars`, `allow_negative`).
-    pub fn set_number(&mut self, source: &str, value: i64) -> TrustScResult<()> {
+    pub fn set_number(&mut self, source: &str, value: i64) -> Result<(), FrameInputRefusal> {
         let slot = self
             .numbers
             .iter_mut()
             .find(|(slot_source, _)| *slot_source == source)
-            .ok_or_else(|| {
-                ValidationError::new(format!("unknown numeric source {source}"))
-            })?;
+            .ok_or(FrameInputRefusal::UnknownNumericSource)?;
         slot.1 = value;
         Ok(())
     }
 
     /// Selects the active state of a `StatusIndicator` source by index.
-    pub fn set_status(&mut self, source: &str, state_index: u8) -> TrustScResult<()> {
+    pub fn set_status(
+        &mut self,
+        source: &str,
+        state_index: u8,
+    ) -> Result<(), FrameInputRefusal> {
         let slot = self
             .statuses
             .iter_mut()
             .find(|(slot_source, _, _)| *slot_source == source)
-            .ok_or_else(|| {
-                ValidationError::new(format!("unknown status source {source}"))
-            })?;
+            .ok_or(FrameInputRefusal::UnknownStatusSource)?;
         if usize::from(state_index) >= slot.2 {
-            return Err(ValidationError::new(format!(
-                "status source {source} has {} states, index {state_index} is out of range",
-                slot.2
-            )));
+            return Err(FrameInputRefusal::StateOutOfRange {
+                source: slot.0,
+                states: slot.2,
+                index: state_index,
+            });
         }
         slot.1 = state_index;
         Ok(())
@@ -675,20 +735,18 @@ impl FrameInputs {
 
     /// Pushes one spectrum row into a stream's ring buffer, overwriting the oldest row once the
     /// ring is full. `row.len()` must equal the stream's declared `bins`.
-    pub fn push_row(&mut self, source: &str, row: &[f32]) -> TrustScResult<()> {
+    pub fn push_row(&mut self, source: &str, row: &[f32]) -> Result<(), FrameInputRefusal> {
         let stream = self
             .streams
             .iter_mut()
             .find(|stream| stream.source == source)
-            .ok_or_else(|| {
-                ValidationError::new(format!("unknown stream source {source}"))
-            })?;
+            .ok_or(FrameInputRefusal::UnknownStreamSource)?;
         if row.len() != stream.bins {
-            return Err(ValidationError::new(format!(
-                "stream {source} expects rows of {} bins, got {}",
-                stream.bins,
-                row.len()
-            )));
+            return Err(FrameInputRefusal::RowWidth {
+                source: stream.source,
+                bins: stream.bins,
+                length: row.len(),
+            });
         }
         let start = stream.cursor * stream.bins;
         stream.data[start..start + stream.bins].copy_from_slice(row);
@@ -702,7 +760,7 @@ impl FrameInputs {
     /// first: two `SignalTrace` nodes could legitimately share one `stream_source` (e.g. the same
     /// signal rendered twice at different sizes), and only advancing one would leave the other
     /// silently stale.
-    pub fn push_sample(&mut self, source: &str, sample: f32) -> TrustScResult<()> {
+    pub fn push_sample(&mut self, source: &str, sample: f32) -> Result<(), FrameInputRefusal> {
         let mut matched = false;
         for trace in self.traces.iter_mut().filter(|trace| trace.source == source) {
             matched = true;
@@ -710,7 +768,7 @@ impl FrameInputs {
             trace.cursor = (trace.cursor + 1) % trace.capacity;
         }
         if !matched {
-            return Err(ValidationError::new(format!("unknown trace source {source}")));
+            return Err(FrameInputRefusal::UnknownTraceSource);
         }
         Ok(())
     }
@@ -720,24 +778,25 @@ impl FrameInputs {
     /// The whole value is checked before anything is written (ADR-027 §6): an unknown source,
     /// more than `max_length` scalars, or one scalar outside the font repertoire or the node's
     /// set refuses it all, and the previous value stays. Nothing is truncated or filtered.
-    pub fn set_text(&mut self, source: &str, value: &str) -> TrustScResult<()> {
+    pub fn set_text(&mut self, source: &str, value: &str) -> Result<(), FrameInputRefusal> {
         let slot = self
             .texts
             .iter_mut()
             .find(|slot| slot.source == source)
-            .ok_or_else(|| ValidationError::new(format!("unknown text source {source}")))?;
+            .ok_or(FrameInputRefusal::UnknownTextSource)?;
         let length = value.chars().count();
         if length > slot.max_length {
-            return Err(ValidationError::new(format!(
-                "text source {source} accepts at most {} characters, got {length}",
-                slot.max_length
-            )));
+            return Err(FrameInputRefusal::TextTooLong {
+                source: slot.source,
+                max_length: slot.max_length,
+                length,
+            });
         }
         for character in value.chars() {
-            slot.bounds.check(character).map_err(|refusal| {
-                ValidationError::new(format!(
-                    "text source {source} rejects character '{character}': {refusal}"
-                ))
+            slot.bounds.check(character).map_err(|refusal| FrameInputRefusal::TextScalar {
+                source: slot.source,
+                scalar: character,
+                refusal,
             })?;
         }
         slot.value.clear();
@@ -1418,7 +1477,7 @@ mod tests {
         let error = inputs
             .set_text("UNKNOWN", "X")
             .expect_err("unknown sources are rejected");
-        assert!(error.to_string().contains("unknown text source UNKNOWN"), "{error}");
+        assert_eq!(error, FrameInputRefusal::UnknownTextSource);
 
         let error = inputs
             .set_text("PATIENT_ID", "ABCDEFGHIJKLMNOPQ")

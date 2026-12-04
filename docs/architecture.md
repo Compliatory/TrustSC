@@ -120,7 +120,7 @@ part of `cargo test`:
 - `SurfaceMapping`, `resolve_press`, `PressLatch` and `InputResolver`, refusals and an overflowed
   batch included;
 - every `TextInputModel` operation, accepted and refused;
-- accepted `FrameInputs` writes, full stream and trace rings included;
+- every `FrameInputs` write, accepted (full stream and trace rings included) and refused;
 - `replay_scenario` over every Class C monitor scenario, with the monitor's own closures
   (inference included);
 - filling a `trustsc-draw` list with quads, rounded rectangles, borders, lines, arcs, rings,
@@ -133,8 +133,6 @@ A clone of a queue, resolver, editor or `FrameInputs` keeps the reserved capacit
 
 Not proven:
 
-- refused `FrameInputs` writes, which do allocate their error message
-  ([#148](https://github.com/Compliatory/TrustSC/issues/148));
 - the renderer, the window event loop and the adapter's translation and audit of events (a
   critical activation formats an audit record on the heap);
 - `run_scenario`'s trace, which is host evidence and allocates by design;
