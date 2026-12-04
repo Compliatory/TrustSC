@@ -85,6 +85,10 @@
     {
       "entry": "TRUSTSC-X007",
       "proposal": "TrustSC-DRAFT-DIAG"
+    },
+    {
+      "entry": "TRUSTSC-X008",
+      "proposal": "TrustSC-DRAFT-DIAG"
     }
   ],
   "components": [
@@ -1159,7 +1163,7 @@
       "status": "provisional",
       "contract": "local-extension",
       "proposal": "Compliatory/MedUI#32",
-      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container is still refused (#106).",
+      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container gets a Bounds golden reference on that panel.",
       "criteria": {
         "AC-01": {
           "status": "met",
@@ -1217,10 +1221,7 @@
         "AC-10": {
           "status": "partial",
           "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
-          "closedBy": [
-                        "#106",
-            "#107"
-          ],
+          "closedBy": "#107",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
@@ -1251,7 +1252,7 @@
       "status": "provisional",
       "contract": "local-extension",
       "proposal": "Compliatory/MedUI#32",
-      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container is still refused (#106).",
+      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container gets a Bounds golden reference on that panel.",
       "criteria": {
         "AC-01": {
           "status": "met",
@@ -1309,10 +1310,7 @@
         "AC-10": {
           "status": "partial",
           "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
-          "closedBy": [
-                        "#106",
-            "#107"
-          ],
+          "closedBy": "#107",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
@@ -1343,7 +1341,7 @@
       "status": "provisional",
       "contract": "local-extension",
       "proposal": "Compliatory/MedUI#32",
-      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container is still refused (#106).",
+      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container gets a Bounds golden reference on that panel.",
       "criteria": {
         "AC-01": {
           "status": "met",
@@ -1401,10 +1399,7 @@
         "AC-10": {
           "status": "partial",
           "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
-          "closedBy": [
-                        "#106",
-            "#107"
-          ],
+          "closedBy": "#107",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",

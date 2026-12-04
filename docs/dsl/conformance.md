@@ -122,6 +122,7 @@ only `MEDUI-E` codes, so a finding carrying a local code does not validate again
 | `TRUSTSC-X005` | build surface empty or different from `surface:` |
 | `TRUSTSC-X006` | a required baked package cannot be loaded, is incomplete or is inconsistent |
 | `TRUSTSC-X007` | the generated module cannot be written |
+| `TRUSTSC-X008` | a later node covers, even partially, a node that has a golden reference ([ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md) §8) |
 
 ## Local dictionary extensions
 
@@ -144,12 +145,13 @@ of any conformance claim. Each one is labelled here, by a comment line in
 | `TRUSTSC-X005` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X006` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X007` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+| `TRUSTSC-X008` | TrustSC-DRAFT-DIAG | draft, not filed | #106 |
 
 `Column`, `Grid` and `Overlay` are the containers of
 [ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md), each labelled with all its
 fields and named values. The compiler solves them into their descendants' rectangles at build time;
-a container annotated `@safety_critical` is still refused
-([#106](https://github.com/Compliatory/TrustSC/issues/106)). The pinned contract defines none of
+`@safety_critical` on one names its `<id>-background`
+panel, with `Bounds` only. The pinned contract defines none of
 them, so no conformance claim covers a screen that uses one.
 
 `TrustSC-DRAFT-DIAG` is a draft that has not been filed. It would ask the contract either to
