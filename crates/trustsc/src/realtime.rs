@@ -7,7 +7,7 @@
 //!
 //! Everything is sized at construction: the per-frame API ([`FrameInputs`]) allocates nothing.
 
-use crate::FieldBounds;
+use crate::{FieldBounds, PaintLayers, paint_layers};
 use trustsc_core::{TrustScResult, ValidationError};
 use trustsc_text_schema::TextPackage;
 use trustsc_image_schema::ImagePackage;
@@ -163,6 +163,8 @@ pub struct ScreenBindings {
     /// screen by `InputResolver`), never as a generic `ButtonPressed`.
     pub critical_button_chrome: Vec<ButtonBinding>,
     pub text_inputs: Vec<TextInputBinding>,
+    /// Which layer each node is painted in (ADR-029 §7), computed here once.
+    pub paint_layers: PaintLayers,
 }
 
 impl ScreenBindings {
@@ -476,6 +478,7 @@ impl ScreenBindings {
             buttons,
             critical_button_chrome,
             text_inputs,
+            paint_layers: paint_layers(screen),
         })
     }
 

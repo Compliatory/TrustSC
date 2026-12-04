@@ -501,6 +501,7 @@ mod tests {
             buttons: vec![],
             critical_button_chrome: vec![],
             text_inputs: vec![],
+            paint_layers: Default::default(),
         };
         let mut inputs = FrameInputs::from_bindings(&bindings).expect("bindings are consistent");
 
