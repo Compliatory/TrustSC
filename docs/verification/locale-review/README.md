@@ -69,9 +69,13 @@ hold no combining mark, and fit the box and line breaking given in the entry.
    `user-manual-regenerated` artifact of CI).
 5. In the sheet, update the facts of the changed entries. The earlier `reject` no longer covers the
    new text: it is judged again, and the entry is complete when its verdict is `accept`.
-6. Only when every entry of a locale is `accept` may the statements that it is unreviewed be removed
-   (the recipe comment, the manual introduction, `CHANGELOG.md` under a new entry, ADR-004,
-   build integration, the usability engineering and risk management files).
+6. When every entry of a locale is `accept`, remove the unreviewed-placeholder warning that opens its
+   manual introduction, and update the `Current` line of `manual:intro`. This voids that entry's
+   `accept`: the reviewer judges the introduction again, as it will be published.
+7. Only when every entry, that one included, is `accept` may the other statements that the locale is
+   unreviewed be removed (the sheet's status line, this page, the recipe comment, the `manual.toml`
+   comment, ADR-004, build integration, the usability engineering and risk management files), and
+   the review be noted in `CHANGELOG.md` under a new entry.
 
 If an en-US source changes later, an `accept` no longer covers the entry: judge it again.
 
