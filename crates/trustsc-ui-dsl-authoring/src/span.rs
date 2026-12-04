@@ -21,10 +21,10 @@ pub struct FieldSpan {
     pub elements: Vec<Span>,
 }
 
-/// Positions of one construct: a screen, a `Row` or a component.
+/// Positions of one construct: a screen, a container or a component.
 #[derive(Clone, Debug, Default)]
 pub struct SourceSpans {
-    /// The `Screen`, `Row` or component keyword.
+    /// The `Screen`, container or component keyword.
     pub keyword: Option<Span>,
     /// The `@safety_critical` annotation, when the construct carries one.
     pub annotation: Option<Span>,

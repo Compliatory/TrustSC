@@ -38,24 +38,107 @@ pub struct ScreenDefinition {
     pub spans: SourceSpans,
 }
 
-/// A top-level entry in the screen flow: either a leaf component, or a `Row` container laying
-/// its children out horizontally. Rows exist at compile time only — the emitted package is flat.
+/// An entry of the screen flow or of a container: a leaf component or a nested container.
+/// Containers exist at compile time only — the emitted package is flat.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ScreenItem {
     Component(NodeDefinition),
-    Row(RowDefinition),
+    Container(ContainerDefinition),
 }
 
+impl ScreenItem {
+    /// The leaf component this item is, if it is one.
+    pub fn component(&self) -> Option<&NodeDefinition> {
+        match self {
+            Self::Component(node) => Some(node),
+            Self::Container(_) => None,
+        }
+    }
+}
+
+/// A `Row`, `Column`, `Grid` or `Overlay` with its children, in source order (ADR-029).
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RowDefinition {
+pub struct ContainerDefinition {
     pub id: String,
+    pub kind: ContainerKind,
     pub height: Dimension,
-    pub spacing: u16,
-    /// Optional background color token: emits a synthetic Panel node spanning the row.
+    /// Optional background color token: emits a synthetic Panel node spanning the container.
     pub background: Option<String>,
-    pub children: Vec<NodeDefinition>,
+    /// `@safety_critical` on the container. It names the background panel; never legal on a Row.
+    pub safety_critical: Option<SafetyCriticalDefinition>,
+    pub children: Vec<ScreenItem>,
     /// Source positions; ignored by equality.
     pub spans: SourceSpans,
+}
+
+/// What a container is, with the fields only that kind has. A `Row` has no width: it takes the
+/// width its parent offers. `Column`, `Grid` and `Overlay` are local extensions.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ContainerKind {
+    Row {
+        spacing: u16,
+    },
+    Column {
+        width: Dimension,
+        spacing: u16,
+        align: Align,
+        distribute: Distribute,
+        requirement_id: Option<String>,
+    },
+    Grid {
+        width: Dimension,
+        /// A positive integer.
+        columns: u64,
+        spacing: u16,
+        align: Align,
+        requirement_id: Option<String>,
+    },
+    Overlay {
+        width: Dimension,
+        align: Align,
+        valign: VAlign,
+        requirement_id: Option<String>,
+    },
+}
+
+impl ContainerKind {
+    /// The component keyword.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Row { .. } => "Row",
+            Self::Column { .. } => "Column",
+            Self::Grid { .. } => "Grid",
+            Self::Overlay { .. } => "Overlay",
+        }
+    }
+}
+
+/// Horizontal placement in a `Column`, `Grid` or `Overlay`. `Start` and `End` are logical edges.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
+/// Placement of a `Column`'s free vertical space.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Distribute {
+    #[default]
+    Start,
+    Center,
+    End,
+    SpaceBetween,
+}
+
+/// Vertical placement in an `Overlay`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum VAlign {
+    #[default]
+    Top,
+    Center,
+    Bottom,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -107,7 +190,7 @@ pub enum NodeKind {
         state_text_keys: Vec<String>,
         color_tokens: Vec<String>,
     },
-    /// Synthetic background rectangle (Row `background:`); never parsed as a component.
+    /// Synthetic background rectangle (a container's `background:`); never parsed as a component.
     Panel {
         color_token: String,
     },

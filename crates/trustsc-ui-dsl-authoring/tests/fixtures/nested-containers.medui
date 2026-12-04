@@ -1,0 +1,58 @@
+Screen NestedContainers {
+    layout: Vertical { spacing: 4px; padding: 4px; }
+    surface: 640px, 480px;
+    @safety_critical(cv_check: [Bounds])
+    Column {
+        id: outer;
+        width: Fill;
+        height: Fill;
+        requirement: "REQ-PANEL";
+        spacing: 4px;
+        align: End;
+        distribute: SpaceBetween;
+        background: Theme.Colors.Neutral;
+        Grid {
+            id: tiles;
+            width: 600px;
+            height: 200px;
+            columns: 3;
+            spacing: 2px;
+            align: Center;
+            Overlay {
+                id: stack;
+                width: Fill;
+                height: Fill;
+                align: Center;
+                valign: Bottom;
+                background: Theme.Colors.TopbarBackground;
+                Row {
+                    id: line;
+                    height: 24px;
+                    spacing: 1px;
+                    Label {
+                        id: caption;
+                        width: Fill;
+                        height: Fill;
+                        text: t("STR-CAPTION");
+                        color: Theme.Colors.Title;
+                    }
+                }
+                Image {
+                    id: mark;
+                    width: 24px;
+                    height: 24px;
+                    position: 8px, 8px;
+                    source: img("brand-mark");
+                }
+            }
+        }
+        Column {
+            id: empty;
+            width: Fill;
+            height: 10px;
+            spacing: 0px;
+            align: Start;
+            distribute: Start;
+        }
+    }
+}

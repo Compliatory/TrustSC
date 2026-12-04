@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use trustsc::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent};
 use trustsc_ui_dsl_authoring::{
     CompiledNodeSpec, CompiledScreenSpec, Diagnostic, Dimension, GoldenReferenceSpec, ImageInfo,
-    LayoutDefinition, LocaleEntry, NodeDefinition, NodeKind, NumericTemplateInfo, PropDomain,
-    PropSchema, RowDefinition, SafetyCriticalDefinition, ScreenDefinition, ScreenItem, Severity,
+    ALIGNMENTS, ContainerDefinition, ContainerKind, DISTRIBUTIONS, LayoutDefinition, LocaleEntry, NodeDefinition, NodeKind, NumericTemplateInfo, PropDomain,
+    PropSchema, SafetyCriticalDefinition, ScreenDefinition, ScreenItem, Severity, VERTICAL_ALIGNMENTS,
     TextKeyInfo, WidgetSchema,
 };
 
@@ -479,41 +479,144 @@ pub struct RowDefinitionDto {
     pub height: DimensionDto,
     pub spacing: u16,
     pub background: Option<String>,
-    pub children: Vec<NodeDefinitionDto>,
+    pub children: Vec<ChildDto>,
 }
 
-impl From<RowDefinition> for RowDefinitionDto {
-    fn from(value: RowDefinition) -> Self {
-        RowDefinitionDto {
-            id: value.id,
-            height: value.height.into(),
-            spacing: value.spacing,
-            background: value.background,
-            children: value
-                .children
-                .into_iter()
-                .map(NodeDefinitionDto::from)
-                .collect(),
+/// One child of a container. A leaf keeps the untagged `NodeDefinitionDto` shape; a nested
+/// container is tagged by `type`, as at top level.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ChildDto {
+    Container(Box<ScreenItemDto>),
+    Node(NodeDefinitionDto),
+}
+
+impl From<ScreenItem> for ChildDto {
+    fn from(value: ScreenItem) -> Self {
+        match value {
+            ScreenItem::Component(node) => ChildDto::Node(node.into()),
+            container => ChildDto::Container(Box::new(container.into())),
         }
     }
 }
 
-impl From<RowDefinitionDto> for RowDefinition {
-    fn from(value: RowDefinitionDto) -> Self {
-        RowDefinition {
-            id: value.id,
-            height: value.height.into(),
-            spacing: value.spacing,
-            background: value.background,
-            children: value
-                .children
-                .into_iter()
-                .map(NodeDefinition::from)
-                .collect(),
-            // An edited AST has no source text to point into.
-            spans: Default::default(),
+impl From<ChildDto> for ScreenItem {
+    fn from(value: ChildDto) -> Self {
+        match value {
+            ChildDto::Node(node) => ScreenItem::Component(node.into()),
+            ChildDto::Container(item) => (*item).into(),
         }
     }
+}
+
+/// A `Column`, `Grid` or `Overlay`. A field its kind does not have is ignored; an absent named
+/// value takes the language default.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContainerDefinitionDto {
+    pub id: String,
+    pub width: DimensionDto,
+    pub height: DimensionDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distribute: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valign: Option<String>,
+    pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requirement_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety_critical: Option<SafetyCriticalDto>,
+    pub children: Vec<ChildDto>,
+}
+
+/// The member called `name`; the language default when it is absent or unknown. The names come
+/// from the catalog's closed sets, which a client selects from.
+fn member<T: Copy + Default>(members: &[(&str, T)], name: Option<&str>) -> T {
+    members
+        .iter()
+        .find(|(member, _)| Some(*member) == name)
+        .map(|(_, value)| *value)
+        .unwrap_or_default()
+}
+
+fn member_name<T: PartialEq>(members: &[(&str, T)], value: T) -> Option<String> {
+    members
+        .iter()
+        .find(|(_, member)| *member == value)
+        .map(|(name, _)| (*name).to_string())
+}
+
+impl From<ContainerDefinition> for ScreenItemDto {
+    fn from(value: ContainerDefinition) -> Self {
+        let children = value.children.into_iter().map(ChildDto::from).collect();
+        let mut dto = ContainerDefinitionDto {
+            id: value.id,
+            width: Dimension::Fill.into(),
+            height: value.height.into(),
+            columns: None,
+            spacing: None,
+            align: None,
+            distribute: None,
+            valign: None,
+            background: value.background,
+            requirement_id: None,
+            safety_critical: value.safety_critical.map(SafetyCriticalDto::from),
+            children,
+        };
+        match value.kind {
+            ContainerKind::Row { spacing } => ScreenItemDto::Row(RowDefinitionDto {
+                id: dto.id,
+                height: dto.height,
+                spacing,
+                background: dto.background,
+                children: dto.children,
+            }),
+            ContainerKind::Column { width, spacing, align, distribute, requirement_id } => {
+                dto.width = width.into();
+                dto.spacing = Some(spacing);
+                dto.align = member_name(ALIGNMENTS, align);
+                dto.distribute = member_name(DISTRIBUTIONS, distribute);
+                dto.requirement_id = requirement_id;
+                ScreenItemDto::Column(dto)
+            }
+            ContainerKind::Grid { width, columns, spacing, align, requirement_id } => {
+                dto.width = width.into();
+                dto.columns = Some(columns);
+                dto.spacing = Some(spacing);
+                dto.align = member_name(ALIGNMENTS, align);
+                dto.requirement_id = requirement_id;
+                ScreenItemDto::Grid(dto)
+            }
+            ContainerKind::Overlay { width, align, valign, requirement_id } => {
+                dto.width = width.into();
+                dto.align = member_name(ALIGNMENTS, align);
+                dto.valign = member_name(VERTICAL_ALIGNMENTS, valign);
+                dto.requirement_id = requirement_id;
+                ScreenItemDto::Overlay(dto)
+            }
+        }
+    }
+}
+
+fn container(
+    value: ContainerDefinitionDto,
+    kind: impl FnOnce(Dimension, Option<String>) -> ContainerKind,
+) -> ScreenItem {
+    ScreenItem::Container(ContainerDefinition {
+        id: value.id,
+        kind: kind(value.width.into(), value.requirement_id),
+        height: value.height.into(),
+        background: value.background,
+        safety_critical: value.safety_critical.map(SafetyCriticalDefinition::from),
+        children: value.children.into_iter().map(ScreenItem::from).collect(),
+        // An edited AST has no source text to point into.
+        spans: Default::default(),
+    })
 }
 
 // `type`, not `kind`: `Component`'s payload (`NodeDefinitionDto`) already has its own `kind`
@@ -524,13 +627,16 @@ impl From<RowDefinitionDto> for RowDefinition {
 pub enum ScreenItemDto {
     Component(NodeDefinitionDto),
     Row(RowDefinitionDto),
+    Column(ContainerDefinitionDto),
+    Grid(ContainerDefinitionDto),
+    Overlay(ContainerDefinitionDto),
 }
 
 impl From<ScreenItem> for ScreenItemDto {
     fn from(value: ScreenItem) -> Self {
         match value {
             ScreenItem::Component(node) => ScreenItemDto::Component(node.into()),
-            ScreenItem::Row(row) => ScreenItemDto::Row(row.into()),
+            ScreenItem::Container(container) => container.into(),
         }
     }
 }
@@ -539,7 +645,56 @@ impl From<ScreenItemDto> for ScreenItem {
     fn from(value: ScreenItemDto) -> Self {
         match value {
             ScreenItemDto::Component(node) => ScreenItem::Component(node.into()),
-            ScreenItemDto::Row(row) => ScreenItem::Row(row.into()),
+            ScreenItemDto::Row(row) => ScreenItem::Container(ContainerDefinition {
+                id: row.id,
+                kind: ContainerKind::Row { spacing: row.spacing },
+                height: row.height.into(),
+                background: row.background,
+                safety_critical: None,
+                children: row.children.into_iter().map(ScreenItem::from).collect(),
+                spans: Default::default(),
+            }),
+            ScreenItemDto::Column(value) => {
+                let (spacing, align, distribute) = (
+                    value.spacing.unwrap_or(0),
+                    member(ALIGNMENTS, value.align.as_deref()),
+                    member(DISTRIBUTIONS, value.distribute.as_deref()),
+                );
+                container(value, |width, requirement_id| ContainerKind::Column {
+                    width,
+                    spacing,
+                    align,
+                    distribute,
+                    requirement_id,
+                })
+            }
+            ScreenItemDto::Grid(value) => {
+                // An absent count stays zero, which the compiler refuses.
+                let (columns, spacing, align) = (
+                    value.columns.unwrap_or(0),
+                    value.spacing.unwrap_or(0),
+                    member(ALIGNMENTS, value.align.as_deref()),
+                );
+                container(value, |width, requirement_id| ContainerKind::Grid {
+                    width,
+                    columns,
+                    spacing,
+                    align,
+                    requirement_id,
+                })
+            }
+            ScreenItemDto::Overlay(value) => {
+                let (align, valign) = (
+                    member(ALIGNMENTS, value.align.as_deref()),
+                    member(VERTICAL_ALIGNMENTS, value.valign.as_deref()),
+                );
+                container(value, |width, requirement_id| ContainerKind::Overlay {
+                    width,
+                    align,
+                    valign,
+                    requirement_id,
+                })
+            }
         }
     }
 }
@@ -576,13 +731,24 @@ impl From<ScreenDefinitionDto> for ScreenDefinition {
     }
 }
 
-/// Every [`NodeKindDto::Panel`] reachable from a screen DTO's top-level items or row children —
-/// used to reject a submitted AST containing one before it ever reaches `compile_screen_definition`
-/// or `serialize_screen`.
+/// Every [`NodeKindDto::Panel`] reachable from a screen DTO's items, at any depth — used to reject
+/// a submitted AST containing one before it ever reaches `compile_screen_definition` or
+/// `serialize_screen`.
 pub fn contains_panel(screen: &ScreenDefinitionDto) -> bool {
-    screen.items.iter().any(|item| match item {
-        ScreenItemDto::Component(node) => is_panel(&node.kind),
-        ScreenItemDto::Row(row) => row.children.iter().any(|child| is_panel(&child.kind)),
+    screen.items.iter().any(item_contains_panel)
+}
+
+fn item_contains_panel(item: &ScreenItemDto) -> bool {
+    let children = match item {
+        ScreenItemDto::Component(node) => return is_panel(&node.kind),
+        ScreenItemDto::Row(row) => &row.children,
+        ScreenItemDto::Column(value)
+        | ScreenItemDto::Grid(value)
+        | ScreenItemDto::Overlay(value) => &value.children,
+    };
+    children.iter().any(|child| match child {
+        ChildDto::Node(node) => is_panel(&node.kind),
+        ChildDto::Container(item) => item_contains_panel(item),
     })
 }
 
@@ -746,6 +912,8 @@ pub enum PropDomainDto {
     Charset,
     MaxLength,
     RequirementId { optional: bool },
+    NamedValue { members: Vec<String> },
+    PositiveInteger,
 }
 
 impl From<PropDomain> for PropDomainDto {
@@ -767,6 +935,10 @@ impl From<PropDomain> for PropDomainDto {
             PropDomain::Charset => PropDomainDto::Charset,
             PropDomain::MaxLength => PropDomainDto::MaxLength,
             PropDomain::RequirementId { optional } => PropDomainDto::RequirementId { optional },
+            PropDomain::NamedValue { members } => PropDomainDto::NamedValue {
+                members: members.iter().map(|member| (*member).to_string()).collect(),
+            },
+            PropDomain::PositiveInteger => PropDomainDto::PositiveInteger,
         }
     }
 }

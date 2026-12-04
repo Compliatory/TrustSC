@@ -247,12 +247,13 @@ fn names_used_by(screen: &ScreenDefinition) -> SemanticInputs {
     let mut inputs = SemanticInputs::default();
     let mut keys = BTreeSet::new();
     let mut nodes = Vec::new();
-    for item in &screen.items {
+    let mut pending = screen.items.iter().collect::<Vec<_>>();
+    while let Some(item) = pending.pop() {
         match item {
             ScreenItem::Component(node) => nodes.push(node),
-            ScreenItem::Row(row) => {
-                inputs.theme_tokens.extend(row.background.clone());
-                nodes.extend(&row.children);
+            ScreenItem::Container(container) => {
+                inputs.theme_tokens.extend(container.background.clone());
+                pending.extend(&container.children);
             }
         }
     }
@@ -958,7 +959,7 @@ mod table_gate {
             format!("Clock {{\nid: a;\nwidth: 90px;\nheight: 20px;\nformat: {format};\n{extra}}}")
         };
         for (component, expected) in [
-            ("Column {\nid: a;\n}".to_string(), code::UNKNOWN_COMPONENT),
+            ("Gauge {\nid: a;\n}".to_string(), code::UNKNOWN_COMPONENT),
             (clock("TimeSeconds", "style: Wide;\n"), code::UNKNOWN_FIELD),
             (clock("TimeMillis", ""), code::NAMED_VALUE_OUTSIDE_SET),
         ] {

@@ -15,7 +15,8 @@
 //! shuffle.
 
 use crate::{
-    ASCII_TEXT_GLYPH_SET_ID, Dimension, LayoutDefinition, NodeDefinition, NodeKind, RowDefinition,
+    ALIGNMENTS, ContainerDefinition, ContainerKind, DISTRIBUTIONS, VERTICAL_ALIGNMENTS,
+    ASCII_TEXT_GLYPH_SET_ID, Dimension, LayoutDefinition, NodeDefinition, NodeKind,
     SafetyCriticalDefinition, ScreenDefinition, ScreenItem,
 };
 use std::fmt::Write as _;
@@ -30,10 +31,7 @@ pub fn serialize_screen(screen: &ScreenDefinition) -> String {
         let _ = writeln!(out, "    surface: {width}px, {height}px;");
     }
     for item in &screen.items {
-        match item {
-            ScreenItem::Component(node) => serialize_component(&mut out, node, 4),
-            ScreenItem::Row(row) => serialize_row(&mut out, row),
-        }
+        serialize_item(&mut out, item, 4);
     }
     let _ = writeln!(out, "}}");
     out
@@ -55,18 +53,75 @@ fn serialize_layout_kind(kind: LayoutKind) -> &'static str {
     }
 }
 
-fn serialize_row(out: &mut String, row: &RowDefinition) {
-    let _ = writeln!(out, "    Row {{");
-    let _ = writeln!(out, "        id: {};", row.id);
-    let _ = writeln!(out, "        height: {};", serialize_dimension(row.height));
-    let _ = writeln!(out, "        spacing: {}px;", row.spacing);
-    if let Some(background) = &row.background {
-        let _ = writeln!(out, "        background: {background};");
+fn serialize_item(out: &mut String, item: &ScreenItem, indent: usize) {
+    match item {
+        ScreenItem::Component(node) => serialize_component(out, node, indent),
+        ScreenItem::Container(container) => serialize_container(out, container, indent),
     }
-    for child in &row.children {
-        serialize_component(out, child, 8);
+}
+
+/// Field order: `id, width, height, columns, requirement, spacing, align, distribute | valign,
+/// background`, each kind writing the ones it has.
+fn serialize_container(out: &mut String, container: &ContainerDefinition, indent: usize) {
+    let pad = " ".repeat(indent);
+    let inner_pad = " ".repeat(indent + 4);
+    let (width, columns, requirement_id, spacing, align, distribute, valign) = match &container.kind {
+        ContainerKind::Row { spacing } => (None, None, None, Some(*spacing), None, None, None),
+        ContainerKind::Column { width, spacing, align, distribute, requirement_id } => (
+            Some(*width), None, requirement_id.as_ref(), Some(*spacing), Some(*align),
+            Some(*distribute), None,
+        ),
+        ContainerKind::Grid { width, columns, spacing, align, requirement_id } => (
+            Some(*width), Some(*columns), requirement_id.as_ref(), Some(*spacing), Some(*align),
+            None, None,
+        ),
+        ContainerKind::Overlay { width, align, valign, requirement_id } => (
+            Some(*width), None, requirement_id.as_ref(), None, Some(*align), None, Some(*valign),
+        ),
+    };
+
+    if let Some(safety) = &container.safety_critical {
+        let _ = writeln!(out, "{pad}{}", serialize_safety_critical(safety));
     }
-    let _ = writeln!(out, "    }}");
+    let _ = writeln!(out, "{pad}{} {{", container.kind.name());
+    let _ = writeln!(out, "{inner_pad}id: {};", container.id);
+    if let Some(width) = width {
+        let _ = writeln!(out, "{inner_pad}width: {};", serialize_dimension(width));
+    }
+    let _ = writeln!(out, "{inner_pad}height: {};", serialize_dimension(container.height));
+    if let Some(columns) = columns {
+        let _ = writeln!(out, "{inner_pad}columns: {columns};");
+    }
+    if let Some(requirement_id) = requirement_id {
+        let _ = writeln!(out, "{inner_pad}requirement: \"{requirement_id}\";");
+    }
+    if let Some(spacing) = spacing {
+        let _ = writeln!(out, "{inner_pad}spacing: {spacing}px;");
+    }
+    if let Some(align) = align {
+        let _ = writeln!(out, "{inner_pad}align: {};", member_name(ALIGNMENTS, align));
+    }
+    if let Some(distribute) = distribute {
+        let _ = writeln!(out, "{inner_pad}distribute: {};", member_name(DISTRIBUTIONS, distribute));
+    }
+    if let Some(valign) = valign {
+        let _ = writeln!(out, "{inner_pad}valign: {};", member_name(VERTICAL_ALIGNMENTS, valign));
+    }
+    if let Some(background) = &container.background {
+        let _ = writeln!(out, "{inner_pad}background: {background};");
+    }
+    for child in &container.children {
+        serialize_item(out, child, indent + 4);
+    }
+    let _ = writeln!(out, "{pad}}}");
+}
+
+fn member_name<T: PartialEq>(members: &[(&'static str, T)], value: T) -> &'static str {
+    members
+        .iter()
+        .find(|(_, member)| *member == value)
+        .map(|(name, _)| *name)
+        .expect("every variant is in its member table")
 }
 
 fn serialize_component(out: &mut String, node: &NodeDefinition, indent: usize) {

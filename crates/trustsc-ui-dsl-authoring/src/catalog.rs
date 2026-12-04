@@ -29,6 +29,9 @@ pub enum PropDomain {
     Charset,
     MaxLength,
     RequirementId { optional: bool },
+    /// One bare name out of a closed set.
+    NamedValue { members: &'static [&'static str] },
+    PositiveInteger,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,36 +73,105 @@ const POSITION_PROP: PropSchema = PropSchema {
     domain: PropDomain::Position,
 };
 
-static ROW_PROPS: &[PropSchema] = &[
+const SPACING_PROP: PropSchema = PropSchema {
+    key: "spacing",
+    required: false,
+    domain: PropDomain::DimensionPx { fill_allowed: false },
+};
+const BACKGROUND_PROP: PropSchema = PropSchema {
+    key: "background",
+    required: false,
+    domain: PropDomain::ColorToken,
+};
+const CONTAINER_REQUIREMENT_PROP: PropSchema = PropSchema {
+    key: "requirement",
+    required: false,
+    domain: PropDomain::RequirementId { optional: true },
+};
+const ALIGN_PROP: PropSchema = PropSchema {
+    key: "align",
+    required: false,
+    domain: PropDomain::NamedValue { members: &["Start", "Center", "End"] },
+};
+
+static ROW_PROPS: &[PropSchema] = &[ID_PROP, HEIGHT_PROP, SPACING_PROP, BACKGROUND_PROP];
+
+static COLUMN_PROPS: &[PropSchema] = &[
     ID_PROP,
+    WIDTH_PROP,
+    HEIGHT_PROP,
+    SPACING_PROP,
+    BACKGROUND_PROP,
+    ALIGN_PROP,
     PropSchema {
-        key: "height",
-        required: true,
-        domain: PropDomain::DimensionPx { fill_allowed: true },
-    },
-    PropSchema {
-        key: "spacing",
+        key: "distribute",
         required: false,
-        domain: PropDomain::DimensionPx { fill_allowed: false },
+        domain: PropDomain::NamedValue { members: &["Start", "Center", "End", "SpaceBetween"] },
     },
-    PropSchema {
-        key: "background",
-        required: false,
-        domain: PropDomain::ColorToken,
-    },
+    CONTAINER_REQUIREMENT_PROP,
 ];
 
-static ROW_SCHEMA: WidgetSchema = WidgetSchema {
+static GRID_PROPS: &[PropSchema] = &[
+    ID_PROP,
+    WIDTH_PROP,
+    HEIGHT_PROP,
+    PropSchema { key: "columns", required: true, domain: PropDomain::PositiveInteger },
+    SPACING_PROP,
+    BACKGROUND_PROP,
+    ALIGN_PROP,
+    CONTAINER_REQUIREMENT_PROP,
+];
+
+static OVERLAY_PROPS: &[PropSchema] = &[
+    ID_PROP,
+    WIDTH_PROP,
+    HEIGHT_PROP,
+    BACKGROUND_PROP,
+    ALIGN_PROP,
+    PropSchema {
+        key: "valign",
+        required: false,
+        domain: PropDomain::NamedValue { members: &["Top", "Center", "Bottom"] },
+    },
+    CONTAINER_REQUIREMENT_PROP,
+];
+
+const ROW_SCHEMA: WidgetSchema = WidgetSchema {
     kind_name: "Row",
     description: "A horizontal container resolved at compile time.",
     safety_critical_eligible: false,
     properties: ROW_PROPS,
 };
+const COLUMN_SCHEMA: WidgetSchema = WidgetSchema {
+    kind_name: "Column",
+    description: "A vertical container resolved at compile time (local extension, ADR-029).",
+    safety_critical_eligible: true,
+    properties: COLUMN_PROPS,
+};
+const GRID_SCHEMA: WidgetSchema = WidgetSchema {
+    kind_name: "Grid",
+    description: "A container of equal cells filled row by row (local extension, ADR-029).",
+    safety_critical_eligible: true,
+    properties: GRID_PROPS,
+};
+const OVERLAY_SCHEMA: WidgetSchema = WidgetSchema {
+    kind_name: "Overlay",
+    description: "A container whose children are painted over one another (local extension, ADR-029).",
+    safety_critical_eligible: true,
+    properties: OVERLAY_PROPS,
+};
 
-/// The `Row` container's fields. Separate from [`widget_catalog`], which lists what can be placed
-/// as a leaf component.
+static CONTAINER_SCHEMAS: &[WidgetSchema] =
+    &[ROW_SCHEMA, COLUMN_SCHEMA, GRID_SCHEMA, OVERLAY_SCHEMA];
+
+/// The `Row` container's fields. It is the one container [`widget_catalog`] does not list.
 pub fn row_schema() -> &'static WidgetSchema {
-    &ROW_SCHEMA
+    &CONTAINER_SCHEMAS[0]
+}
+
+/// The fields of every container, `Row` first.
+pub(crate) fn container_schemas() -> &'static [WidgetSchema] {
+    CONTAINER_SCHEMAS
 }
 
 static CRITICAL_BUTTON_PROPS: &[PropSchema] = &[
@@ -261,11 +333,15 @@ static WIDGET_CATALOG: &[WidgetSchema] = &[
         safety_critical_eligible: true,
         properties: TEXT_INPUT_PROPS,
     },
+    COLUMN_SCHEMA,
+    GRID_SCHEMA,
+    OVERLAY_SCHEMA,
 ];
 
-/// The governed widget catalog: one entry per `.medui` component kind, in the same order
-/// `docs/dsl/component-dictionary.md` documents them. Source of truth for required/optional
-/// properties: that document and the `parse_component_properties` match in `src/lib.rs`.
+/// The governed widget catalog: one entry per `.medui` component kind except `Row`
+/// ([`row_schema`]): the leaf components in the order `docs/dsl/component-dictionary.md`
+/// documents them, then the `Column`, `Grid` and `Overlay` containers. The parser decides which
+/// fields exist from these tables.
 pub fn widget_catalog() -> &'static [WidgetSchema] {
     WIDGET_CATALOG
 }

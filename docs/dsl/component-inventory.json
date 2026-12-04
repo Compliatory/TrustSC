@@ -1153,6 +1153,267 @@
         }
       },
       "note": "Resolved entirely by the compiler into its children's rectangles and, with a background, one Panel node."
+    },
+    {
+      "name": "Column",
+      "status": "provisional",
+      "contract": "local-extension",
+      "proposal": "Compliatory/MedUI#32",
+      "note": "Syntax only: layout refuses every screen that uses it until #105, so nothing is compiled or drawn.",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "docs/dsl/conformance.md"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No compiled form yet, so no cost is stated.",
+          "closedBy": "#105"
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/layout.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws no run-time value."
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "not-applicable",
+          "reason": "Neither actionable nor bound, so it has no state."
+        },
+        "AC-08": {
+          "status": "unmet",
+          "note": "No committed screen uses it.",
+          "closedBy": "#107"
+        },
+        "AC-09": {
+          "status": "unmet",
+          "note": "Shows no string of its own, but no right-to-left behaviour is implemented; ADR-029 states that Start and End are logical edges.",
+          "closedBy": "#111"
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Parser and serializer tests only: no compiled form, pixel test or allocation check.",
+          "closedBy": [
+            "#105",
+            "#106",
+            "#107"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Serialized and listed in Studio's catalog; not in the component dictionary, the editor grammar or the authoring skill, and Studio cannot create one.",
+          "closedBy": [
+            "#107",
+            "#115"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "Grid",
+      "status": "provisional",
+      "contract": "local-extension",
+      "proposal": "Compliatory/MedUI#32",
+      "note": "Syntax only: layout refuses every screen that uses it until #105, so nothing is compiled or drawn.",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "docs/dsl/conformance.md"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No compiled form yet, so no cost is stated.",
+          "closedBy": "#105"
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/layout.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws no run-time value."
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "not-applicable",
+          "reason": "Neither actionable nor bound, so it has no state."
+        },
+        "AC-08": {
+          "status": "unmet",
+          "note": "No committed screen uses it.",
+          "closedBy": "#107"
+        },
+        "AC-09": {
+          "status": "unmet",
+          "note": "Shows no string of its own, but no right-to-left behaviour is implemented; ADR-029 states that Start and End are logical edges.",
+          "closedBy": "#111"
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Parser and serializer tests only: no compiled form, pixel test or allocation check.",
+          "closedBy": [
+            "#105",
+            "#106",
+            "#107"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Serialized and listed in Studio's catalog; not in the component dictionary, the editor grammar or the authoring skill, and Studio cannot create one.",
+          "closedBy": [
+            "#107",
+            "#115"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
+    },
+    {
+      "name": "Overlay",
+      "status": "provisional",
+      "contract": "local-extension",
+      "proposal": "Compliatory/MedUI#32",
+      "note": "Syntax only: layout refuses every screen that uses it until #105, so nothing is compiled or drawn.",
+      "criteria": {
+        "AC-01": {
+          "status": "met",
+          "evidence": [
+            "medui-conformance.toml",
+            "docs/dsl/conformance.md"
+          ]
+        },
+        "AC-02": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs",
+            "crates/trustsc-ui-dsl-authoring/src/lib.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-03": {
+          "status": "unmet",
+          "note": "No compiled form yet, so no cost is stated.",
+          "closedBy": "#105"
+        },
+        "AC-04": {
+          "status": "met",
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/layout.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-05": {
+          "status": "not-applicable",
+          "reason": "Draws no run-time value."
+        },
+        "AC-06": {
+          "status": "not-applicable",
+          "reason": "Takes neither focus nor input."
+        },
+        "AC-07": {
+          "status": "not-applicable",
+          "reason": "Neither actionable nor bound, so it has no state."
+        },
+        "AC-08": {
+          "status": "unmet",
+          "note": "No committed screen uses it.",
+          "closedBy": "#107"
+        },
+        "AC-09": {
+          "status": "unmet",
+          "note": "Shows no string of its own, but no right-to-left behaviour is implemented; ADR-029 states that Start and End are logical edges.",
+          "closedBy": "#111"
+        },
+        "AC-10": {
+          "status": "partial",
+          "note": "Parser and serializer tests only: no compiled form, pixel test or allocation check.",
+          "closedBy": [
+            "#105",
+            "#106",
+            "#107"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+          ]
+        },
+        "AC-11": {
+          "status": "partial",
+          "note": "Serialized and listed in Studio's catalog; not in the component dictionary, the editor grammar or the authoring skill, and Studio cannot create one.",
+          "closedBy": [
+            "#107",
+            "#115"
+          ],
+          "evidence": [
+            "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
+            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+          ]
+        },
+        "AC-12": {
+          "status": "unmet",
+          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
+        }
+      }
     }
   ]
 }

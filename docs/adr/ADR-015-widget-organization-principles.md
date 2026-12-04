@@ -9,7 +9,7 @@ Accepted
 
 > 2026-12-04: [ADR-029](ADR-029-nested-containers-column-grid-overlay.md) (Proposed) would extend the
 > closed widget set with the `Column`, `Grid` and `Overlay` containers and allow overlap inside an
-> `Overlay`. Not yet implemented.
+> `Overlay`. Syntax only so far (#104).
 
 > [ADR-027](ADR-027-bounded-input-and-critical-action.md) (Proposed) would amend the input behaviour of
 > §2, §4, §5 and §6. Its coordinate mapping (#82), platform queue, hit policy, press latch, focus

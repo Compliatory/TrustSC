@@ -34,21 +34,7 @@ pub fn analyze(screen: &ScreenDefinition, inputs: &SemanticInputs) -> Vec<Diagno
         inputs,
         errors: Vec::new(),
     };
-    for item in &screen.items {
-        match item {
-            ScreenItem::Component(node) => analysis.node(node),
-            ScreenItem::Row(row) => {
-                if let Some(token) = &row.background {
-                    analysis.color(
-                        &format!("{}-background", row.id),
-                        token,
-                        row.spans.value("background"),
-                    );
-                }
-                row.children.iter().for_each(|node| analysis.node(node));
-            }
-        }
-    }
+    screen.items.iter().for_each(|item| analysis.item(item));
     sort_diagnostics(analysis.errors)
 }
 
@@ -83,6 +69,22 @@ impl Analysis<'_> {
             self.report(span, code::TEXT_KEY_MISSING_LOCALE, format!(
                 "text key {key} for component {node_id} has no approved string for locale {locale}"
             ));
+        }
+    }
+
+    fn item(&mut self, item: &ScreenItem) {
+        match item {
+            ScreenItem::Component(node) => self.node(node),
+            ScreenItem::Container(container) => {
+                if let Some(token) = &container.background {
+                    self.color(
+                        &format!("{}-background", container.id),
+                        token,
+                        container.spans.value("background"),
+                    );
+                }
+                container.children.iter().for_each(|child| self.item(child));
+            }
         }
     }
 

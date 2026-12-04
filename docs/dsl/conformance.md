@@ -134,6 +134,9 @@ of any conformance claim. Each one is labelled here, by a comment line in
 
 | Entry | Proposal | Upstream state | Introduced by |
 |---|---|---|---|
+| `Column` | [Compliatory/MedUI#32](https://github.com/Compliatory/MedUI/issues/32) | proposed upstream, in no pinned release | #104 |
+| `Grid` | [Compliatory/MedUI#32](https://github.com/Compliatory/MedUI/issues/32) | proposed upstream, in no pinned release | #104 |
+| `Overlay` | [Compliatory/MedUI#32](https://github.com/Compliatory/MedUI/issues/32) | proposed upstream, in no pinned release | #104 |
 | `TRUSTSC-X001` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X002` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X003` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
@@ -141,6 +144,11 @@ of any conformance claim. Each one is labelled here, by a comment line in
 | `TRUSTSC-X005` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X006` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X007` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
+
+`Column`, `Grid` and `Overlay` are the containers of
+[ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md), each labelled with all its
+fields and named values. They parse and serialize, but a screen using one is refused at layout until
+the solver exists ([#105](https://github.com/Compliatory/TrustSC/issues/105)).
 
 `TrustSC-DRAFT-DIAG` is a draft that has not been filed. It would ask the contract either to
 register a code for each condition in the local code table above or to leave the condition
