@@ -4,8 +4,8 @@
 use trustsc_ui::{CvCheckKind, LayoutKind};
 
 use crate::{
-    CompiledNodeSpec, CompiledScreenSpec, Diagnostic, Dimension, GoldenReferenceSpec,
-    NodeDefinition, NodeKind, RectSpec, ScreenDefinition, ScreenItem, SourceSpans, Span, anchored,
+    CompiledNodeSpec, CompiledScreenSpec, ContainerDefinition, ContainerKind, Diagnostic,
+    Dimension, GoldenReferenceSpec, MAX_CONTAINER_DEPTH, NodeDefinition, NodeKind, RectSpec, ScreenDefinition, ScreenItem, SourceSpans, Span, anchored,
     code, diagnostic::coded_at, local_code, sort_diagnostics,
 };
 use trustsc_core::{TrustScResult, ValidationError};
@@ -147,21 +147,22 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
         );
     };
 
-    if let Some(error) = row_outside_vertical_screen(screen) {
+    if let Some(error) = container_refusal(screen) {
         return abandoned(screen, error);
     }
 
     // Axis resolution over top-level FLOW items only: positioned nodes are out of flow
-    // (ADR-014) — Fill siblings distribute space as if they did not exist. A Row contributes
+    // (ADR-014) — Fill siblings distribute space as if they did not exist. A Row (the only
+    // container `container_refusal` lets through) contributes
     // its own height and spans the content width; a leaf component its declared dimensions.
     let is_flow = |item: &&ScreenItem| match item {
         ScreenItem::Component(node) => node.position.is_none(),
-        ScreenItem::Row(_) => true,
+        ScreenItem::Container(_) => true,
     };
     let widths = resolve_axis_sizes(
         screen.items.iter().filter(is_flow).map(|item| match item {
             ScreenItem::Component(node) => node.width,
-            ScreenItem::Row(_) => Dimension::Fill,
+            ScreenItem::Container(_) => Dimension::Fill,
         }),
         if layout.kind == LayoutKind::Horizontal {
             content_width
@@ -173,7 +174,7 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
     let heights = resolve_axis_sizes(
         screen.items.iter().filter(is_flow).map(|item| match item {
             ScreenItem::Component(node) => node.height,
-            ScreenItem::Row(row) => row.height,
+            ScreenItem::Container(row) => row.height,
         }),
         if layout.kind == LayoutKind::Vertical {
             content_height
@@ -223,7 +224,8 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
                 }
                 flow_index += 1;
             }
-            ScreenItem::Row(row) => {
+            ScreenItem::Container(row) => {
+                let row_spacing = row_spacing(row);
                 let row_height = match row.height {
                     Dimension::Fill => heights[flow_index],
                     Dimension::Px(value) => value,
@@ -257,19 +259,18 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
                 // Horizontal resolution of the row's FLOW children across the content width;
                 // positioned children are out of flow.
                 let child_widths = resolve_axis_sizes(
-                    row.children
-                        .iter()
+                    leaves(row)
                         .filter(|child| child.position.is_none())
                         .map(|child| child.width),
                     content_width,
-                    usize::from(row.spacing),
+                    usize::from(row_spacing),
                 );
                 match anchored(child_widths, row.spans.keyword) {
                     Err(error) => placement.report(error),
                     Ok(child_widths) => {
                         let mut child_x = padding;
                         let mut child_flow_index = 0usize;
-                        for child in &row.children {
+                        for child in leaves(row) {
                             if let Some((x, y)) = child.position {
                                 // Positioned row child: must lie entirely inside its Row.
                                 let Some(bounds) = placement.positioned_bounds(child, x, y) else {
@@ -303,7 +304,7 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
                             } else {
                                 placement.add(child.clone(), bounds, padding, surface);
                             }
-                            child_x += width as i32 + i32::from(row.spacing);
+                            child_x += width as i32 + i32::from(row_spacing);
                             child_flow_index += 1;
                         }
                     }
@@ -435,8 +436,9 @@ fn surface_independent_checks(screen: &ScreenDefinition) -> Vec<Diagnostic> {
     for item in &screen.items {
         match item {
             ScreenItem::Component(node) => positioned(&mut placement, node),
-            ScreenItem::Row(row) => {
-                for child in &row.children {
+            // Only a Row's children are judged here: the other containers have no solver yet.
+            ScreenItem::Container(row) if matches!(row.kind, ContainerKind::Row { .. }) => {
+                for child in leaves(row) {
                     positioned(&mut placement, child);
                     if let (None, Dimension::Px(height), Dimension::Px(row_height)) =
                         (child.position, child.height, row.height)
@@ -447,9 +449,10 @@ fn surface_independent_checks(screen: &ScreenDefinition) -> Vec<Diagnostic> {
                     }
                 }
             }
+            ScreenItem::Container(_) => {}
         }
     }
-    if let Some(error) = row_outside_vertical_screen(screen) {
+    if let Some(error) = container_refusal(screen) {
         placement.report(error);
     }
     validate_unique_node_ids(screen, &mut placement);
@@ -457,18 +460,93 @@ fn surface_independent_checks(screen: &ScreenDefinition) -> Vec<Diagnostic> {
     placement.errors
 }
 
-fn row_outside_vertical_screen(screen: &ScreenDefinition) -> Option<ValidationError> {
-    if screen.layout.kind == LayoutKind::Vertical {
-        return None;
+/// The leaf children of a container, in source order.
+fn leaves(container: &ContainerDefinition) -> impl Iterator<Item = &NodeDefinition> {
+    container.children.iter().filter_map(ScreenItem::component)
+}
+
+fn row_spacing(container: &ContainerDefinition) -> u16 {
+    match container.kind {
+        ContainerKind::Row { spacing } => spacing,
+        _ => 0,
     }
-    screen.items.iter().find_map(|item| match item {
-        ScreenItem::Row(row) => Some(coded_at(
-            row.spans.keyword,
-            code::FORBIDDEN_CONSTRUCT,
-            "Row containers require a Vertical screen layout",
-        )),
+}
+
+/// Why the containers of a screen cannot be laid out: first what the language refuses (the parser
+/// has already refused it in source text; an AST built by a tool has not been through it), then
+/// what has no solver yet.
+fn container_refusal(screen: &ScreenDefinition) -> Option<ValidationError> {
+    let containers = || {
+        screen.items.iter().filter_map(|item| match item {
+            ScreenItem::Container(container) => Some(container),
+            ScreenItem::Component(_) => None,
+        })
+    };
+    if screen.layout.kind != LayoutKind::Vertical {
+        if let Some(container) = containers().next() {
+            return Some(coded_at(
+                container.spans.keyword,
+                code::FORBIDDEN_CONSTRUCT,
+                format!("{} containers require a Vertical screen layout", container.kind.name()),
+            ));
+        }
+    }
+    containers()
+        .find_map(|container| structure_error(container, 1, false))
+        .or_else(|| containers().find_map(unimplemented_layout))
+}
+
+fn structure_error(
+    container: &ContainerDefinition,
+    depth: usize,
+    inside_row: bool,
+) -> Option<ValidationError> {
+    let is_row = matches!(container.kind, ContainerKind::Row { .. });
+    let refuse = |code, message: &str| {
+        Some(coded_at(
+            container.spans.keyword,
+            code,
+            format!("{} {}: {message}", container.kind.name(), container.id),
+        ))
+    };
+    if is_row && inside_row {
+        return refuse(code::NESTED_ROW, "a Row cannot contain another Row");
+    }
+    if depth > MAX_CONTAINER_DEPTH {
+        return refuse(code::UNEXPECTED_TOKEN, "containers are nested too deeply");
+    }
+    if is_row && container.safety_critical.is_some() {
+        return refuse(code::FORBIDDEN_CONSTRUCT, "@safety_critical cannot annotate a Row");
+    }
+    if matches!(container.kind, ContainerKind::Grid { columns: 0, .. }) {
+        return refuse(code::FIELD_VALUE_KIND, "columns must be a positive integer");
+    }
+    container.children.iter().find_map(|child| match child {
+        ScreenItem::Container(child) => structure_error(child, depth + 1, inside_row || is_row),
         ScreenItem::Component(_) => None,
     })
+}
+
+/// Until #105 only a top-level `Row` of components has a solver. Nothing else is compiled, so
+/// that no child is silently dropped.
+fn unimplemented_layout(container: &ContainerDefinition) -> Option<ValidationError> {
+    let unsolved = if matches!(container.kind, ContainerKind::Row { .. }) {
+        container.children.iter().find_map(|child| match child {
+            ScreenItem::Container(child) => Some(child),
+            ScreenItem::Component(_) => None,
+        })?
+    } else {
+        container
+    };
+    Some(coded_at(
+        unsolved.spans.keyword,
+        code::FORBIDDEN_CONSTRUCT,
+        format!(
+            "{} {}: layout of Column, Grid, Overlay and nested containers is not implemented yet",
+            unsolved.kind.name(),
+            unsolved.id
+        ),
+    ))
 }
 
 fn taller_than_row(child: &NodeDefinition, row_id: &str) -> ValidationError {
@@ -515,14 +593,16 @@ fn validate_unique_node_ids(screen: &ScreenDefinition, placement: &mut Placement
         (node.id.clone(), span)
     };
     let mut ids: Vec<(String, Option<Span>)> = Vec::new();
-    for item in &screen.items {
+    // Compiled ids in node order. An explicit stack: the AST may come from a tool, at any depth.
+    let mut pending = screen.items.iter().rev().collect::<Vec<_>>();
+    while let Some(item) = pending.pop() {
         match item {
             ScreenItem::Component(node) => ids.push(authored(node)),
-            ScreenItem::Row(row) => {
-                if row.background.is_some() {
-                    ids.push((format!("{}-background", row.id), None));
+            ScreenItem::Container(container) => {
+                if container.background.is_some() {
+                    ids.push((format!("{}-background", container.id), None));
                 }
-                ids.extend(row.children.iter().map(authored));
+                pending.extend(container.children.iter().rev());
             }
         }
     }

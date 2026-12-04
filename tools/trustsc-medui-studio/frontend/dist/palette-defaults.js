@@ -46,6 +46,9 @@ export function defaultTextKey(palette) {
  * exactly when `defaultNodeAt` would return `null` — used to disable the palette entry up front
  * with an explanation instead of letting a drop fail. */
 export function cannotCreateReason(kindName, palette) {
+    if (["Column", "Grid", "Overlay"].includes(kindName)) {
+        return "Studio cannot create containers yet";
+    }
     const needsText = ["CriticalButton", "Label", "StatusIndicator", "Button"].includes(kindName);
     if (needsText && palette.text_keys.length === 0) {
         return "no approved text keys in the text package";

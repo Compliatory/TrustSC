@@ -24,6 +24,9 @@ profiles = [{ id = "MEDUI-PROFILE-RENDERED", version = 1 }, { id = "MEDUI-PROFIL
 # refuses unknown keys (Compliatory/MedUI#33 proposes one). An entry is `Component`,
 # `Component.field`, `Component.field=Member` or `TRUSTSC-X###`, is no part of any claim above, and
 # must also appear in docs/dsl/conformance.md and docs/dsl/component-inventory.json.
+# local-extension: Column Compliatory/MedUI#32
+# local-extension: Grid Compliatory/MedUI#32
+# local-extension: Overlay Compliatory/MedUI#32
 # local-extension: TRUSTSC-X001 TrustSC-DRAFT-DIAG
 # local-extension: TRUSTSC-X002 TrustSC-DRAFT-DIAG
 # local-extension: TRUSTSC-X003 TrustSC-DRAFT-DIAG

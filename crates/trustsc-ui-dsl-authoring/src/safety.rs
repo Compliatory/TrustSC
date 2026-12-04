@@ -11,16 +11,19 @@ use crate::{
 /// Reports every annotation, `cv_check` and requirement-promotion violation, ordered by position.
 pub fn validate_safety(screen: &ScreenDefinition) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
-    for item in &screen.items {
+    validate_items(&screen.items, &mut errors);
+    sort_diagnostics(errors)
+}
+
+fn validate_items(items: &[ScreenItem], errors: &mut Vec<Diagnostic>) {
+    for item in items {
         match item {
-            ScreenItem::Component(node) => validate_node(node, &mut errors),
-            ScreenItem::Row(row) => row
-                .children
-                .iter()
-                .for_each(|node| validate_node(node, &mut errors)),
+            ScreenItem::Component(node) => validate_node(node, errors),
+            // The rules for an annotated container arrive with its golden reference (#106);
+            // until then layout refuses every screen that could carry one.
+            ScreenItem::Container(container) => validate_items(&container.children, errors),
         }
     }
-    sort_diagnostics(errors)
 }
 
 fn validate_node(node: &NodeDefinition, errors: &mut Vec<Diagnostic>) {

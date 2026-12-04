@@ -126,11 +126,10 @@ mod serialize;
 mod span;
 
 pub use ast::{
-    CompiledNodeSpec, CompiledScreenSpec, Dimension, GoldenReferenceSpec, LayoutDefinition,
-    NodeDefinition, NodeKind, PackageApprovalSpec, RectSpec, RowDefinition, SafetyCriticalDefinition, ScreenDefinition,
-    ScreenItem,
+    Align, CompiledNodeSpec, CompiledScreenSpec, ContainerDefinition, ContainerKind, Dimension, Distribute, GoldenReferenceSpec, LayoutDefinition, NodeDefinition, NodeKind, PackageApprovalSpec, RectSpec, SafetyCriticalDefinition, ScreenDefinition, ScreenItem, VAlign,
 };
 pub use canonical::{emit_screen_package_json, screen_digest};
+use catalog::container_schemas;
 pub use catalog::{
     ImageInfo, LocaleEntry, NumericTemplateInfo, PropDomain, PropSchema, TextKeyInfo,
     WidgetSchema, enumerate_images, enumerate_numeric_templates, enumerate_text_keys, row_schema,
@@ -465,15 +464,16 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
             continue;
         }
 
-        if line.text == "Row {" {
-            if pending_safety.is_some() {
-                return Err(coded_at(line.span(), code::FORBIDDEN_CONSTRUCT, format!(
-                    "@safety_critical cannot annotate a Row container at line {}",
-                    line.number
-                )));
-            }
-            let (row, next_cursor) = parse_row(&lines, cursor, &mut node_ids)?;
-            items.push(ScreenItem::Row(row));
+        if let Some(keyword) = container_keyword(line) {
+            let (container, next_cursor) = parse_container(
+                &lines,
+                cursor,
+                keyword,
+                pending_safety.take(),
+                Nesting::default(),
+                &mut node_ids,
+            )?;
+            items.push(ScreenItem::Container(container));
             cursor = next_cursor;
             continue;
         }
@@ -516,29 +516,88 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
     })
 }
 
-/// Parses a `Row { … }` container starting at `lines[start]` (which is the `Row {` line).
-/// Returns the row and the cursor position after its closing brace. Rows accept scalar
-/// properties (`id`, `height`, `spacing`) and nested leaf components; nesting another `Row`
-/// is rejected.
-fn parse_row(
+/// The most containers that may enclose each other, `Row` included, the screen's `layout:` not
+/// counted. It also bounds the parser's recursion.
+pub const MAX_CONTAINER_DEPTH: usize = 4;
+
+/// Where a container sits: how many containers enclose it, and whether one of them is a `Row`.
+#[derive(Clone, Copy, Default)]
+struct Nesting {
+    containers: usize,
+    inside_row: bool,
+}
+
+fn container_keyword(line: &SourceLine<'_>) -> Option<&'static str> {
+    let name = line.text.strip_suffix('{')?.trim();
+    container_schemas()
+        .iter()
+        .map(|schema| schema.kind_name)
+        .find(|kind| *kind == name)
+}
+
+/// Parses the container whose `<keyword> {` line is `lines[start]`, with everything inside it.
+/// Returns it and the cursor position after its closing brace. Refusals of the container itself
+/// are made before its content is read, so a source nested too deeply is never descended into.
+fn parse_container(
     lines: &[SourceLine<'_>],
     start: usize,
+    keyword: &'static str,
+    pending_safety: Option<PendingSafety>,
+    nesting: Nesting,
     node_ids: &mut Vec<(Span, String)>,
-) -> TrustScResult<(RowDefinition, usize)> {
-    let row_line_number = lines[start].number;
-    let row_span = lines[start].span();
+) -> TrustScResult<(ContainerDefinition, usize)> {
+    let line_number = lines[start].number;
+    let keyword_span = lines[start].span();
+    let is_row = keyword == "Row";
+    if is_row && nesting.inside_row {
+        return Err(coded_at(keyword_span, code::NESTED_ROW, format!(
+            "nested Row containers are not supported at line {line_number}"
+        )));
+    }
+    let inner = Nesting {
+        containers: nesting.containers + 1,
+        inside_row: nesting.inside_row || is_row,
+    };
+    if inner.containers > MAX_CONTAINER_DEPTH {
+        return Err(coded_at(keyword_span, code::UNEXPECTED_TOKEN, format!(
+            "`{keyword}` nests containers {} deep at line {line_number}; at most {MAX_CONTAINER_DEPTH} are allowed",
+            inner.containers
+        )));
+    }
+    if is_row && pending_safety.is_some() {
+        return Err(coded_at(keyword_span, code::FORBIDDEN_CONSTRUCT, format!(
+            "@safety_critical cannot annotate a Row container at line {line_number}"
+        )));
+    }
+
     let mut spans = SourceSpans {
-        keyword: Some(row_span),
+        keyword: Some(keyword_span),
         ..SourceSpans::default()
     };
-    let mut cursor = start + 1;
+    let safety_critical = pending_safety.map(|pending| {
+        spans.annotation = Some(pending.annotation);
+        spans.cv_checks = pending.cv_checks;
+        pending.definition
+    });
+    // The catalog decides which fields a container has, as it does for components.
+    let schema = container_schemas()
+        .iter()
+        .find(|schema| schema.kind_name == keyword)
+        .expect("every container keyword has a schema");
 
+    let mut cursor = start + 1;
     let mut id = None;
+    let mut width = None;
     let mut height = None;
+    let mut columns = None;
     let mut spacing = None;
+    let mut align = Align::default();
+    let mut distribute = Distribute::default();
+    let mut valign = VAlign::default();
     let mut background = None;
+    let mut requirement_id = None;
     let mut children = Vec::new();
-    let mut pending_safety: Option<PendingSafety> = None;
+    let mut pending_child_safety: Option<PendingSafety> = None;
     let mut closed = false;
 
     while cursor < lines.len() {
@@ -550,16 +609,23 @@ fn parse_row(
             break;
         }
 
-        if line.text == "Row {" {
-            return Err(coded_at(line.span(), code::NESTED_ROW, format!(
-                "nested Row containers are not supported at line {}",
-                line.number
-            )));
+        if line.text.starts_with("@safety_critical(") {
+            pending_child_safety = Some(parse_safety_critical(line)?);
+            cursor += 1;
+            continue;
         }
 
-        if line.text.starts_with("@safety_critical(") {
-            pending_safety = Some(parse_safety_critical(line)?);
-            cursor += 1;
+        if let Some(child_keyword) = container_keyword(line) {
+            let (child, next_cursor) = parse_container(
+                lines,
+                cursor,
+                child_keyword,
+                pending_child_safety.take(),
+                inner,
+                node_ids,
+            )?;
+            children.push(ScreenItem::Container(child));
+            cursor = next_cursor;
             continue;
         }
 
@@ -577,58 +643,95 @@ fn parse_row(
             let node = parse_component_properties(
                 line.span(),
                 component_kind,
-                pending_safety.take(),
+                pending_child_safety.take(),
                 properties,
                 node_ids,
             )?;
-            children.push(node);
+            children.push(ScreenItem::Component(node));
             continue;
         }
 
-        // Scalar Row property.
-        let (key, value, field) = split_field(line, "Row property")?;
+        // Scalar container property.
+        let (key, value, field) = split_field(line, &format!("{keyword} property"))?;
         let at = field.value;
+        if !schema.properties.iter().any(|property| property.key == key) {
+            return Err(coded_at(field.key, code::UNKNOWN_FIELD, format!(
+                "unsupported {keyword} property `{key}` at line {}",
+                line.number
+            )));
+        }
         match key {
-            "id" => id = Some((at, parse_identifier(at, "Row id", value)?)),
+            "id" => id = Some((at, parse_identifier(at, &format!("{keyword} id"), value)?)),
+            "width" => width = Some(parse_dimension(at, "width", value)?),
             "height" => height = Some(parse_dimension(at, "height", value)?),
+            "columns" => columns = Some(parse_columns(at, value)?),
             "spacing" => spacing = Some(parse_px_allowing_zero(at, "spacing", value)?),
+            "align" => align = parse_named(at, "align", value, ALIGNMENTS)?,
+            "distribute" => distribute = parse_named(at, "distribute", value, DISTRIBUTIONS)?,
+            "valign" => valign = parse_named(at, "valign", value, VERTICAL_ALIGNMENTS)?,
             "background" => background = Some(parse_color_token(at, "background", value)?),
-            other => {
-                return Err(coded_at(field.key, code::UNKNOWN_FIELD, format!(
-                    "unsupported Row property `{other}` at line {}",
-                    line.number
-                )));
-            }
+            "requirement" => requirement_id = Some(parse_quoted(at, "requirement", value)?),
+            other => unreachable!("`{other}` is in the {keyword} schema but has no parser"),
         }
         spans.fields.push(field);
         cursor += 1;
     }
 
     if !closed {
-        return Err(coded_at(row_span, code::UNEXPECTED_TOKEN, format!(
-            "Row starting at line {row_line_number} is missing its closing brace"
+        return Err(coded_at(keyword_span, code::UNEXPECTED_TOKEN, format!(
+            "{keyword} starting at line {line_number} is missing its closing brace"
         )));
     }
 
     let (id_span, id) = id.ok_or_else(|| {
-        coded_at(row_span, code::MISSING_FIELD, format!("Row at line {row_line_number} must declare `id`"))
+        coded_at(keyword_span, code::MISSING_FIELD, format!("{keyword} at line {line_number} must declare `id`"))
     })?;
-    let height = height.ok_or_else(|| {
-        coded_at(row_span, code::MISSING_FIELD, format!("Row {id} must declare `height`"))
-    })?;
-    if children.is_empty() {
-        return Err(coded_at(row_span, code::MISSING_FIELD, format!(
+    let missing = |field: &str| {
+        coded_at(keyword_span, code::MISSING_FIELD, format!("{keyword} {id} must declare `{field}`"))
+    };
+    let width = || width.ok_or_else(|| missing("width"));
+    let kind = match keyword {
+        "Row" => ContainerKind::Row {
+            spacing: spacing.unwrap_or(0),
+        },
+        "Column" => ContainerKind::Column {
+            width: width()?,
+            spacing: spacing.unwrap_or(0),
+            align,
+            distribute,
+            requirement_id,
+        },
+        "Grid" => ContainerKind::Grid {
+            width: width()?,
+            columns: columns.ok_or_else(|| missing("columns"))?,
+            spacing: spacing.unwrap_or(0),
+            align,
+            requirement_id,
+        },
+        "Overlay" => ContainerKind::Overlay {
+            width: width()?,
+            align,
+            valign,
+            requirement_id,
+        },
+        other => unreachable!("`{other}` is not a container keyword"),
+    };
+    let height = height.ok_or_else(|| missing("height"))?;
+    // Only a Row must hold something; the other containers may be empty (ADR-029 §1).
+    if is_row && children.is_empty() {
+        return Err(coded_at(keyword_span, code::MISSING_FIELD, format!(
             "Row {id} must contain at least one component"
         )));
     }
 
     node_ids.push((id_span, id.clone()));
     Ok((
-        RowDefinition {
+        ContainerDefinition {
             id,
+            kind,
             height,
-            spacing: spacing.unwrap_or(0),
             background,
+            safety_critical,
             children,
             spans,
         },
@@ -1105,7 +1208,7 @@ fn parse_component_properties(
 
 /// Check only the final ID of each authored node, in declaration order. Repeated `id:`
 /// properties retain the parser's last-value-wins behavior; overwritten values reserve nothing.
-/// Rows finish parsing after their children, so sort by the effective declaration's source line.
+/// Containers finish parsing after their children, so sort by the effective declaration's source line.
 /// The compiled-node check still covers synthetic panels and caller-edited ASTs.
 fn validate_authored_node_ids(node_ids: &mut [(Span, String)]) -> TrustScResult<()> {
     node_ids.sort_by_key(|(span, _)| (span.line, span.column));
@@ -1221,6 +1324,57 @@ pub const CLOCK_FORMATS: &[(&str, ClockFormat)] = &[
     ("TimeSeconds", ClockFormat::TimeSeconds),
     ("DateTimeSeconds", ClockFormat::DateTimeSeconds),
 ];
+
+/// The closed set of `align`, as the parser accepts it.
+pub const ALIGNMENTS: &[(&str, Align)] = &[
+    ("Start", Align::Start),
+    ("Center", Align::Center),
+    ("End", Align::End),
+];
+
+/// The closed set of `distribute`, as the parser accepts it.
+pub const DISTRIBUTIONS: &[(&str, Distribute)] = &[
+    ("Start", Distribute::Start),
+    ("Center", Distribute::Center),
+    ("End", Distribute::End),
+    ("SpaceBetween", Distribute::SpaceBetween),
+];
+
+/// The closed set of `valign`, as the parser accepts it.
+pub const VERTICAL_ALIGNMENTS: &[(&str, VAlign)] = &[
+    ("Top", VAlign::Top),
+    ("Center", VAlign::Center),
+    ("Bottom", VAlign::Bottom),
+];
+
+fn parse_named<T: Copy>(
+    at: Span,
+    field_name: &str,
+    raw: &str,
+    members: &[(&str, T)],
+) -> TrustScResult<T> {
+    let name = raw.trim();
+    if let Some((_, value)) = members.iter().find(|(member, _)| *member == name) {
+        return Ok(*value);
+    }
+    if is_name(name) {
+        return Err(coded_at(at, code::NAMED_VALUE_OUTSIDE_SET, format!(
+            "unsupported {field_name} `{name}` at line {}", at.line
+        )));
+    }
+    Err(wrong_value(at, name, &format!("{field_name} must be a named value")))
+}
+
+/// Parses `columns: <N>;` — a plain positive integer, no larger than a signed 64-bit one.
+fn parse_columns(at: Span, raw: &str) -> TrustScResult<u64> {
+    let value = raw.trim();
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|columns| *columns > 0 && value.bytes().all(|byte| byte.is_ascii_digit()))
+        .map(i64::unsigned_abs)
+        .ok_or_else(|| wrong_value(at, value, "columns must be a positive integer"))
+}
 
 fn parse_system_event(at: Span, raw: &str) -> TrustScResult<SystemEvent> {
     let name = raw.trim();
@@ -4368,12 +4522,13 @@ Screen InteractivePanel {
             },
             declared_surface: Some((800, 480)),
             items: vec![
-                ScreenItem::Row(RowDefinition {
+                ScreenItem::Container(ContainerDefinition {
                     id: "topbar".to_string(),
+                    kind: ContainerKind::Row { spacing: 4 },
                     height: Dimension::Px(64),
-                    spacing: 4,
                     background: Some("Theme.Colors.TopbarBackground".to_string()),
-                    children: vec![NodeDefinition {
+                    safety_critical: None,
+                    children: vec![ScreenItem::Component(NodeDefinition {
                         id: "topbar-label".to_string(),
                         width: Dimension::Px(340),
                         height: Dimension::Px(48),
@@ -4384,7 +4539,7 @@ Screen InteractivePanel {
                         },
                         safety_critical: None,
                         spans: Default::default(),
-                    }],
+                    })],
                     spans: Default::default(),
                 }),
                 ScreenItem::Component(NodeDefinition {
@@ -4649,6 +4804,8 @@ Screen InteractivePanel {
             PropDomain::Charset => "AsciiText".to_string(),
             PropDomain::MaxLength => "8".to_string(),
             PropDomain::RequirementId { .. } => "\"REQ-SAMPLE\"".to_string(),
+            PropDomain::NamedValue { members } => members[0].to_string(),
+            PropDomain::PositiveInteger => "2".to_string(),
         }
     }
 

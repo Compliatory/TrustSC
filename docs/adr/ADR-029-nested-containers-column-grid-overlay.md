@@ -9,7 +9,13 @@ The change that adds this record changes no code. It is delivered by
 [#105](https://github.com/Compliatory/TrustSC/issues/105) (solver and paint order),
 [#106](https://github.com/Compliatory/TrustSC/issues/106) (overlap and safety rules) and
 [#107](https://github.com/Compliatory/TrustSC/issues/107) (evidence, documentation and tools). Until
-then `Row` is the only container.
+then `Row` is the only container a screen compiles with.
+
+Delivered so far (2026-12-04, #104): the syntax, the AST, the canonical form (field order `id`,
+`width`, `height`, `columns`, `requirement`, `spacing`, `align`, `distribute` or `valign`,
+`background`), the nesting rules and the catalogue entries. Layout refuses `Column`, `Grid`,
+`Overlay` and a `Row` holding a container with `MEDUI-E016` until #105. The safety rules of §6 are
+not implemented yet (#106). The equivalence test of §3 is committed and ignored until #105.
 
 It extends the closed widget set of [ADR-015](ADR-015-widget-organization-principles.md) inside the
 build-time boundary of [ADR-008](ADR-008-deterministic-medui-dsl-boundary.md), and amends the paint
