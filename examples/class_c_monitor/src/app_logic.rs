@@ -12,7 +12,10 @@ use std::sync::LazyLock;
 use std::{cell::Cell, rc::Rc};
 
 use trustsc::realtime::FrameInputs;
-use trustsc::{AppDirective, Classifier1D, FrameEvents, TextInputModel, WidgetEvent};
+use trustsc::{
+    AppDirective, Classifier1D, FieldBounds, FrameEvents, STANDARD_ASCII_TEXT_GLYPH_SET_ID,
+    TextInputModel, WidgetEvent, default_standard_text_package,
+};
 
 /// Sized from the baked `eeg-demo` model's `max_layer_units()` (its widest activation is the
 /// flattened 64-bin input) with headroom; `MAX_OUT` covers the three labels (AWAKE, ADEQUATE,
@@ -102,8 +105,11 @@ pub struct AppLogic {
 
 impl AppLogic {
     pub fn new() -> Self {
+        let bounds = default_standard_text_package()
+            .and_then(|package| FieldBounds::resolve(&package, STANDARD_ASCII_TEXT_GLYPH_SET_ID))
+            .expect("the standard package carries the PATIENT_ID field's glyph set");
         Self {
-            patient_id: TextInputModel::new("PATIENT_ID", 16),
+            patient_id: TextInputModel::new("PATIENT_ID", 16, bounds),
             alert_active: Rc::new(Cell::new(false)),
             simulator: EegSimulator::new(),
         }
@@ -135,7 +141,10 @@ impl AppLogic {
                         alert_for_input.set(false);
                     }
                     other => {
-                        patient_id.apply(&other);
+                        // A refused edit changes nothing; say so rather than hide it.
+                        if let Err(refusal) = patient_id.apply(&other) {
+                            eprintln!("text_edit_refused source=PATIENT_ID reason={refusal}");
+                        }
                     }
                 }
             }

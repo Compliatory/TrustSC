@@ -9,8 +9,8 @@ Accepted
 
 > [ADR-027](ADR-027-bounded-input-and-critical-action.md) (Proposed) would amend the input behaviour of
 > §2, §4, §5 and §6. Its coordinate mapping (#82), platform queue, hit policy, press latch, focus
-> handling, update order (#83) and critical-action dispatch (#84) are implemented; its editing bounds
-> (#85) are not. §4 below is superseded: the framework no longer executes `TriggerHalt`, and both
+> handling, update order (#83), critical-action dispatch (#84) and editing bounds (#85) are
+> implemented. §4 below is superseded: the framework no longer executes `TriggerHalt`, and both
 > events reach the application as `CriticalAction`.
 
 ## Context

@@ -1019,11 +1019,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "Pointer focus, bounded editing and keyboard entry exist; Tab and Shift+Tab move focus and occlusion is resolved, but the font repertoire is not checked. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
-          "closedBy": [
-            "#85",
-            "#64"
-          ],
+          "note": "Pointer focus, bounded editing and keyboard entry exist; Tab and Shift+Tab move focus, occlusion is resolved and editing is checked against the font repertoire and the node set. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"

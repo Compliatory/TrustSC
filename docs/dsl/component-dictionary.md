@@ -187,8 +187,11 @@ Notes:
 - `on_press` is rejected, like on `Button`
 - the golden reference pins bounds and color; the typed content varies at runtime by design
   (`text_key: None`, the `NumericDisplay` precedent)
-- the charset boundary is re-enforced at runtime: `set_text` rejects characters outside the
-  baked glyph set and content beyond `max_length` with typed errors
+- both bounds are enforced at runtime (ADR-027 §6): the font repertoire, then the node's charset.
+  Typing, editing and `set_text` refuse anything outside them, or beyond `max_length`, whole and
+  with a typed reason; nothing is truncated or filtered
+- editing positions are Unicode scalar indices; there is no IME composition, selection, clipboard
+  or paste, and no key-repeat policy
 
 ## Precise positioning (`position:`, any leaf component)
 

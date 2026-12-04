@@ -7,6 +7,7 @@
 //!
 //! Everything is sized at construction: the per-frame API ([`FrameInputs`]) allocates nothing.
 
+use crate::FieldBounds;
 use trustsc_core::{TrustScResult, ValidationError};
 use trustsc_text_schema::TextPackage;
 use trustsc_image_schema::ImagePackage;
@@ -478,6 +479,17 @@ impl ScreenBindings {
         })
     }
 
+    /// What `binding`'s field may hold, resolved from its glyph set in the standard package.
+    pub fn field_bounds(&self, binding: &TextInputBinding) -> TrustScResult<FieldBounds> {
+        FieldBounds::resolve(&self.standard, &binding.glyph_set_id).map_err(|error| {
+            ValidationError::new(format!(
+                "text input {} references glyph set {} missing from the standard package \
+                 (inconsistent screen bindings): {error}",
+                binding.node_id, binding.glyph_set_id
+            ))
+        })
+    }
+
     /// The renderer sizes its dynamic vertex buffer from this: the worst-case total glyph draw
     /// commands one frame can produce across every realtime text binding.
     pub fn max_dynamic_quads(&self) -> usize {
@@ -525,14 +537,14 @@ pub struct FrameInputs {
 }
 
 /// One `TextInput` source's echoed content: the storage is reserved at construction and the
-/// approved character set is copied from the binding's baked glyph set, so `set_text` can
-/// enforce length and charset without touching the packages again.
+/// field's two bounds are resolved from the package, so `set_text` can enforce length, font
+/// repertoire and node set without touching the packages again.
 #[derive(Clone, Debug)]
 struct TextSlot {
     source: &'static str,
     value: String,
     max_length: usize,
-    allowed: Vec<char>,
+    bounds: FieldBounds,
 }
 
 #[derive(Clone, Debug)]
@@ -566,22 +578,12 @@ impl FrameInputs {
     pub fn from_bindings(bindings: &ScreenBindings) -> TrustScResult<Self> {
         let mut texts = Vec::with_capacity(bindings.text_inputs.len());
         for binding in &bindings.text_inputs {
-            let glyph_set = bindings
-                .standard
-                .find_numeric_glyph_set(&binding.glyph_set_id)
-                .ok_or_else(|| {
-                    ValidationError::new(format!(
-                        "text input {} references glyph set {} missing from the standard package \
-                         (inconsistent screen bindings)",
-                        binding.node_id, binding.glyph_set_id
-                    ))
-                })?;
             texts.push(TextSlot {
                 source: binding.source,
                 // Reserved for the worst UTF-8 case so set_text never reallocates.
                 value: String::with_capacity(usize::from(binding.max_length) * 4),
                 max_length: usize::from(binding.max_length),
-                allowed: glyph_set.entries.iter().map(|entry| entry.character).collect(),
+                bounds: bindings.field_bounds(binding)?,
             });
         }
 
@@ -698,9 +700,9 @@ impl FrameInputs {
 
     /// Echoes a `TextInput` source's current content for this frame (ADR-015 controlled
     /// component: the application owns the buffer, the renderer only draws what it is handed).
-    /// Rejects unknown sources, content longer than the declared `max_length`, and characters
-    /// outside the binding's baked glyph set — the charset boundary is enforced here, not in
-    /// the renderer.
+    /// The whole value is checked before anything is written (ADR-027 §6): an unknown source,
+    /// more than `max_length` scalars, or one scalar outside the font repertoire or the node's
+    /// set refuses it all, and the previous value stays. Nothing is truncated or filtered.
     pub fn set_text(&mut self, source: &str, value: &str) -> TrustScResult<()> {
         let slot = self
             .texts
@@ -715,11 +717,11 @@ impl FrameInputs {
             )));
         }
         for character in value.chars() {
-            if !slot.allowed.contains(&character) {
-                return Err(ValidationError::new(format!(
-                    "text source {source} rejects character '{character}' outside its approved glyph set"
-                )));
-            }
+            slot.bounds.check(character).map_err(|refusal| {
+                ValidationError::new(format!(
+                    "text source {source} rejects character '{character}': {refusal}"
+                ))
+            })?;
         }
         slot.value.clear();
         slot.value.push_str(value);
@@ -1413,9 +1415,24 @@ mod tests {
             .set_text("PATIENT_ID", "CAFÉ")
             .expect_err("a character outside printable ASCII is rejected");
         assert!(
-            error.to_string().contains("rejects character 'É'"),
+            error.to_string().contains("rejects character 'É': character is not in the font"),
             "{error}"
         );
+
+        // One bad scalar in the middle refuses the whole value.
+        inputs
+            .set_text("PATIENT_ID", "AB\u{e9}CD")
+            .expect_err("a bound value is checked whole");
+
+        // In the font, outside the node's set.
+        let mut digits = interactive_bindings();
+        digits.text_inputs[0].glyph_set_id = "SET-ASCII-DIGITS".to_string();
+        let mut digits = FrameInputs::from_bindings(&digits).expect("bindings are consistent");
+        let error = digits
+            .set_text("PATIENT_ID", "12A")
+            .expect_err("a letter is outside the digit set");
+        assert!(error.to_string().contains("not permitted in this field"), "{error}");
+        assert_eq!(digits.text("PATIENT_ID"), Some(""));
 
         // Failed writes never corrupt the echoed value.
         assert_eq!(inputs.text("PATIENT_ID"), Some("PID-2026 #47"));

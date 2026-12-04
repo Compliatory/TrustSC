@@ -6,10 +6,9 @@ Proposed.
 
 §3 is implemented ([#82](https://github.com/Compliatory/TrustSC/issues/82)); §1, §2, §4, §5 and
 the windowed adapter's order of §7 are implemented
-([#83](https://github.com/Compliatory/TrustSC/issues/83)); §8 is implemented
-([#84](https://github.com/Compliatory/TrustSC/issues/84)). One part is left to a later issue:
-a typed character is checked against the node's character set and length only, until §6
-([#85](https://github.com/Compliatory/TrustSC/issues/85)).
+([#83](https://github.com/Compliatory/TrustSC/issues/83)); §6 is implemented
+([#85](https://github.com/Compliatory/TrustSC/issues/85)); §8 is implemented
+([#84](https://github.com/Compliatory/TrustSC/issues/84)).
 
 The change that added this record changed no code. It is delivered by
 [#82](https://github.com/Compliatory/TrustSC/issues/82) to
@@ -231,7 +230,14 @@ to its source was already resolved against focus, so it is applied without a pre
 `FocusChanged` (committed scenario scripts rely on this), and a `CaretMoved` beyond the end is
 clamped to the length before it becomes a `MoveCaret`.
 
-The compiled contract (`glyph_set_id`, `max_length`) does not change.
+The compiled contract (`glyph_set_id`, `max_length`) does not change. Both bounds are resolved
+to ascending, disjoint scalar ranges from the standard text package, which the build embeds, when
+the field or its binding is constructed (`FieldBounds::resolve`). The font repertoire is every
+scalar of every glyph set of that package: those it can draw one at a time, without shaping.
+
+The operations are applied with `TextInputModel::apply_edit`, which requires focus.
+`edit_would_be_accepted` answers the same question without changing anything. Deleting at an edge
+is accepted and does nothing, as the shared I06 vectors require; MduX reports it as a refusal.
 
 Out of scope: IME composition, selection, clipboard and paste, and a key-repeat policy (a repeat is
 whatever the platform delivers).

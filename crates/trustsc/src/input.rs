@@ -13,6 +13,8 @@
 //! Everything is sized at construction: the queue never reallocates, and on overflow the newest
 //! event is dropped and counted — a visible, auditable fact, never a silent one.
 
+use trustsc_core::{TrustScResult, ValidationError};
+use trustsc_text_schema::TextPackage;
 use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, Rect, SystemEvent};
 
 /// Default [`FrameEvents`] capacity: comfortably above what one frame of human interaction can
@@ -501,7 +503,8 @@ impl<'a> PressLatch<'a> {
 pub trait TextFields {
     /// Character count of the content last echoed for `source`.
     fn content_len(&self, source: &str) -> u16;
-    /// Whether the text input `node_id` can take `character`, length aside.
+    /// Whether the text input `node_id` can take `character`, length aside: both of its
+    /// [`FieldBounds`] admit it.
     fn accepts(&self, node_id: &str, character: char) -> bool;
 }
 
@@ -936,29 +939,195 @@ impl Default for FrameEvents {
     }
 }
 
+/// An inclusive range of Unicode scalars. `char` bounds cannot name a surrogate.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ScalarRange {
+    pub first: char,
+    pub last: char,
+}
+
+/// A set of Unicode scalars as ascending, disjoint [`ScalarRange`]s, none of which spans the
+/// surrogate gap.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ScalarSet {
+    ranges: Vec<ScalarRange>,
+}
+
+impl ScalarSet {
+    /// The set of the given scalars, in any order and with repeats.
+    pub fn from_scalars(scalars: impl IntoIterator<Item = char>) -> Self {
+        let mut sorted: Vec<char> = scalars.into_iter().collect();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let mut ranges: Vec<ScalarRange> = Vec::new();
+        for scalar in sorted {
+            match ranges.last_mut() {
+                // U+D7FF and U+E000 are not numerically adjacent, so no range crosses the gap.
+                Some(range) if u32::from(range.last) + 1 == u32::from(scalar) => {
+                    range.last = scalar;
+                }
+                _ => ranges.push(ScalarRange {
+                    first: scalar,
+                    last: scalar,
+                }),
+            }
+        }
+        Self { ranges }
+    }
+
+    pub fn ranges(&self) -> &[ScalarRange] {
+        &self.ranges
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ranges.is_empty()
+    }
+
+    pub fn contains(&self, scalar: char) -> bool {
+        self.ranges
+            .iter()
+            .any(|range| range.first <= scalar && scalar <= range.last)
+    }
+}
+
+/// The two bounds on what a text field may hold or display (ADR-027 §6): what the font package
+/// can draw, then the node's narrower set.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FieldBounds {
+    font: ScalarSet,
+    node: ScalarSet,
+}
+
+impl FieldBounds {
+    /// An empty `font` admits nothing. An empty `node` narrows nothing.
+    pub fn new(font: ScalarSet, node: ScalarSet) -> Self {
+        Self { font, node }
+    }
+
+    /// The bounds of a field naming `glyph_set_id` in `package`. The repertoire is every scalar
+    /// of every glyph set of the package: those it can draw one at a time, without shaping. A
+    /// named set that is missing or empty is an error, never "no narrowing".
+    pub fn resolve(package: &TextPackage, glyph_set_id: &str) -> TrustScResult<Self> {
+        let node = package
+            .find_numeric_glyph_set(glyph_set_id)
+            .filter(|set| !set.entries.is_empty())
+            .ok_or_else(|| {
+                ValidationError::new(format!("missing or empty glyph set {glyph_set_id}"))
+            })?;
+        Ok(Self {
+            font: ScalarSet::from_scalars(
+                package
+                    .numeric_glyph_sets
+                    .iter()
+                    .flat_map(|set| set.entries.iter().map(|entry| entry.character)),
+            ),
+            node: ScalarSet::from_scalars(node.entries.iter().map(|entry| entry.character)),
+        })
+    }
+
+    pub fn font(&self) -> &ScalarSet {
+        &self.font
+    }
+
+    pub fn node(&self) -> &ScalarSet {
+        &self.node
+    }
+
+    /// The font is asked first: a scalar failing both bounds is [`EditRefusal::ScalarNotInFont`].
+    pub fn check(&self, scalar: char) -> Result<(), EditRefusal> {
+        if !self.font.contains(scalar) {
+            return Err(EditRefusal::ScalarNotInFont);
+        }
+        if !self.node.is_empty() && !self.node.contains(scalar) {
+            return Err(EditRefusal::ScalarNotPermitted);
+        }
+        Ok(())
+    }
+}
+
+/// The closed set of editing operations. Positions are scalar indices.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditOp {
+    /// Insert at the caret, then advance it.
+    InsertScalar(char),
+    /// Remove the scalar before the caret; nothing at the start.
+    DeleteBack,
+    /// Remove the scalar after the caret; nothing at the end.
+    DeleteForward,
+    /// Set the caret to a position in `[0, length]`.
+    MoveCaret(usize),
+}
+
+/// Why an edit is refused. A refused edit changes nothing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditRefusal {
+    NotFocused,
+    /// An insertion into a field already at `max_length`.
+    FieldAtCapacity,
+    /// The font package cannot draw the scalar.
+    ScalarNotInFont,
+    /// The font can draw the scalar, but the node's set excludes it.
+    ScalarNotPermitted,
+    /// A caret position beyond the length.
+    CaretOutOfRange,
+}
+
+impl core::fmt::Display for EditRefusal {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            Self::NotFocused => "text field is not focused",
+            Self::FieldAtCapacity => "text field is at capacity",
+            Self::ScalarNotInFont => "character is not in the font repertoire",
+            Self::ScalarNotPermitted => "character is not permitted in this field",
+            Self::CaretOutOfRange => "caret position is out of range",
+        })
+    }
+}
+
+impl std::error::Error for EditRefusal {}
+
 /// Bounded editing model for one `TextInput` source: the application-owned buffer of the
-/// controlled component (ADR-015). Full caret editing from the first version — insert-at-caret,
-/// backspace, delete, and absolute caret moves (arrows/Home/End arrive as [`WidgetEvent::CaretMoved`]).
-/// The buffer is reserved at construction and never reallocates; `max_length` is enforced here
-/// and re-enforced (with the charset) at the `FrameInputs::set_text` boundary.
-#[derive(Clone, Debug)]
+/// controlled component (ADR-015, ADR-027 §6). Positions are Unicode scalar indices. The buffer
+/// is reserved at construction and never reallocates.
+///
+/// There is no IME composition, selection, clipboard or paste, and no key-repeat policy: a
+/// repeat is whatever the platform delivers.
+#[derive(Debug, Eq, PartialEq)]
 pub struct TextInputModel {
     source: &'static str,
     buffer: String,
-    /// Caret as a character index, `0..=len`.
-    caret: usize,
+    /// Scalar index in `0..=len`; `None` while the field is not focused.
+    caret: Option<usize>,
     max_length: usize,
+    bounds: FieldBounds,
+}
+
+/// By hand: a derived clone would drop the reserved capacity and allocate on a later edit.
+impl Clone for TextInputModel {
+    fn clone(&self) -> Self {
+        let mut buffer = String::with_capacity(self.max_length * 4);
+        buffer.push_str(&self.buffer);
+        Self {
+            source: self.source,
+            buffer,
+            caret: self.caret,
+            max_length: self.max_length,
+            bounds: self.bounds.clone(),
+        }
+    }
 }
 
 impl TextInputModel {
-    pub fn new(source: &'static str, max_length: u16) -> Self {
+    /// An empty, unfocused field.
+    pub fn new(source: &'static str, max_length: u16, bounds: FieldBounds) -> Self {
         let max_length = usize::from(max_length);
         Self {
             source,
             // Reserved for the worst UTF-8 case so insertions never reallocate.
             buffer: String::with_capacity(max_length * 4),
-            caret: 0,
+            caret: None,
             max_length,
+            bounds,
         }
     }
 
@@ -970,12 +1139,12 @@ impl TextInputModel {
         &self.buffer
     }
 
-    /// Caret position as a character index.
-    pub fn caret(&self) -> usize {
+    /// Caret position as a scalar index, or `None` while the field is not focused.
+    pub fn caret(&self) -> Option<usize> {
         self.caret
     }
 
-    /// Current length in characters.
+    /// Current length in Unicode scalars.
     pub fn len(&self) -> usize {
         self.buffer.chars().count()
     }
@@ -988,52 +1157,137 @@ impl TextInputModel {
         self.max_length
     }
 
-    /// Applies one drained event. Events for other sources and non-editing events are ignored.
-    /// Returns `true` when the model's state (buffer or caret) changed.
-    pub fn apply(&mut self, event: &WidgetEvent) -> bool {
-        match *event {
-            WidgetEvent::CharTyped { source, character } if source == self.source => {
+    pub fn bounds(&self) -> &FieldBounds {
+        &self.bounds
+    }
+
+    /// `Enter` puts the caret at the end; `Leave` removes it.
+    pub fn focus(&mut self, kind: FocusKind) {
+        self.caret = match kind {
+            FocusKind::Enter => Some(self.len()),
+            FocusKind::Leave => None,
+        };
+    }
+
+    /// Whether [`apply_edit`](Self::apply_edit) would accept `op`; changes nothing. An insertion
+    /// is checked for capacity, then the font repertoire, then the node's set.
+    pub fn edit_would_be_accepted(&self, op: EditOp) -> Result<(), EditRefusal> {
+        if self.caret.is_none() {
+            return Err(EditRefusal::NotFocused);
+        }
+        match op {
+            EditOp::InsertScalar(scalar) => {
                 if self.len() >= self.max_length {
-                    return false;
+                    return Err(EditRefusal::FieldAtCapacity);
                 }
-                let at = self.byte_index(self.caret);
-                self.buffer.insert(at, character);
-                self.caret += 1;
-                true
+                self.bounds.check(scalar)
             }
-            WidgetEvent::Backspace { source } if source == self.source => {
-                if self.caret == 0 {
-                    return false;
-                }
-                let at = self.byte_index(self.caret - 1);
-                self.buffer.remove(at);
-                self.caret -= 1;
-                true
+            EditOp::MoveCaret(position) if position > self.len() => {
+                Err(EditRefusal::CaretOutOfRange)
             }
-            WidgetEvent::Delete { source } if source == self.source => {
-                if self.caret >= self.len() {
-                    return false;
-                }
-                let at = self.byte_index(self.caret);
-                self.buffer.remove(at);
-                true
-            }
-            WidgetEvent::CaretMoved { source, position } if source == self.source => {
-                let clamped = usize::from(position).min(self.len());
-                if clamped == self.caret {
-                    return false;
-                }
-                self.caret = clamped;
-                true
-            }
-            _ => false,
+            EditOp::DeleteBack | EditOp::DeleteForward | EditOp::MoveCaret(_) => Ok(()),
         }
     }
 
-    fn byte_index(&self, char_index: usize) -> usize {
+    /// Applies one operation to a focused field, or refuses it without changing anything.
+    pub fn apply_edit(&mut self, op: EditOp) -> Result<(), EditRefusal> {
+        self.edit_would_be_accepted(op)?;
+        let Some(caret) = self.caret else {
+            return Err(EditRefusal::NotFocused);
+        };
+        match op {
+            EditOp::InsertScalar(scalar) => {
+                self.buffer.insert(self.byte_index(caret), scalar);
+                self.caret = Some(caret + 1);
+            }
+            EditOp::DeleteBack => {
+                if caret > 0 {
+                    self.buffer.remove(self.byte_index(caret - 1));
+                    self.caret = Some(caret - 1);
+                }
+            }
+            EditOp::DeleteForward => {
+                if caret < self.len() {
+                    self.buffer.remove(self.byte_index(caret));
+                }
+            }
+            EditOp::MoveCaret(position) => self.caret = Some(position),
+        }
+        Ok(())
+    }
+
+    /// Applies one key to a focused field. `Ok(false)` means the editor did not consume it:
+    /// `Commit`, `Cancel`, `FocusNext`, `FocusPrev`, or any key while not focused. Caret keys at
+    /// an edge stay there.
+    pub fn handle_key(&mut self, code: KeyCode) -> Result<bool, EditRefusal> {
+        let Some(caret) = self.caret else {
+            return Ok(false);
+        };
+        let op = match code {
+            KeyCode::DeleteBack => EditOp::DeleteBack,
+            KeyCode::DeleteForward => EditOp::DeleteForward,
+            KeyCode::CaretLeft => EditOp::MoveCaret(caret.saturating_sub(1)),
+            KeyCode::CaretRight => EditOp::MoveCaret((caret + 1).min(self.len())),
+            KeyCode::CaretHome => EditOp::MoveCaret(0),
+            KeyCode::CaretEnd => EditOp::MoveCaret(self.len()),
+            KeyCode::Commit | KeyCode::Cancel | KeyCode::FocusNext | KeyCode::FocusPrev => {
+                return Ok(false);
+            }
+        };
+        self.apply_edit(op)?;
+        Ok(true)
+    }
+
+    /// Applies one drained widget event; `Ok(true)` when the content or caret changed. Events
+    /// for other sources and `TextCommitted` are not consumed. `FocusChanged` naming this source
+    /// is focus `Enter`, naming another or none is `Leave`.
+    ///
+    /// An editing event addressed to this source was already resolved against focus, so it needs
+    /// no preceding `FocusChanged`: an unfocused field takes it with the caret at the end. A
+    /// `CaretMoved` beyond the end is clamped. A refused event changes nothing.
+    pub fn apply(&mut self, event: &WidgetEvent) -> Result<bool, EditRefusal> {
+        let (source, op) = match *event {
+            WidgetEvent::CharTyped { source, character } => {
+                (source, EditOp::InsertScalar(character))
+            }
+            WidgetEvent::Backspace { source } => (source, EditOp::DeleteBack),
+            WidgetEvent::Delete { source } => (source, EditOp::DeleteForward),
+            WidgetEvent::CaretMoved { source, position } => (
+                source,
+                EditOp::MoveCaret(usize::from(position).min(self.len())),
+            ),
+            WidgetEvent::FocusChanged { source } => {
+                let before = self.caret;
+                self.focus(if source == Some(self.source) {
+                    FocusKind::Enter
+                } else {
+                    FocusKind::Leave
+                });
+                return Ok(self.caret != before);
+            }
+            WidgetEvent::ButtonPressed { .. }
+            | WidgetEvent::CriticalAction(_)
+            | WidgetEvent::TextCommitted { .. } => return Ok(false),
+        };
+        if source != self.source {
+            return Ok(false);
+        }
+        let before = (self.len(), self.caret);
+        let unfocused = self.caret.is_none();
+        if unfocused {
+            self.focus(FocusKind::Enter);
+        }
+        if let Err(refusal) = self.apply_edit(op) {
+            self.caret = before.1;
+            return Err(refusal);
+        }
+        Ok((self.len(), self.caret) != before)
+    }
+
+    fn byte_index(&self, scalar_index: usize) -> usize {
         self.buffer
             .char_indices()
-            .nth(char_index)
+            .nth(scalar_index)
             .map(|(index, _)| index)
             .unwrap_or(self.buffer.len())
     }
@@ -1182,55 +1436,279 @@ mod tests {
         assert!(events.push(WidgetEvent::TextCommitted { source: "A" }));
     }
 
+    fn ascii_bounds() -> FieldBounds {
+        let printable = ScalarSet::from_scalars(' '..='~');
+        FieldBounds::new(printable.clone(), printable)
+    }
+
     #[test]
     fn text_input_model_edits_at_the_caret_within_bounds() {
-        let mut model = TextInputModel::new("PATIENT_ID", 4);
+        let mut model = TextInputModel::new("PATIENT_ID", 4, ascii_bounds());
+        let typed = |character| WidgetEvent::CharTyped {
+            source: "PATIENT_ID",
+            character,
+        };
+        let moved = |position| WidgetEvent::CaretMoved {
+            source: "PATIENT_ID",
+            position,
+        };
+        let backspace = WidgetEvent::Backspace {
+            source: "PATIENT_ID",
+        };
+        let delete = WidgetEvent::Delete {
+            source: "PATIENT_ID",
+        };
 
+        // No FocusChanged first: an addressed edit was already resolved against focus.
         for character in ['A', 'B', 'D'] {
-            assert!(model.apply(&WidgetEvent::CharTyped { source: "PATIENT_ID", character }));
+            assert_eq!(model.apply(&typed(character)), Ok(true));
         }
         assert_eq!(model.as_str(), "ABD");
-        assert_eq!(model.caret(), 3);
+        assert_eq!(model.caret(), Some(3));
 
         // Move the caret back and insert: caret editing, not append-only.
-        assert!(model.apply(&WidgetEvent::CaretMoved { source: "PATIENT_ID", position: 2 }));
-        assert!(model.apply(&WidgetEvent::CharTyped { source: "PATIENT_ID", character: 'C' }));
+        assert_eq!(model.apply(&moved(2)), Ok(true));
+        assert_eq!(model.apply(&typed('C')), Ok(true));
         assert_eq!(model.as_str(), "ABCD");
-        assert_eq!(model.caret(), 3);
+        assert_eq!(model.caret(), Some(3));
 
-        // The buffer is full: further insertions are refused.
-        assert!(!model.apply(&WidgetEvent::CharTyped { source: "PATIENT_ID", character: 'E' }));
+        assert_eq!(model.apply(&typed('E')), Err(EditRefusal::FieldAtCapacity));
         assert_eq!(model.as_str(), "ABCD");
 
         // Delete removes at the caret, backspace before it.
-        assert!(model.apply(&WidgetEvent::Delete { source: "PATIENT_ID" }));
+        assert_eq!(model.apply(&delete), Ok(true));
         assert_eq!(model.as_str(), "ABC");
-        assert!(model.apply(&WidgetEvent::Backspace { source: "PATIENT_ID" }));
+        assert_eq!(model.apply(&backspace), Ok(true));
         assert_eq!(model.as_str(), "AB");
-        assert_eq!(model.caret(), 2);
+        assert_eq!(model.caret(), Some(2));
 
         // Home / End arrive as absolute positions, clamped to the buffer length.
-        assert!(model.apply(&WidgetEvent::CaretMoved { source: "PATIENT_ID", position: 0 }));
-        assert_eq!(model.caret(), 0);
-        assert!(!model.apply(&WidgetEvent::Backspace { source: "PATIENT_ID" }));
-        assert!(model.apply(&WidgetEvent::CaretMoved {
-            source: "PATIENT_ID",
-            position: u16::MAX,
-        }));
-        assert_eq!(model.caret(), 2);
-        assert!(!model.apply(&WidgetEvent::Delete { source: "PATIENT_ID" }));
+        assert_eq!(model.apply(&moved(0)), Ok(true));
+        assert_eq!(model.caret(), Some(0));
+        assert_eq!(model.apply(&backspace), Ok(false));
+        assert_eq!(model.apply(&moved(u16::MAX)), Ok(true));
+        assert_eq!(model.caret(), Some(2));
+        assert_eq!(model.apply(&delete), Ok(false));
     }
 
     #[test]
     fn text_input_model_ignores_other_sources_and_non_editing_events() {
-        let mut model = TextInputModel::new("PATIENT_ID", 8);
+        let mut model = TextInputModel::new("PATIENT_ID", 8, ascii_bounds());
+        let before = model.clone();
 
-        assert!(!model.apply(&WidgetEvent::CharTyped { source: "OTHER", character: 'X' }));
-        assert!(!model.apply(&WidgetEvent::ButtonPressed { source: "PATIENT_ID" }));
-        assert!(!model.apply(&WidgetEvent::TextCommitted { source: "PATIENT_ID" }));
-        assert!(!model.apply(&WidgetEvent::FocusChanged { source: Some("PATIENT_ID") }));
-        assert!(model.is_empty());
-        assert_eq!(model.caret(), 0);
+        for event in [
+            WidgetEvent::CharTyped {
+                source: "OTHER",
+                character: 'X',
+            },
+            WidgetEvent::ButtonPressed {
+                source: "PATIENT_ID",
+            },
+            WidgetEvent::TextCommitted {
+                source: "PATIENT_ID",
+            },
+            WidgetEvent::FocusChanged {
+                source: Some("OTHER"),
+            },
+        ] {
+            assert_eq!(model.apply(&event), Ok(false));
+            assert_eq!(model, before);
+        }
+    }
+
+    #[test]
+    fn focus_enter_puts_the_caret_at_the_end_and_leave_clears_it() {
+        let mut model = field("ab", 1, 4);
+        model.focus(FocusKind::Leave);
+        assert_eq!(model.caret(), None);
+        model.focus(FocusKind::Enter);
+        assert_eq!(model.caret(), Some(2));
+        assert_eq!(
+            model.apply(&WidgetEvent::FocusChanged { source: None }),
+            Ok(true)
+        );
+        assert_eq!(model.caret(), None);
+        for code in [
+            KeyCode::Commit,
+            KeyCode::Cancel,
+            KeyCode::FocusNext,
+            KeyCode::FocusPrev,
+        ] {
+            model.focus(FocusKind::Enter);
+            assert_eq!(model.handle_key(code), Ok(false));
+        }
+    }
+
+    /// The glyph set of the shared edit vectors, as both bounds.
+    fn vector_bounds() -> FieldBounds {
+        let glyphs = ScalarSet::from_scalars(['a', 'b', '\u{e9}', '\u{1f600}']);
+        FieldBounds::new(glyphs.clone(), glyphs)
+    }
+
+    /// A focused field holding `text` with the caret at `caret`.
+    fn field(text: &str, caret: usize, max_length: u16) -> TextInputModel {
+        let mut model = TextInputModel::new("name", max_length, vector_bounds());
+        model.focus(FocusKind::Enter);
+        for scalar in text.chars() {
+            model.apply_edit(EditOp::InsertScalar(scalar)).unwrap();
+        }
+        model.apply_edit(EditOp::MoveCaret(caret)).unwrap();
+        model
+    }
+
+    /// Inputs and expected outputs copied from `conformance/profiles/<name>.json` of the pinned
+    /// MedUI contract (rule I06), every one with `maxLength` 4. No interaction profile is
+    /// claimed. A vector's `repeat` flag has no counterpart: a repeat is an ordinary key.
+    ///
+    /// Not applicable:
+    /// - `edit-selection`, `edit-selection-backspace`, `edit-selection-delete`,
+    ///   `edit-selection-left`, `edit-selection-right`, `edit-reject-selection`: no selection;
+    /// - `edit-paste`, `edit-reject-oversize`, `edit-reject-repeat-paste`: no paste;
+    /// - `edit-reject-encoding`, `edit-reject-overlong`, `edit-reject-surrogate`: pasted UTF-8
+    ///   bytes; no paste, and a `char` cannot hold what they encode;
+    /// - `edit-reject-repeat-insert`: no key-repeat rule.
+    #[test]
+    fn reproduces_the_shared_edit_vectors() {
+        use KeyCode::{CaretEnd, CaretHome, CaretLeft, CaretRight, DeleteBack, DeleteForward};
+        const SMILE: &str = "a\u{1f600}b";
+        for (name, text, caret, keys, expected_text, expected_caret) in [
+            ("edit-delete", SMILE, 1, &[DeleteForward][..], "ab", 1),
+            ("edit-edge", "ab", 0, &[DeleteBack], "ab", 0),
+            ("edit-end-edge", "ab", 2, &[CaretRight, DeleteForward], "ab", 2),
+            ("edit-end", "ab", 0, &[CaretEnd], "ab", 2),
+            ("edit-home", "ab", 2, &[CaretHome], "ab", 0),
+            ("edit-left", SMILE, 2, &[CaretLeft], SMILE, 1),
+            ("edit-right", SMILE, 1, &[CaretRight], SMILE, 2),
+            ("edit-scalar", SMILE, 2, &[DeleteBack], "ab", 1),
+            ("edit-repeat-deletion", "ab", 1, &[DeleteBack], "b", 0),
+            ("edit-repeat-navigation", "ab", 1, &[CaretLeft], "ab", 0),
+        ] {
+            let mut model = field(text, caret, 4);
+            for code in keys {
+                assert_eq!(model.handle_key(*code), Ok(true), "{name}");
+            }
+            assert_eq!(model.as_str(), expected_text, "{name}");
+            assert_eq!(model.caret(), Some(expected_caret), "{name}");
+        }
+
+        // edit-reject-glyph
+        let mut model = field("ab", 1, 4);
+        let before = model.clone();
+        assert_eq!(
+            model.apply_edit(EditOp::InsertScalar('z')),
+            Err(EditRefusal::ScalarNotInFont)
+        );
+        assert_eq!(model, before);
+
+        // edit-unfocused
+        model.focus(FocusKind::Leave);
+        let before = model.clone();
+        assert_eq!(
+            model.apply_edit(EditOp::InsertScalar('a')),
+            Err(EditRefusal::NotFocused)
+        );
+        assert_eq!(model, before);
+    }
+
+    #[test]
+    fn multi_byte_scalars_are_one_position_each() {
+        let mut model = field("\u{e9}\u{1f600}", 1, 4);
+        model.apply_edit(EditOp::InsertScalar('\u{1f600}')).unwrap();
+        assert_eq!(model.as_str(), "\u{e9}\u{1f600}\u{1f600}");
+        assert_eq!(model.caret(), Some(2));
+        model.apply_edit(EditOp::DeleteForward).unwrap();
+        model.apply_edit(EditOp::DeleteBack).unwrap();
+        assert_eq!(model.as_str(), "\u{e9}");
+        model.apply_edit(EditOp::DeleteBack).unwrap();
+        assert_eq!((model.as_str(), model.caret()), ("", Some(0)));
+    }
+
+    #[test]
+    fn refusals_follow_the_check_order_and_change_nothing() {
+        // The font draws a, b and the digit 1; the node permits a and z, z not being drawable.
+        let bounds = FieldBounds::new(
+            ScalarSet::from_scalars(['a', 'b', '1']),
+            ScalarSet::from_scalars(['a', 'z']),
+        );
+        let mut model = TextInputModel::new("name", 1, bounds);
+        model.focus(FocusKind::Enter);
+        for (op, refusal) in [
+            (EditOp::InsertScalar('b'), EditRefusal::ScalarNotPermitted),
+            (EditOp::InsertScalar('z'), EditRefusal::ScalarNotInFont),
+            // Fails both bounds: the font limit is reported.
+            (EditOp::InsertScalar('?'), EditRefusal::ScalarNotInFont),
+            (EditOp::MoveCaret(1), EditRefusal::CaretOutOfRange),
+        ] {
+            let before = model.clone();
+            assert_eq!(model.edit_would_be_accepted(op), Err(refusal));
+            assert_eq!(model.apply_edit(op), Err(refusal));
+            assert_eq!(model, before);
+        }
+
+        model.apply_edit(EditOp::InsertScalar('a')).unwrap();
+        let before = model.clone();
+        // Capacity is reported before either bound.
+        assert_eq!(
+            model.apply_edit(EditOp::InsertScalar('?')),
+            Err(EditRefusal::FieldAtCapacity)
+        );
+        assert_eq!(model, before);
+
+        // A refused widget event does not focus an unfocused field either.
+        model.focus(FocusKind::Leave);
+        let before = model.clone();
+        assert_eq!(
+            model.apply(&WidgetEvent::CharTyped {
+                source: "name",
+                character: 'a'
+            }),
+            Err(EditRefusal::FieldAtCapacity)
+        );
+        assert_eq!(model, before);
+    }
+
+    #[test]
+    fn an_empty_repertoire_refuses_everything_and_an_empty_node_set_narrows_nothing() {
+        let some = ScalarSet::from_scalars(['a']);
+        let none = ScalarSet::default();
+        assert_eq!(
+            FieldBounds::new(none.clone(), some.clone()).check('a'),
+            Err(EditRefusal::ScalarNotInFont)
+        );
+        assert_eq!(FieldBounds::new(some, none).check('a'), Ok(()));
+    }
+
+    #[test]
+    fn scalar_ranges_are_ascending_disjoint_and_skip_surrogates() {
+        let set = ScalarSet::from_scalars(['b', '\u{e000}', 'a', '\u{d7ff}', 'a', 'd']);
+        let range = |first, last| ScalarRange { first, last };
+        assert_eq!(
+            set.ranges(),
+            [
+                range('a', 'b'),
+                range('d', 'd'),
+                range('\u{d7ff}', '\u{d7ff}'),
+                range('\u{e000}', '\u{e000}'),
+            ]
+        );
+    }
+
+    #[test]
+    fn standard_bounds_resolve_to_printable_ascii_and_the_digit_set() {
+        let package = crate::default_standard_text_package().unwrap();
+        let text = FieldBounds::resolve(&package, "SET-ASCII-TEXT").unwrap();
+        assert_eq!(
+            text.node().ranges(),
+            [ScalarRange {
+                first: ' ',
+                last: '~'
+            }]
+        );
+        let digits = FieldBounds::resolve(&package, "SET-ASCII-DIGITS").unwrap();
+        assert_eq!(digits.check('7'), Ok(()));
+        assert_eq!(digits.check('A'), Err(EditRefusal::ScalarNotPermitted));
+        assert_eq!(digits.check('\u{e9}'), Err(EditRefusal::ScalarNotInFont));
+        assert!(FieldBounds::resolve(&package, "SET-GONE").is_err());
     }
 
     use trustsc_ui::{

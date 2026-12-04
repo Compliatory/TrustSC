@@ -30,7 +30,7 @@ use std::{
 
 use trustsc::input::{
     ActionTrace, AppDirective, trigger_halt_nodes, CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FocusKind, FrameEvents, InputEvent, InputQueue,
-    InputResolver, KeyCode, KeyKind, PointerKind, Resolution, SurfaceMapping, TextFields,
+    FieldBounds, InputResolver, KeyCode, KeyKind, PointerKind, Resolution, SurfaceMapping, TextFields,
     WidgetEvent,
 };
 use trustsc::realtime::{ButtonBinding, FrameInputs, ScreenBindings, TextInputBinding};
@@ -552,12 +552,12 @@ impl InteractionState {
     }
 }
 
-/// The application's echoed text and each input's baked character set, as the resolver sees
-/// them. An out-of-charset character therefore never reaches the application's echo path.
+/// The application's echoed text and each input's bounds (font repertoire and node set), as the
+/// resolver sees them. A character outside them therefore never reaches the application.
 struct EchoedFields<'a> {
     frame_inputs: &'a FrameInputs,
     inputs: &'a [TextInputBinding],
-    charsets: &'a [Vec<char>],
+    bounds: &'a [FieldBounds],
 }
 
 impl TextFields for EchoedFields<'_> {
@@ -571,8 +571,8 @@ impl TextFields for EchoedFields<'_> {
     fn accepts(&self, node_id: &str, character: char) -> bool {
         self.inputs
             .iter()
-            .zip(self.charsets)
-            .any(|(input, charset)| input.node_id == node_id && charset.contains(&character))
+            .zip(self.bounds)
+            .any(|(input, bounds)| input.node_id == node_id && bounds.check(character).is_ok())
     }
 }
 
@@ -607,27 +607,13 @@ fn run_windowed(
         .with_inner_size(LogicalSize::new(width as f64, height as f64))
         .build(&event_loop)?;
 
-    // Cloned out of the bindings before they move into the renderer: the order the renderer
-    // indexes buttons and text inputs by, and each input's allowed characters.
+    // Taken from the bindings before they move into the renderer: the order the renderer
+    // indexes buttons and text inputs by, and each input's bounds.
     let button_targets: Vec<ButtonBinding> = bindings.buttons.clone();
     let input_targets: Vec<TextInputBinding> = bindings.text_inputs.clone();
-    let input_charsets: Vec<Vec<char>> = input_targets
+    let input_bounds: Vec<FieldBounds> = input_targets
         .iter()
-        .map(|binding| {
-            bindings
-                .standard
-                .find_numeric_glyph_set(&binding.glyph_set_id)
-                .map(|glyph_set| {
-                    glyph_set.entries.iter().map(|entry| entry.character).collect::<Vec<char>>()
-                })
-                .ok_or_else(|| -> BoxError {
-                    format!(
-                        "text input {} references glyph set {} missing from the standard package (inconsistent screen bindings)",
-                        binding.node_id, binding.glyph_set_id
-                    )
-                    .into()
-                })
-        })
+        .map(|binding| bindings.field_bounds(binding))
         .collect::<Result<_, _>>()?;
 
     let mut renderer = Some(VulkanRenderer::new(
@@ -712,7 +698,7 @@ fn run_windowed(
                             &EchoedFields {
                                 frame_inputs: &frame_inputs,
                                 inputs: &input_targets,
-                                charsets: &input_charsets,
+                                bounds: &input_bounds,
                             },
                             |resolution| match resolution {
                                 Resolution::Widget(event) => {
@@ -740,7 +726,7 @@ fn run_windowed(
                         resolver.resync(&EchoedFields {
                             frame_inputs: &frame_inputs,
                             inputs: &input_targets,
-                            charsets: &input_charsets,
+                            bounds: &input_bounds,
                         });
                         if let Some(realtime) = realtime.as_mut() {
                             realtime(&mut frame_inputs);
