@@ -275,6 +275,8 @@ pub fn run_scenario(
                     ran += 1;
                 }
                 let complete = ran == frames;
+                // The state after a cut-short advance is not the scripted one: refuse its checks.
+                needs_frame |= !complete;
                 passed &= complete;
                 steps.push(StepTrace {
                     index,
@@ -664,6 +666,32 @@ mod tests {
             trace.steps[1].observed.as_deref(),
             Some("dropped: FrameEvents queue is full")
         );
+    }
+
+    #[test]
+    fn a_stop_that_cuts_an_advance_short_refuses_the_checks_after_it() {
+        const SCRIPT: ScenarioScript = ScenarioScript {
+            id: "cut-short",
+            requirement_ids: &[],
+            clock: ScenarioClock { year: 2026, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0 },
+            steps: &[
+                ScenarioStep::Advance { frames: 3 },
+                ScenarioStep::ExpectStatus { source: "MONITOR_STATUS", value: 0 },
+                ScenarioStep::Capture { label: "partial" },
+            ],
+        };
+        let bindings = bindings();
+        let mut frame_inputs = FrameInputs::from_bindings(&bindings).expect("frame inputs");
+        let trace = run_scenario(
+            &SCRIPT,
+            &mut FrameEvents::new(),
+            &mut frame_inputs,
+            &mut |_, _| AppDirective::RequestStop,
+            &mut |_| {},
+            |_, _| panic!("nothing to capture"),
+        );
+        assert!(trace.steps.iter().all(|step| !step.passed));
+        assert!(trace.capture_labels.is_empty());
     }
 
     #[test]
