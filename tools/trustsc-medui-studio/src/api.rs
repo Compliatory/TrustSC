@@ -162,12 +162,17 @@ fn solved_containers(
                     container
                         .background
                         .get_or_insert_with(|| trustsc::THEME_COLORS[0].0.to_string());
-                    // A `Row` may not be empty, and one holding only leaves covers nothing.
-                    if !matches!(container.kind, ContainerKind::Row { .. })
-                        || !container.children.iter().all(positioned)
+                    // A `Row` may not be empty: of positioned children only, it keeps one and
+                    // takes it into its flow, where it lies over no other node.
+                    if matches!(container.kind, ContainerKind::Row { .. })
+                        && container.children.iter().all(positioned)
                     {
-                        container.children.retain(|child| !positioned(child));
+                        container.children.truncate(1);
+                        if let Some(ScreenItem::Component(node)) = container.children.first_mut() {
+                            node.position = None;
+                        }
                     }
+                    container.children.retain(|child| !positioned(child));
                     fill(&mut container.children, next, id);
                 }
             }
@@ -1149,6 +1154,46 @@ mod tests {
         let body = post_compile(json!({ "source": source })).await;
         assert_eq!(body["ok"], json!(true), "{body}");
         assert_eq!(body["compiled"]["containers"][0]["id"], json!("bare"), "{body}");
+    }
+
+    /// The `Row`'s only child is positioned, with a golden reference, under a later `Overlay` branch.
+    #[tokio::test]
+    async fn containers_are_listed_after_a_row_of_positioned_children() {
+        let source = "Screen S {
+    layout: Vertical { spacing: 0px; padding: 0px; }
+    surface: 400px, 200px;
+    Overlay {
+        id: stack;
+        width: Fill;
+        height: Fill;
+        Row {
+            id: top;
+            height: 100px;
+            VulkanViewport {
+                id: under;
+                width: 50px;
+                height: 50px;
+                position: 10px, 10px;
+                stream_source: \"A\";
+            }
+        }
+        Column {
+            id: bare;
+            width: Fill;
+            height: Fill;
+        }
+    }
+}
+";
+        let body = post_compile(json!({ "source": source })).await;
+        assert_eq!(body["ok"], json!(true), "{body}");
+        let ids: Vec<&str> = body["compiled"]["containers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|container| container["id"].as_str())
+            .collect();
+        assert_eq!(ids, ["stack", "top", "bare"], "{body}");
     }
 
     #[tokio::test]
