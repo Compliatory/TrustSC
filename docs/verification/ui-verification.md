@@ -273,10 +273,13 @@ With `--verify-ui` only, this derives `<dir>/<screen>.medui-evidence.json`: the
 
 **It makes no cross-implementation claim.** Rows and obligations are scoped to this producer, build
 and backend; they pair with nothing another implementation produced, and they are no claim that the
-product checks support `MEDUI-PROFILE-RENDERED`. **It also does not yet identify the screen**:
-`artifact` is a placeholder of 64 zeros until compiled screens have a package digest
-([#88](https://github.com/Compliatory/TrustSC/issues/88)). No claim may rest on an envelope that
-carries it.
+product checks support `MEDUI-PROFILE-RENDERED`.
+
+`artifact` is the digest of the compiled screen's package
+([encoding](../dsl/build-integration.md#compiled-screen-package-and-digest)). The application hands
+it over with `App::with_screen_digest(medui_screen::GENERATED_MEDUI_SCREEN_DIGEST)`; the adapter
+cannot recompute it, so passing the constant of the screen given to `App::new` is the
+application's responsibility.
 
 - Only `tint_composition` maps to a shared rule, so only it appears. Every other check result is
   left out and counted (`excluded=` on the printed line). A pass of the envelope says nothing about
@@ -287,7 +290,7 @@ carries it.
 - Row outcomes: pass is `pass`, `no_baseline` is `missing-baseline`, anything else `fail`.
 - Nothing is written, and the reason is printed, if the run observed nothing, a check name is
   unknown, obligations and rows do not pair one-to-one, no obligation maps (`hello_world`), or an
-  identity is malformed (for example a build outside a git repository). The exit code of
+  identity is malformed (for example a build outside a git repository, or no screen digest). The exit code of
   `--verify-ui` does not change. An envelope from an earlier run is removed first; a run that stops
   on an error writes none.
 
@@ -297,14 +300,15 @@ Identity fields that are specific to this producer:
 |---|---|
 | `contract` | the `commit` of `medui-conformance.toml` at build time |
 | `producer` | `trustsc-ui-verify`, its version, and the git `HEAD` at build time. Uncommitted changes in the built tree are not reflected |
-| `artifact` | the placeholder above |
+| `artifact` | SHA-256 of `generated/screens/<screen-id>/package.json`, the screen digest |
 | `assets` | SHA-256 of each embedded `generated/{fonts,images}/<name>/package.json` (`font/<name>` holds the glyph atlas and the approved text; `image/<name>`) and of each embedded SPIR-V module (`shader/<file>`) |
 | `scenario` | `static` for the base capture, else SHA-256 of the Rust `Debug` rendering of the compiled script |
 | `capture`, `frame` | `base` or `<scenario-id>/<label>`; always `0`, one rendered frame per capture |
 | `configuration` | SHA-256 of `{"backend":…,"format":…,"producerVersion":…,"surface":[w,h]}` |
 
 The envelope names the device and the build commit: it is derived, never committed. CI uploads it in
-`ui-verification-evidence`, validates it against the schema and requires it to aggregate to `pass`
+`ui-verification-evidence`, validates it against the schema, requires `artifact` to match the committed
+screen package and requires it to aggregate to `pass`
 (`derived_envelope` in `crates/trustsc-ui-verify/tests/shared_evidence_profile.rs`).
 
 ## Scenarios (ADR-016 §4)

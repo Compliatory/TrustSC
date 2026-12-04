@@ -24,6 +24,11 @@ mod profile;
 mod report;
 mod sha256;
 
+/// The deterministic JSON building blocks of the report, for other governed emitters.
+pub mod json {
+    pub use crate::report::{field, int_value, render_array, render_object, str_value};
+}
+
 use std::collections::{HashMap, HashSet};
 
 use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
@@ -31,7 +36,7 @@ use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, CvCheckKind, Rect};
 pub use capture_index::{CaptureEntry, CaptureIndex, CaptureNode, emit_capture_index_json};
 pub use envelope::{
     DerivedEvidence, EvidenceError, Observation, PlannedCapture, RunIdentity,
-    SCREEN_DIGEST_PLACEHOLDER, derive_evidence, emit_evidence_json,
+    derive_evidence, emit_evidence_json,
 };
 pub use profile::{CandidateProfile, ObservationProfile, canonical_rendered_check_for};
 pub use report::{ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};

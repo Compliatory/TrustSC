@@ -1,4 +1,5 @@
 pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = "hello-world-label";
+pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "590d674cc829fedf91d2e20fc54dfedb176484d7b67ccf20a243af53a9a51703";
 pub const GENERATED_MEDUI_SURFACE: (u32, u32) = (800, 480);
 pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc::CompiledScreenPackage {
     screen_id: "HelloWorld",

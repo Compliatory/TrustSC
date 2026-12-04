@@ -17,8 +17,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```rust
 // src/main.rs (or lib.rs)
 trustsc::include_medui_screen!();
-// exposes medui_screen::screen() -> &'static trustsc::CompiledScreenPackage
-// and medui_screen::primary_text_node_id() -> &'static str
+// exposes medui_screen::screen() -> &'static trustsc::CompiledScreenPackage,
+// medui_screen::primary_text_node_id() -> &'static str
+// and medui_screen::GENERATED_MEDUI_SCREEN_DIGEST
 ```
 
 1. author `hello_world.medui`
@@ -36,6 +37,66 @@ trustsc::include_medui_screen!();
 5. `trustsc::include_medui_screen!()` includes that module as `medui_screen`, exposing `screen()` and
    `primary_text_node_id()` alongside the lower-level `GENERATED_MEDUI_PACKAGE` /
    `GENERATED_PRIMARY_TEXT_NODE_ID` items
+
+## Compiled-screen package and digest
+
+The compiled screen is committed evidence
+([ADR-009](../adr/ADR-009-medui-compilation-and-generated-artifacts.md)):
+`generated/screens/<screen-id>/package.json` and `report.json`.
+
+```sh
+cargo run --locked -p trustsc-screen-baker -- bake \
+    tools/trustsc-screen-baker/fixtures/hello-world.toml \
+    generated/screens/HelloWorld/package.json generated/screens/HelloWorld/report.json
+```
+
+`verify` takes the same arguments, recompiles and compares the bytes of both files; CI runs it for
+every screen. The recipe names the screen id, the `.medui` source (relative to the repository root,
+from which the tool is run) and the surface, which must match the application's `build.rs`.
+`MeduiScreen::compile` fails when `generated/screens/<screen-id>/package.json`, next to the nearest
+`Cargo.lock` at or above `CARGO_MANIFEST_DIR`, differs from what it compiled. A project with no
+`generated/` directory there has its build script rerun on every build, so that a package added
+later is not missed.
+
+The report records the tool, the source path and SHA-256, the recipe's SHA-256, the SHA-256 of
+every approved font and image package document offered to the compiler, and the screen digest. A
+change to any of them, a comment in the source included, requires a new bake.
+
+### Encoding (the screen digest of ADR-023 §1)
+
+**The screen digest is the SHA-256 of the bytes of `package.json`**, as 64 lowercase hexadecimal
+digits. The bytes are UTF-8 JSON, indented by two spaces per level, `": "` after each key, one
+member or element per line, `[]` for an empty array, LF line ends and one final LF. Numbers are
+decimal integers. Strings escape `"`, `\`, LF, CR and tab with a backslash, other characters below
+U+0020 as `\u00xx`, and nothing else. Object keys appear in exactly this order:
+
+| Object | Keys |
+|---|---|
+| root | `schemaVersion` (1), `id`, `surface`, `layout`, `nodes`, `goldenReferences` |
+| `surface` | `width`, `height` |
+| `layout` | `kind` (`Vertical`, `Horizontal`), `spacing`, `padding` |
+| `bounds` | `x`, `y`, `width`, `height` |
+| node | `id`, `kind`, `bounds`, then the keys of its kind |
+| golden reference | `nodeId`, `bounds`, `textKey`, `colorToken`, `cvChecks` |
+
+| Node `kind` | Further keys |
+|---|---|
+| `CriticalButton` | `requirementId`, `textKey`, `colorToken`, `onPress` (`NoOp`, `TriggerHalt`) |
+| `VulkanViewport` | `streamSource` |
+| `SignalTrace` | `streamSource`, `colorToken` |
+| `Label` | `textKey`, `colorToken` |
+| `Clock` | `format` (`TimeSeconds`, `DateTimeSeconds`) |
+| `NumericDisplay` | `requirementId`, `templateId`, `source`, `colorToken` |
+| `StatusIndicator` | `requirementId`, `source`, `stateTextKeys`, `colorTokens` |
+| `Panel` | `colorToken` |
+| `Image` | `imageId` |
+| `Button` | `textKey`, `colorToken`, `source`, `requirementId` |
+| `TextInput` | `source`, `maxLength`, `glyphSetId`, `colorToken`, `requirementId` |
+
+An absent optional value (`textKey`, `colorToken`, `requirementId`) is `null`, never omitted.
+`nodes`, `goldenReferences`, `stateTextKeys` and `colorTokens` keep the compiled order; `cvChecks`
+(`Bounds`, `ColorHash`) is sorted ascending by name. A change to this encoding raises
+`schemaVersion`. The emitter is `trustsc_ui_dsl_authoring::emit_screen_package_json`.
 
 ## ML model build step (ADR-017)
 

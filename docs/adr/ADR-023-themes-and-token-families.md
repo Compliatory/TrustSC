@@ -11,6 +11,10 @@ typography choices still need before they are relied on for clinical values, nor
 by either is made by amending this record. The open questions below remain to be settled before the
 parts they affect are implemented. This record makes no certification or conformance claim.
 
+Amendment (2026-12-04): the screen digest of §1 is implemented, so the statement above no longer
+covers it. TrustSC's encoding is defined in
+[build integration](../dsl/build-integration.md#compiled-screen-package-and-digest).
+
 ## Context
 
 ADR-014 gives TrustSC one table, `THEME_COLORS`, of eight colour tokens. MduX documents its own

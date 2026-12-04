@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 1,
+  "id": "NeuroSense500",
+  "surface": {
+    "width": 1920,
+    "height": 1080
+  },
+  "layout": {
+    "kind": "Vertical",
+    "spacing": 8,
+    "padding": 0
+  },
+  "nodes": [
+    {
+      "id": "topbar-background",
+      "kind": "Panel",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 64
+      },
+      "colorToken": "Theme.Colors.TopbarBackground"
+    },
+    {
+      "id": "device-title",
+      "kind": "Label",
+      "bounds": {
+        "x": 16,
+        "y": 8,
+        "width": 340,
+        "height": 48
+      },
+      "textKey": "STR-NS-TITLE",
+      "colorToken": "Theme.Colors.Title"
+    },
+    {
+      "id": "wall-clock",
+      "kind": "Clock",
+      "bounds": {
+        "x": 372,
+        "y": 8,
+        "width": 448,
+        "height": 48
+      },
+      "format": "DateTimeSeconds"
+    },
+    {
+      "id": "system-status",
+      "kind": "StatusIndicator",
+      "bounds": {
+        "x": 1552,
+        "y": 8,
+        "width": 200,
+        "height": 48
+      },
+      "requirementId": "REQ-NS-003",
+      "source": "MONITOR_STATUS",
+      "stateTextKeys": [
+        "STR-NS-NOMINAL",
+        "STR-NS-ALERT",
+        "STR-NS-FAULT"
+      ],
+      "colorTokens": [
+        "Theme.Colors.Nominal",
+        "Theme.Colors.Alert",
+        "Theme.Colors.Fault"
+      ]
+    },
+    {
+      "id": "acme-logo",
+      "kind": "Image",
+      "bounds": {
+        "x": 1768,
+        "y": 8,
+        "width": 144,
+        "height": 48
+      },
+      "imageId": "LOGO-ACME"
+    },
+    {
+      "id": "sedation-index",
+      "kind": "NumericDisplay",
+      "bounds": {
+        "x": 1392,
+        "y": 80,
+        "width": 512,
+        "height": 512
+      },
+      "requirementId": "REQ-NS-001",
+      "templateId": "TPL-SEDATION-INDEX-160",
+      "source": "SEDATION_INDEX",
+      "colorToken": "Theme.Colors.ScoreDigits"
+    },
+    {
+      "id": "patient-id-caption",
+      "kind": "Label",
+      "bounds": {
+        "x": 1392,
+        "y": 608,
+        "width": 200,
+        "height": 24
+      },
+      "textKey": "STR-NS-PATIENT-ID",
+      "colorToken": "Theme.Colors.Title"
+    },
+    {
+      "id": "patient-id-input",
+      "kind": "TextInput",
+      "bounds": {
+        "x": 1392,
+        "y": 640,
+        "width": 512,
+        "height": 48
+      },
+      "source": "PATIENT_ID",
+      "maxLength": 16,
+      "glyphSetId": "SET-ASCII-TEXT",
+      "colorToken": "Theme.Colors.Title",
+      "requirementId": "REQ-NS-005"
+    },
+    {
+      "id": "ack-button",
+      "kind": "Button",
+      "bounds": {
+        "x": 1392,
+        "y": 720,
+        "width": 240,
+        "height": 64
+      },
+      "textKey": "STR-NS-ACK",
+      "colorToken": "Theme.Colors.PrimaryAction",
+      "source": "ACK_BUTTON",
+      "requirementId": "REQ-NS-004"
+    },
+    {
+      "id": "eeg-trace-caption",
+      "kind": "Label",
+      "bounds": {
+        "x": 1392,
+        "y": 800,
+        "width": 300,
+        "height": 20
+      },
+      "textKey": "STR-NS-EEG-TRACE-CAPTION",
+      "colorToken": "Theme.Colors.Title"
+    },
+    {
+      "id": "eeg-trace",
+      "kind": "SignalTrace",
+      "bounds": {
+        "x": 1392,
+        "y": 824,
+        "width": 512,
+        "height": 224
+      },
+      "streamSource": "EEG_TRACE",
+      "colorToken": "Theme.Colors.Nominal"
+    },
+    {
+      "id": "eeg-dsa",
+      "kind": "VulkanViewport",
+      "bounds": {
+        "x": 16,
+        "y": 80,
+        "width": 1360,
+        "height": 984
+      },
+      "streamSource": "EEG_DSA"
+    }
+  ],
+  "goldenReferences": [
+    {
+      "nodeId": "device-title",
+      "bounds": {
+        "x": 16,
+        "y": 8,
+        "width": 340,
+        "height": 48
+      },
+      "textKey": "STR-NS-TITLE",
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "wall-clock",
+      "bounds": {
+        "x": 372,
+        "y": 8,
+        "width": 448,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "system-status",
+      "bounds": {
+        "x": 1552,
+        "y": 8,
+        "width": 200,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "acme-logo",
+      "bounds": {
+        "x": 1768,
+        "y": 8,
+        "width": 144,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "sedation-index",
+      "bounds": {
+        "x": 1392,
+        "y": 80,
+        "width": 512,
+        "height": 512
+      },
+      "textKey": null,
+      "colorToken": "Theme.Colors.ScoreDigits",
+      "cvChecks": [
+        "Bounds",
+        "ColorHash"
+      ]
+    },
+    {
+      "nodeId": "patient-id-caption",
+      "bounds": {
+        "x": 1392,
+        "y": 608,
+        "width": 200,
+        "height": 24
+      },
+      "textKey": "STR-NS-PATIENT-ID",
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds",
+        "ColorHash"
+      ]
+    },
+    {
+      "nodeId": "patient-id-input",
+      "bounds": {
+        "x": 1392,
+        "y": 640,
+        "width": 512,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "ack-button",
+      "bounds": {
+        "x": 1392,
+        "y": 720,
+        "width": 240,
+        "height": 64
+      },
+      "textKey": "STR-NS-ACK",
+      "colorToken": "Theme.Colors.PrimaryAction",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "eeg-trace-caption",
+      "bounds": {
+        "x": 1392,
+        "y": 800,
+        "width": 300,
+        "height": 20
+      },
+      "textKey": "STR-NS-EEG-TRACE-CAPTION",
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "eeg-trace",
+      "bounds": {
+        "x": 1392,
+        "y": 824,
+        "width": 512,
+        "height": 224
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "eeg-dsa",
+      "bounds": {
+        "x": 16,
+        "y": 80,
+        "width": 1360,
+        "height": 984
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    }
+  ]
+}

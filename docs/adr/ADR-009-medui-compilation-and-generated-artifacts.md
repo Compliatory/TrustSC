@@ -30,3 +30,11 @@ The DSL must produce evidence that can be audited, diffed, and consumed by runti
 - A broken or missing `.medui` file fails the build instead of degrading silently.
 - Runtime crates remain free of DSL parsing logic.
 - Future work may add generated C headers/tables for external safety monitors without changing the core source-of-truth model.
+
+## Amendment (2026-12-04): the compiled screen is committed evidence
+
+The generated Rust module stays build output. The compiled screen it renders is now also committed
+as `generated/screens/<screen-id>/{package.json,report.json}`, baked and verified by
+`tools/trustsc-screen-baker`, and a build whose compiled screen differs from the committed package
+fails. The encoding and digest are defined in
+[build integration](../dsl/build-integration.md#compiled-screen-package-and-digest).
