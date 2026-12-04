@@ -87,18 +87,19 @@ did not write and cannot fully audit. ADR-017 takes a different approach for Tru
   it as evidence (`generated/models/<id>/{package.json,report.json}`), byte-verified by CI. The
   demonstrator model that ships in `examples/class_c_monitor` (`generated/models/eeg-demo/`) was
   baked from openly available weights; a manufacturer's own clinically-qualified weights go
-  through the identical pipeline. **Swapping the weights changes zero lines of `trustsc-ml-runtime`
-  or application source.**
+  through the identical pipeline. **Swapping the weights changes zero lines of
+  `trustsc-ml-runtime`.** The application changes one value: the digest of the model it approves.
 - **The inference engine itself (`crates/trustsc-ml-runtime`) is from-scratch Rust**: Dense/Conv1D/
   pooling/activation kernels as plain, strictly-ordered scalar loops, `#![forbid(unsafe_code)]`,
   no SIMD, no FMA — no ONNX Runtime, PyTorch, `tract`, or other native/foreign inference stack is
   ever linked into a device crate.
 - **`Classifier1D::new()` fails closed.** Construction recomputes the package's content digest and
-  refuses a difference from the recorded one, then re-runs every host-computed golden vector and
+  refuses a difference from the recorded one or from the digest the application approves, then re-runs every host-computed golden vector and
   refuses to proceed if any output diverges bit-for-bit. The digest catches corrupted content; the
   vectors catch toolchain miscompilation and target floating-point drift on the sampled inputs.
-  Both run once, *before* the device classifies a real signal: corruption after construction and a
-  substituted self-consistent package are not detected.
+  All of this runs once, *before* the device classifies a real signal: corruption after
+  construction is not detected, and the approved digest is only as protected as the software image
+  holding it.
 
 ## The SOUP register as a worked example
 

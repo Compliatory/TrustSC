@@ -44,7 +44,10 @@ pub use trustsc_ml_authoring::{
     compile_model_package, fingerprint_weights_file, generate_golden_vectors, import_safetensors,
     pipeline_description as ml_pipeline_description,
 };
-pub use trustsc_ml_runtime::{Classifier1D, MODEL_DIGEST_MISMATCH, Prediction as MlPrediction};
+pub use trustsc_ml_runtime::{
+    Classifier1D, MODEL_DIGEST_MISMATCH, MODEL_NOT_APPROVED, ModelApproval,
+    Prediction as MlPrediction,
+};
 pub use trustsc_ml_schema::{
     DeterminismEvidence as MlDeterminismEvidence, Dtype as MlDtype, GoldenVector as MlGoldenVector,
     InputSpec as MlInputSpec, Layer as MlLayer, ModelPackage, OutputSpec as MlOutputSpec,
@@ -112,8 +115,10 @@ macro_rules! include_scenarios {
 /// (ADR-017). Requires the calling crate's `build.rs` to have run
 /// `trustsc_build::ModelPackage::new(..).compile()`. Swapping which committed
 /// `generated/models/<id>/package.json` that build step points at — Hugging Face demonstrator
-/// weights vs. a manufacturer's own clinically-qualified weights — changes zero application
-/// source; this macro brings in whichever package was baked.
+/// weights vs. a manufacturer's own clinically-qualified weights — changes no code; this macro
+/// brings in whichever package was baked. The application changes one value, the
+/// [`ModelApproval`] it passes to [`Classifier1D::new`], and a package it has not approved is
+/// refused.
 #[macro_export]
 macro_rules! include_model {
     () => {

@@ -8,13 +8,15 @@
 use std::collections::BTreeSet;
 
 use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty};
-pub use trustsc_ml_static::Dtype;
+pub use trustsc_ml_static::{Dtype, ModelApproval};
 use trustsc_ml_static::{
     ModelContent, StaticGoldenVector, StaticLayer, StaticTensor, content_sha256, digest_matches,
 };
 
 /// The code of the error refusing a package whose content does not have its recorded digest.
 pub const MODEL_DIGEST_MISMATCH: &str = "ModelDigestMismatch";
+/// The code of the error refusing an intact package that is not the one the application approved.
+pub const MODEL_NOT_APPROVED: &str = "ModelNotApproved";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InputSpec {
@@ -289,7 +291,29 @@ impl ModelPackage {
     /// [`MODEL_DIGEST_MISMATCH`]. Not part of `validate()`, which the compiler applies to a draft
     /// that has no digest yet.
     pub fn verify_content(&self) -> TrustScResult<()> {
-        if digest_matches(&self.content_sha256(), &self.evidence.package_sha256) {
+        self.verify_digest(&self.content_sha256())
+    }
+
+    /// [`verify_content`](Self::verify_content), then refuses content that is not the approved
+    /// one, with the code [`MODEL_NOT_APPROVED`]. The digest is computed once.
+    pub fn verify_approved(&self, approved: ModelApproval) -> TrustScResult<()> {
+        let digest = self.content_sha256();
+        self.verify_digest(&digest)?;
+        if digest == approved.sha256 {
+            Ok(())
+        } else {
+            Err(ValidationError::with_code(
+                MODEL_NOT_APPROVED,
+                format!(
+                    "model {} is not the package the application approved",
+                    self.model_id
+                ),
+            ))
+        }
+    }
+
+    fn verify_digest(&self, digest: &[u8; 32]) -> TrustScResult<()> {
+        if digest_matches(digest, &self.evidence.package_sha256) {
             Ok(())
         } else {
             Err(ValidationError::with_code(

@@ -220,24 +220,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
     // Phase 1 (Hugging Face-style demonstrator) points this at generated/models/eeg-demo/package.json;
     // Phase 2 (production) repoints it at a manufacturer's own clinically-qualified weights baked
-    // by the same tools/trustsc-ml-baker pipeline — zero change below this line (ADR-017 §2).
+    // by the same tools/trustsc-ml-baker pipeline; the application then approves it by its digest
+    // (APPROVED_MODEL in src/app_logic.rs, ADR-017).
     trustsc_build::ModelPackage::new("../../generated/models/eeg-demo/package.json").compile()?;
     trustsc_build::ScenarioSet::new("verify/scenarios").compile()
 }
 ```
 
-**`src/app_logic.rs`** (188 lines total; the realtime closure below is the flagship
+**`src/app_logic.rs`** (215 lines total; the realtime closure below is the flagship
 demonstration of the "weights are data" story) — `MODEL` is whatever
 `generated/models/eeg-demo/package.json` the build compiled in. Swap that one committed file for
 a manufacturer's own clinically-qualified weights, baked by the exact same `tools/trustsc-ml-baker`
-pipeline, and every line of application code stays unchanged:
+pipeline, and the only application line to change is the approved digest. `Classifier1D::new`
+refuses any other package, so a model never changes without someone approving it:
 
 ```rust
 static MODEL: LazyLock<trustsc::ModelPackage> = LazyLock::new(crate::medui_model::model);
 
+// The `package_sha256` of the reviewed package, typed into the source; never read from MODEL.
+const APPROVED_MODEL: ModelApproval =
+    ModelApproval::from_hex("12327a26e41c8459435d30680b48bc6fcdc8150a419d22f3ed3b86dfe873cc50")
+        .expect("64 lowercase hexadecimal digits");
+
 // ... inside AppLogic::into_closures(), built once (not per frame):
-let classifier = Classifier1D::<CLASSIFIER_MAX_UNITS, CLASSIFIER_MAX_OUT>::new(&MODEL)
-    .expect("baked eeg-demo model should pass its digest check and golden self-test (ADR-017)");
+let classifier = Classifier1D::<CLASSIFIER_MAX_UNITS, CLASSIFIER_MAX_OUT>::new(&MODEL, APPROVED_MODEL)
+    .expect("the approved eeg-demo model should pass its checks and golden self-test (ADR-017)");
 
 let realtime = move |frame: &mut FrameInputs| {
     let (row, raw) = simulator.tick();

@@ -91,6 +91,10 @@ to machine-learning inference.
 > construction, brings `sha2` into the device path and removes the runtime's unchecked constructor.
 > It supersedes the statements above and in the #94 amendment that the weights are not checked.
 
+> **Amended 2026-12-04 (#182).** The last amendment below makes the application state the model it
+> approves. It supersedes "zero change to application source" in point 2 and in the consequences,
+> and the statement of the #169 amendment that the application states no expected digest.
+
 ## Amendment 2026-12-04: a model path for targets with no allocator (#94)
 
 The generated `ModelPackage` of point 2 is built from `Vec` and `String` at every start, which a
@@ -164,3 +168,43 @@ bits of `eeg-demo` in turn and requires the typed refusal on both paths, with no
 static one; it also requires the heap and static forms to have the same digest. CI builds
 `trustsc-ml-static` for `thumbv7em-none-eabi`. The time of the check has not been measured on a
 target.
+
+## Amendment 2026-12-04: the application pins the approved model (#182)
+
+The check of #169 compares a package with the digest the package itself records, so another
+self-consistent package, or content and digest changed together, was accepted.
+
+- **Approval.** `ModelApproval { sha256 }`, defined in `trustsc-ml-static` (`no_std`, no
+  allocation), names the one accepted model by the content digest defined above. It plays the part
+  of the screen's package approvals (ADR-010), with one difference: a screen's approvals are
+  generated when it is compiled and committed in its package, whereas a model's is written by hand
+  in the application's source. Generating it from the `package.json` the build embeds would approve
+  whatever that file holds.
+- **Required.** `Classifier1D::new(package, approved)` and
+  `StaticClassifier1D::new(validated, approved, exp)` take it; there is no constructor without it.
+  This breaks source compatibility.
+- **Refusal.** The recorded digest is checked first, as before. Intact content whose digest is not
+  the approved one is then refused, before the self-test: `ModelError::NotApproved` on the static
+  path, a `ValidationError` coded `ModelNotApproved` on the heap path. The digest is computed once.
+- **Change control.** Point 2 still holds for the runtime and the application's code, but replacing
+  the model now requires changing the approved digest in the application's source, which is
+  intended: it makes a model change a reviewed change of the application. The digest also covers
+  the toolchain id and the recipe and weights-source digests, so any re-bake that changes one of
+  them needs a new approval.
+
+With the approval held apart from the package, a substituted package and content changed together
+with its recorded digest are now refused at construction. Still not detected:
+
+- a change to the package's memory after construction, to the classifier (which holds no copy of
+  the digest to compare again), its stack buffers, the input samples, the code or the platform's
+  `exp` outside the golden inputs. There is no periodic check, for the reasons given under #169;
+- the approval changed together with the package, by anyone who can change the software image:
+  digest and approval are unkeyed and nothing here authenticates the image;
+- an application that derives the approval from the package it loads, for instance from its
+  `evidence.package_sha256`. The type cannot prevent this; it is for review to refuse;
+- a wrong or unqualified model that was approved as intended.
+
+Evidence: unit tests of `trustsc-ml-static` and `trustsc-ml-runtime`, and
+`tools/trustsc-alloc-check/tests/static_model.rs`, which require a resealed, structurally valid
+package to be refused as not approved on both paths, with no allocation on the static one.
+`examples/class_c_monitor` pins `eeg-demo`.

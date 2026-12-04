@@ -147,7 +147,10 @@ already-baked-and-verified `generated/models/<id>/package.json` (produced by `to
 from a recipe — never from a raw Hugging Face download at build time) and transcribes it into a
 generated `$OUT_DIR/trustsc_ml_model.rs`. Swapping which `package.json` this points at — a Hugging
 Face demonstrator vs. a manufacturer's own clinically-qualified weights, both baked by the
-identical pipeline — is the entire "weights are data" story: zero application source changes.
+identical pipeline — is the "weights are data" story: no application code changes. The
+application does state which package it approves, as a `trustsc::ModelApproval` written in its own
+source and required by `Classifier1D::new`; the build does not generate it, and any other package is
+refused ([ADR-017](../adr/ADR-017-zero-soup-ml-inference-pipeline.md), amendment of #182).
 
 ## Checking a `.medui` file without building
 

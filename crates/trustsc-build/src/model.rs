@@ -2,9 +2,11 @@
 //! (`generated/models/<id>/package.json`, ADR-017) as generated Rust source — the "weights are
 //! data" mechanism: swapping which `package.json` a `ModelPackage::new(..).compile()` call
 //! points at (Hugging Face demonstrator vs. a manufacturer's own clinically-qualified
-//! production weights) changes zero application source, the same doctrine `MeduiScreen`
+//! production weights) changes no application code, the same doctrine `MeduiScreen`
 //! applies to `.medui` files and the facade's own `build.rs` applies to the standard text/image
-//! packages.
+//! packages. The application does state which package it approves (`trustsc::ModelApproval`),
+//! in its own source; this build step deliberately does not generate that value from the file it
+//! embeds.
 //!
 //! ```no_run
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {

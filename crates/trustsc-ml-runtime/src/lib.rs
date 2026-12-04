@@ -12,10 +12,10 @@
 
 use trustsc_core::{TrustScResult, Validates, ValidationError};
 use trustsc_ml_schema::{Layer, ModelPackage};
-pub use trustsc_ml_schema::MODEL_DIGEST_MISMATCH;
+pub use trustsc_ml_schema::{MODEL_DIGEST_MISMATCH, MODEL_NOT_APPROVED};
 use trustsc_ml_static::forward;
 pub use trustsc_ml_static::{
-    Exp, ModelError, Prediction, StaticClassifier1D, StaticModelPackage, ValidatedModelPackage,
+    Exp, ModelApproval, ModelError, Prediction, StaticClassifier1D, StaticModelPackage, ValidatedModelPackage,
 };
 
 /// Borrows an immutable, validated [`ModelPackage`] and runs bounded, allocation-free
@@ -29,14 +29,15 @@ pub struct Classifier1D<'a, const MAX_UNITS: usize, const MAX_OUT: usize> {
 impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> Classifier1D<'a, MAX_UNITS, MAX_OUT> {
     /// Validates the package, checks every intermediate activation and the output class count
     /// fit within `MAX_UNITS`/`MAX_OUT`, recomputes the content digest and refuses a package
-    /// that does not have the recorded one ([`MODEL_DIGEST_MISMATCH`]), then re-runs every baked
+    /// that does not have the recorded one ([`MODEL_DIGEST_MISMATCH`]) or whose content is not the
+    /// one `approved` names ([`MODEL_NOT_APPROVED`]), then re-runs every baked
     /// golden vector and fails closed (returns an error) if the runtime's bit-exact output
     /// diverges from the host-recorded expectation (ADR-017 §4). This is the ML analogue of
     /// `TextRuntime::new()` validating a text package once at startup.
     ///
     /// This is the only constructor. The classifier borrows the package, so safe code cannot
     /// change it while the classifier lives; corruption of its memory is not detected.
-    pub fn new(package: &'a ModelPackage) -> TrustScResult<Self> {
+    pub fn new(package: &'a ModelPackage, approved: ModelApproval) -> TrustScResult<Self> {
         package.validate()?;
 
         let required_units = package.max_layer_units()?;
@@ -54,7 +55,7 @@ impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> Classifier1D<'a, MAX_UNIT
             )));
         }
 
-        package.verify_content()?;
+        package.verify_approved(approved)?;
 
         let runtime = Self { package };
         runtime.run_golden_self_test()?;
@@ -130,6 +131,14 @@ mod tests {
             .collect();
     }
 
+    /// Approves whatever the fixture holds, for the tests about the other checks. An application
+    /// writes the digest into its source instead.
+    fn itself(package: &ModelPackage) -> ModelApproval {
+        ModelApproval {
+            sha256: package.content_sha256(),
+        }
+    }
+
     /// Dense(4->2) + Softmax classifier with weights chosen so class 1 wins whenever the sum
     /// of the four inputs is positive: hand-computable expected values for the golden test.
     fn mlp_package() -> ModelPackage {
@@ -184,7 +193,7 @@ mod tests {
     #[test]
     fn constructs_and_predicts_with_bit_exact_golden_self_test() {
         let package = mlp_package();
-        let runtime = Classifier1D::<8, 4>::new(&package).expect("golden self-test should pass");
+        let runtime = Classifier1D::<8, 4>::new(&package, itself(&package)).expect("golden self-test should pass");
 
         let prediction = runtime
             .predict(&[1.0, 1.0, 1.0, 1.0])
@@ -196,7 +205,7 @@ mod tests {
     #[test]
     fn rejects_wrong_input_length() {
         let package = mlp_package();
-        let runtime = Classifier1D::<8, 4>::new(&package).unwrap();
+        let runtime = Classifier1D::<8, 4>::new(&package, itself(&package)).unwrap();
         let error = runtime.predict(&[0.0, 0.0]).expect_err("wrong length");
         assert!(error.to_string().contains("does not match"));
     }
@@ -204,14 +213,14 @@ mod tests {
     #[test]
     fn rejects_max_units_too_small() {
         let package = mlp_package();
-        let error = Classifier1D::<2, 4>::new(&package).expect_err("buffer too small");
+        let error = Classifier1D::<2, 4>::new(&package, itself(&package)).expect_err("buffer too small");
         assert!(error.to_string().contains("MAX_UNITS"));
     }
 
     #[test]
     fn rejects_max_out_too_small() {
         let package = mlp_package();
-        let error = Classifier1D::<8, 1>::new(&package).expect_err("MAX_OUT too small");
+        let error = Classifier1D::<8, 1>::new(&package, itself(&package)).expect_err("MAX_OUT too small");
         assert!(error.to_string().contains("MAX_OUT"));
     }
 
@@ -220,7 +229,7 @@ mod tests {
         let mut package = mlp_package();
         package.golden_vectors[0].expected = vec![0.9, 0.1]; // wrong on purpose
         seal(&mut package);
-        let error = Classifier1D::<8, 4>::new(&package).expect_err("divergent golden vector");
+        let error = Classifier1D::<8, 4>::new(&package, itself(&package)).expect_err("divergent golden vector");
         assert!(error.to_string().contains("fail-closed"));
     }
 
@@ -229,14 +238,30 @@ mod tests {
         let mut package = mlp_package();
         // A weight the all-zero golden input cannot observe.
         package.tensors[0].data[0] = 1.0;
-        let error = Classifier1D::<8, 4>::new(&package).expect_err("changed content");
+        let error = Classifier1D::<8, 4>::new(&package, itself(&package)).expect_err("changed content");
+        assert_eq!(error.code(), Some(MODEL_DIGEST_MISMATCH));
+    }
+
+    #[test]
+    fn refuses_a_self_consistent_package_that_is_not_the_approved_one() {
+        let approved = itself(&mlp_package());
+        let mut other = mlp_package();
+        // A weight the all-zero golden input cannot observe, resealed.
+        other.tensors[0].data[0] = 1.0;
+        seal(&mut other);
+        let error = Classifier1D::<8, 4>::new(&other, approved).expect_err("substituted package");
+        assert_eq!(error.code(), Some(MODEL_NOT_APPROVED));
+
+        // Changed content under the old recorded digest stays reported as corruption.
+        other.evidence = mlp_package().evidence;
+        let error = Classifier1D::<8, 4>::new(&other, approved).expect_err("changed content");
         assert_eq!(error.code(), Some(MODEL_DIGEST_MISMATCH));
     }
 
     #[test]
     fn repeated_predict_calls_are_bit_exact() {
         let package = mlp_package();
-        let runtime = Classifier1D::<8, 4>::new(&package).unwrap();
+        let runtime = Classifier1D::<8, 4>::new(&package, itself(&package)).unwrap();
         let a = runtime.predict(&[0.3, -0.1, 0.7, 0.2]).unwrap();
         let b = runtime.predict(&[0.3, -0.1, 0.7, 0.2]).unwrap();
         assert_eq!(a.scores[0].to_bits(), b.scores[0].to_bits());
@@ -319,7 +344,7 @@ mod tests {
         });
         seal(&mut package);
 
-        let runtime = Classifier1D::<8, 4>::new(&package).expect("self-test should pass");
+        let runtime = Classifier1D::<8, 4>::new(&package, itself(&package)).expect("self-test should pass");
         let prediction = runtime.predict(&input).unwrap();
         assert_eq!(prediction.scores()[0], expected_pool[0]);
         assert_eq!(prediction.scores()[1], expected_pool[2]);
