@@ -18,8 +18,8 @@
       "name": "entity.other.attribute-name.medui"
     },
     {
-      "match": "(?<=\\b(?:align|distribute|valign):\\s)(?:Start|Center|End|SpaceBetween|Top|Bottom)\\b",
-      "name": "constant.language.alignment.medui"
+      "match": "\\b(Bounds|ColorHash|NoOp|TriggerHalt|TimeSeconds|DateTimeSeconds|AsciiText|Start|Center|End|SpaceBetween|Top|Bottom)\\b",
+      "name": "constant.language.medui"
     },
     {
       "match": "\\b\\d+px\\b|Fill",

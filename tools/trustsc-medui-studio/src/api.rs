@@ -716,6 +716,21 @@ async fn create_proposal(
 mod tests {
     use std::path::{Path, PathBuf};
 
+    /// The palette's widgets come from `widget_catalog()`; the closed sets the inspector offers are
+    /// written in the frontend, so they are compared with the compiler's tables here.
+    #[test]
+    fn the_inspector_offers_exactly_the_compiler_closed_sets() {
+        let inspector = include_str!("../frontend/src/inspector.ts");
+        for (key, members) in trustsc_ui_dsl_authoring::named_values() {
+            if !["charset", "cv_check", "format", "on_press"].contains(&key) {
+                continue;
+            }
+            let quoted: Vec<_> = members.iter().map(|member| format!("\"{member}\"")).collect();
+            let list = format!("[{}]", quoted.join(", "));
+            assert!(inspector.contains(&list), "inspector.ts does not offer {key} as {list}");
+        }
+    }
+
     use axum::body::{Body, to_bytes};
     use axum::http::{Request as HttpRequest, StatusCode};
     use serde_json::{Value, json};

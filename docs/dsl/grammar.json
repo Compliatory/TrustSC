@@ -1,0 +1,1197 @@
+{
+  "components": [
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Pixels",
+          "name": "spacing",
+          "required": false,
+          "summary": "The gap between neighbouring children."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "background",
+          "required": false,
+          "summary": "The token of a panel drawn under the children."
+        }
+      ],
+      "name": "Row",
+      "summary": "A horizontal container resolved at compile time."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": true,
+          "summary": "The requirement the node traces to."
+        },
+        {
+          "domain": "TextKey",
+          "name": "label",
+          "required": true,
+          "summary": "The approved text of the caption."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "color",
+          "required": true,
+          "summary": "The theme token the component is drawn with."
+        },
+        {
+          "domain": "SystemEventName",
+          "name": "on_press",
+          "required": true,
+          "summary": "The system event a press raises."
+        }
+      ],
+      "name": "CriticalButton",
+      "summary": "A framework-governed button raising a predefined SystemEvent (ADR-015)."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "String",
+          "name": "stream_source",
+          "required": true,
+          "summary": "The name of the realtime stream shown."
+        }
+      ],
+      "name": "VulkanViewport",
+      "summary": "A reserved region for direct 3D/spectral imaging output."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "String",
+          "name": "stream_source",
+          "required": true,
+          "summary": "The name of the realtime stream shown."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "color",
+          "required": true,
+          "summary": "The theme token the component is drawn with."
+        }
+      ],
+      "name": "SignalTrace",
+      "summary": "A scrolling 2D amplitude trace for a single-channel physiological signal (ADR-018)."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "TextKey",
+          "name": "text",
+          "required": true,
+          "summary": "The approved text shown."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "color",
+          "required": true,
+          "summary": "The theme token the component is drawn with."
+        }
+      ],
+      "name": "Label",
+      "summary": "Static approved text with no interaction and no requirement."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "ClockFormatName",
+          "name": "format",
+          "required": true,
+          "summary": "The wall-clock format."
+        }
+      ],
+      "name": "Clock",
+      "summary": "Wall-clock date/time fed by the platform adapter."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": true,
+          "summary": "The requirement the node traces to."
+        },
+        {
+          "domain": "String",
+          "name": "template",
+          "required": true,
+          "summary": "The id of an approved numeric template."
+        },
+        {
+          "domain": "String",
+          "name": "source",
+          "required": true,
+          "summary": "The name of the data or event source."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "color",
+          "required": true,
+          "summary": "The theme token the component is drawn with."
+        }
+      ],
+      "name": "NumericDisplay",
+      "summary": "A live numeric value bound to an approved NumericTemplate and a realtime data source."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": true,
+          "summary": "The requirement the node traces to."
+        },
+        {
+          "domain": "String",
+          "name": "source",
+          "required": true,
+          "summary": "The name of the data or event source."
+        },
+        {
+          "domain": "TextKeyList",
+          "name": "states",
+          "required": true,
+          "summary": "The approved text of each state, selected by index."
+        },
+        {
+          "domain": "ColorTokenList",
+          "name": "colors",
+          "required": false,
+          "summary": "One theme token per state."
+        }
+      ],
+      "name": "StatusIndicator",
+      "summary": "An enumerated device-state display selected by index at runtime."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "ImageRef",
+          "name": "source",
+          "required": true,
+          "summary": "The approved image shown."
+        }
+      ],
+      "name": "Image",
+      "summary": "A governed raster image rendered at its baked intrinsic size only (ADR-014)."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": false,
+          "summary": "The requirement the node traces to."
+        },
+        {
+          "domain": "TextKey",
+          "name": "label",
+          "required": true,
+          "summary": "The approved text of the caption."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "color",
+          "required": true,
+          "summary": "The theme token the component is drawn with."
+        },
+        {
+          "domain": "String",
+          "name": "source",
+          "required": true,
+          "summary": "The name of the data or event source."
+        }
+      ],
+      "name": "Button",
+      "summary": "An application-semantic interactive button delivering a ButtonPressed{source} event (ADR-015)."
+    },
+    {
+      "contract": "pinned",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Point",
+          "name": "position",
+          "required": false,
+          "summary": "Absolute screen coordinates; takes the node out of flow."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": false,
+          "summary": "The requirement the node traces to."
+        },
+        {
+          "domain": "String",
+          "name": "source",
+          "required": true,
+          "summary": "The name of the data or event source."
+        },
+        {
+          "domain": "CharacterCount",
+          "name": "max_length",
+          "required": true,
+          "summary": "The longest entry, in characters."
+        },
+        {
+          "domain": "CharsetName",
+          "name": "charset",
+          "required": false,
+          "summary": "The approved characters an entry may hold."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "color",
+          "required": true,
+          "summary": "The theme token the component is drawn with."
+        }
+      ],
+      "name": "TextInput",
+      "summary": "An operator-editable, controlled-component text field over a baked approved charset (ADR-015)."
+    },
+    {
+      "contract": "local-extension",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Pixels",
+          "name": "spacing",
+          "required": false,
+          "summary": "The gap between neighbouring children."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "background",
+          "required": false,
+          "summary": "The token of a panel drawn under the children."
+        },
+        {
+          "domain": "AlignName",
+          "name": "align",
+          "required": false,
+          "summary": "Horizontal placement of the content in the space offered."
+        },
+        {
+          "domain": "DistributeName",
+          "name": "distribute",
+          "required": false,
+          "summary": "Placement of the free vertical space."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": false,
+          "summary": "The requirement the node traces to."
+        }
+      ],
+      "name": "Column",
+      "summary": "A vertical container resolved at compile time (local extension, ADR-029)."
+    },
+    {
+      "contract": "local-extension",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "Number",
+          "name": "columns",
+          "required": true,
+          "summary": "The number of equal columns."
+        },
+        {
+          "domain": "Pixels",
+          "name": "spacing",
+          "required": false,
+          "summary": "The gap between neighbouring children."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "background",
+          "required": false,
+          "summary": "The token of a panel drawn under the children."
+        },
+        {
+          "domain": "AlignName",
+          "name": "align",
+          "required": false,
+          "summary": "Horizontal placement of the content in the space offered."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": false,
+          "summary": "The requirement the node traces to."
+        }
+      ],
+      "name": "Grid",
+      "summary": "A container of equal cells filled row by row (local extension, ADR-029)."
+    },
+    {
+      "contract": "local-extension",
+      "fields": [
+        {
+          "domain": "Identifier",
+          "name": "id",
+          "required": true,
+          "summary": "The node id, unique in the compiled screen."
+        },
+        {
+          "domain": "Size",
+          "name": "width",
+          "required": true,
+          "summary": "The width of the box."
+        },
+        {
+          "domain": "Size",
+          "name": "height",
+          "required": true,
+          "summary": "The height of the box."
+        },
+        {
+          "domain": "ColorToken",
+          "name": "background",
+          "required": false,
+          "summary": "The token of a panel drawn under the children."
+        },
+        {
+          "domain": "AlignName",
+          "name": "align",
+          "required": false,
+          "summary": "Horizontal placement of the content in the space offered."
+        },
+        {
+          "domain": "VerticalAlignName",
+          "name": "valign",
+          "required": false,
+          "summary": "Vertical placement of the children."
+        },
+        {
+          "domain": "String",
+          "name": "requirement",
+          "required": false,
+          "summary": "The requirement the node traces to."
+        }
+      ],
+      "name": "Overlay",
+      "summary": "A container whose children are painted over one another (local extension, ADR-029)."
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "MEDUI-E003",
+      "fixHint": "Check that the path given to the compiler exists and is a readable file.",
+      "severity": "error",
+      "summary": "The .medui source cannot be read."
+    },
+    {
+      "code": "MEDUI-E004",
+      "fixHint": "Save the file again with UTF-8 encoding.",
+      "severity": "error",
+      "summary": "The source is not valid UTF-8."
+    },
+    {
+      "code": "MEDUI-E010",
+      "fixHint": "Rewrite the construct at the reported position as one of the grammar's productions, with every block closed and at most four containers enclosing each other.",
+      "severity": "error",
+      "summary": "The source does not follow the line-oriented syntax."
+    },
+    {
+      "code": "MEDUI-E011",
+      "fixHint": "Use one of the component names listed in the grammar.",
+      "severity": "error",
+      "summary": "A block names a component that the dictionary does not contain."
+    },
+    {
+      "code": "MEDUI-E012",
+      "fixHint": "Add the field, CV check, background or child that the message names.",
+      "severity": "error",
+      "summary": "A construct omits something it must declare."
+    },
+    {
+      "code": "MEDUI-E013",
+      "fixHint": "Remove the field or correct its spelling to one listed for that component.",
+      "severity": "error",
+      "summary": "A construct declares a field that its dictionary entry does not define."
+    },
+    {
+      "code": "MEDUI-E014",
+      "fixHint": "Rename one of the nodes, remembering that a container background takes the id <container>-background.",
+      "severity": "error",
+      "summary": "Two compiled nodes have the same id."
+    },
+    {
+      "code": "MEDUI-E015",
+      "fixHint": "Move the inner Row's children into the outer Row, or move the inner Row out so that no Row encloses it.",
+      "severity": "error",
+      "summary": "A Row is nested inside another Row."
+    },
+    {
+      "code": "MEDUI-E016",
+      "fixHint": "Remove on_press from a Button or TextInput, remove the annotation from a Row, or use a Vertical screen layout for containers.",
+      "severity": "error",
+      "summary": "A construct is used where the language forbids it."
+    },
+    {
+      "code": "MEDUI-E017",
+      "fixHint": "Replace the string with t(\"KEY\") naming an approved text key.",
+      "severity": "error",
+      "summary": "A literal string stands where a text key is required."
+    },
+    {
+      "code": "MEDUI-E030",
+      "fixHint": "Use one of the theme tokens listed in the grammar.",
+      "severity": "error",
+      "summary": "A colour token is not in the theme table."
+    },
+    {
+      "code": "MEDUI-E031",
+      "fixHint": "Correct the key or add the string to the font recipe and bake the package again.",
+      "severity": "error",
+      "summary": "A text key is not in the approved text package."
+    },
+    {
+      "code": "MEDUI-E032",
+      "fixHint": "Add the missing locale's string to the font recipe and bake the package again.",
+      "severity": "error",
+      "summary": "A text key lacks an approved string or run in a locale of the package."
+    },
+    {
+      "code": "MEDUI-E033",
+      "fixHint": "Write the value in the form of the field's domain as listed in the grammar.",
+      "severity": "error",
+      "summary": "A field value is of the wrong kind."
+    },
+    {
+      "code": "MEDUI-E034",
+      "fixHint": "Use one of the members the grammar lists for that field.",
+      "severity": "error",
+      "summary": "A named value is outside the closed set of its field."
+    },
+    {
+      "code": "MEDUI-E035",
+      "fixHint": "Name an image or numeric template that the build provides, and supply the package that defines it.",
+      "severity": "error",
+      "summary": "An image or template reference does not resolve to a usable baked package."
+    },
+    {
+      "code": "MEDUI-E050",
+      "fixHint": "Enlarge the node, or shorten the longest translation or the maximum length.",
+      "severity": "error",
+      "summary": "Content does not fit its box in the worst approved case."
+    },
+    {
+      "code": "MEDUI-E051",
+      "fixHint": "Shrink or move the node so it stays inside its parent without overlapping, or place the two in different children of an Overlay.",
+      "severity": "error",
+      "summary": "A node does not fit its container or overlaps another node."
+    },
+    {
+      "code": "MEDUI-E052",
+      "fixHint": "Reduce the sizes, spacing, padding or position so the node stays inside the surface.",
+      "severity": "error",
+      "summary": "Resolved geometry leaves the screen surface."
+    },
+    {
+      "code": "MEDUI-E053",
+      "fixHint": "Use an approved charset or format whose characters are all in the baked glyph set.",
+      "severity": "error",
+      "summary": "Dynamic text could contain a character outside its approved charset."
+    },
+    {
+      "code": "MEDUI-E054",
+      "fixHint": "Give the node pixel width and height, or remove position.",
+      "severity": "error",
+      "summary": "A positioned node has Fill for a dimension."
+    },
+    {
+      "code": "MEDUI-E070",
+      "fixHint": "Add a requirement field or remove the @safety_critical annotation.",
+      "severity": "error",
+      "summary": "A safety-critical node has no requirement."
+    },
+    {
+      "code": "MEDUI-E071",
+      "fixHint": "Use Bounds, or ColorHash only on a node that supports it.",
+      "severity": "error",
+      "summary": "A CV check is unknown or not available for the node."
+    },
+    {
+      "code": "TRUSTSC-X001",
+      "fixHint": "Declare the layout as Vertical or Horizontal.",
+      "severity": "error",
+      "summary": "The screen layout kind is not supported."
+    },
+    {
+      "code": "TRUSTSC-X002",
+      "fixHint": "Remove the duplicate definition so exactly one display package provides the template.",
+      "severity": "error",
+      "summary": "A numeric template is defined by more than one display package."
+    },
+    {
+      "code": "TRUSTSC-X003",
+      "fixHint": "Set width and height to the intrinsic size of the image.",
+      "severity": "error",
+      "summary": "An Image node differs in size from its baked image."
+    },
+    {
+      "code": "TRUSTSC-X004",
+      "fixHint": "Give one colour per state or omit colors.",
+      "severity": "error",
+      "summary": "A StatusIndicator has a different number of states and colors."
+    },
+    {
+      "code": "TRUSTSC-X005",
+      "fixHint": "Make the surface configured in build.rs equal the screen's surface declaration, both non-zero.",
+      "severity": "error",
+      "summary": "The build surface is empty or differs from the screen's declaration."
+    },
+    {
+      "code": "TRUSTSC-X006",
+      "fixHint": "Bake the named package again from its recipe and pass it to the compiler.",
+      "severity": "error",
+      "summary": "A baked package the compiler needs is missing, incomplete or inconsistent."
+    },
+    {
+      "code": "TRUSTSC-X007",
+      "fixHint": "Check that the output directory exists or can be created and is writable.",
+      "severity": "error",
+      "summary": "The generated module cannot be written."
+    },
+    {
+      "code": "TRUSTSC-X008",
+      "fixHint": "Move or resize the later node so that it does not touch the verified one.",
+      "severity": "error",
+      "summary": "A later node covers a node that has a golden reference."
+    }
+  ],
+  "fieldDomains": [
+    {
+      "form": "an unquoted name of ASCII letters, digits, '_' and '-'",
+      "name": "Identifier"
+    },
+    {
+      "form": "Npx with N from 1 to 65535, or Fill",
+      "name": "Size"
+    },
+    {
+      "form": "Npx with N from 0 to 65535",
+      "name": "Pixels"
+    },
+    {
+      "form": "Xpx, Ypx with X and Y from 0 to 65535",
+      "name": "Point"
+    },
+    {
+      "form": "an integer from 1 to 9223372036854775807",
+      "name": "Number"
+    },
+    {
+      "form": "an integer from 1 to 65535",
+      "name": "CharacterCount"
+    },
+    {
+      "form": "a non-empty quoted string",
+      "name": "String"
+    },
+    {
+      "form": "t(\"STR-KEY\")",
+      "name": "TextKey"
+    },
+    {
+      "form": "a non-empty list [t(\"STR-KEY\"), ...]",
+      "name": "TextKeyList"
+    },
+    {
+      "form": "a member of themeTokens",
+      "name": "ColorToken"
+    },
+    {
+      "form": "a non-empty list [Theme.Colors.<Token>, ...]",
+      "name": "ColorTokenList"
+    },
+    {
+      "form": "img(\"IMAGE-ID\")",
+      "name": "ImageRef"
+    },
+    {
+      "form": "a member of namedValues.on_press",
+      "name": "SystemEventName"
+    },
+    {
+      "form": "a member of namedValues.format",
+      "name": "ClockFormatName"
+    },
+    {
+      "form": "a member of namedValues.charset",
+      "name": "CharsetName"
+    },
+    {
+      "form": "a member of namedValues.align",
+      "name": "AlignName"
+    },
+    {
+      "form": "a member of namedValues.distribute",
+      "name": "DistributeName"
+    },
+    {
+      "form": "a member of namedValues.valign",
+      "name": "VerticalAlignName"
+    }
+  ],
+  "language": {
+    "comment": {
+      "line": "//",
+      "placement": "at the start of a line only"
+    },
+    "fileExtension": ".medui",
+    "name": "medui"
+  },
+  "namedValues": {
+    "align": [
+      "Start",
+      "Center",
+      "End"
+    ],
+    "charset": [
+      "AsciiText"
+    ],
+    "cv_check": [
+      "Bounds",
+      "ColorHash"
+    ],
+    "distribute": [
+      "Start",
+      "Center",
+      "End",
+      "SpaceBetween"
+    ],
+    "format": [
+      "TimeSeconds",
+      "DateTimeSeconds"
+    ],
+    "layout": [
+      "Vertical",
+      "Horizontal"
+    ],
+    "on_press": [
+      "NoOp",
+      "TriggerHalt"
+    ],
+    "valign": [
+      "Top",
+      "Center",
+      "Bottom"
+    ]
+  },
+  "productions": [
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+      ],
+      "name": "screen",
+      "note": "A file is one screen with at least one node. There are no loops, conditionals, recursion or scripts.",
+      "rejects": [
+        {
+          "code": "MEDUI-E012",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n}\n"
+        }
+      ],
+      "rule": "screen = \"Screen\" identifier \"{\" newline layout [ surface ] node { node } \"}\" ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Horizontal { spacing: 8px; padding: 4px; }\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+      ],
+      "name": "layout",
+      "note": "The second line of the screen, written on one line. layout-name is a member of namedValues.layout.",
+      "rejects": [
+        {
+          "code": "TRUSTSC-X001",
+          "source": "Screen Example {\n    layout: Diagonal { spacing: 0px; padding: 0px; }\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+        }
+      ],
+      "rule": "layout = \"layout\" \":\" layout-name \"{\" \"spacing\" \":\" pixels \";\" \"padding\" \":\" pixels \";\" \"}\" newline ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    surface: 800px, 480px;\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+      ],
+      "name": "surface",
+      "note": "Optional, immediately after the layout line. Pins the surface the screen is compiled for. Width and height are from 1 to 65535.",
+      "rejects": [
+        {
+          "code": "MEDUI-E033",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    surface: 800pt, 480px;\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+        }
+      ],
+      "rule": "surface = \"surface\" \":\" pixels \",\" pixels \";\" newline ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    @safety_critical(cv_check: [Bounds])\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+      ],
+      "name": "node",
+      "note": "Annotations apply to the next node only; several add up.",
+      "rejects": [
+        {
+          "code": "MEDUI-E010",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n    @safety_critical(cv_check: [Bounds])\n}\n"
+        }
+      ],
+      "rule": "node = { annotation newline } ( component | container ) ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    @safety_critical(cv_check: [Bounds, ColorHash])\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+      ],
+      "name": "annotation",
+      "note": "cv-check is a member of namedValues.cv_check. A Row cannot be annotated.",
+      "rejects": [
+        {
+          "code": "MEDUI-E071",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    @safety_critical(cv_check: [Pixels])\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
+        }
+      ],
+      "rule": "annotation = \"@safety_critical\" \"(\" \"cv_check\" \":\" \"[\" cv-check { \",\" cv-check } \"]\" \")\" ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Clock {\n        id: now;\n        width: 200px;\n        height: 20px;\n        format: TimeSeconds;\n    }\n}\n"
+      ],
+      "name": "component",
+      "note": "A leaf: it takes no children. component-name and its fields are listed in components.",
+      "rejects": [
+        {
+          "code": "MEDUI-E011",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Gauge {\n        id: dial;\n    }\n}\n"
+        },
+        {
+          "code": "MEDUI-E012",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Clock {\n        id: now;\n        width: 200px;\n        height: 20px;\n    }\n}\n"
+        }
+      ],
+      "rule": "component = component-name \"{\" newline { field newline } \"}\" newline ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Column {\n        id: panel;\n        width: Fill;\n        height: Fill;\n    }\n}\n"
+      ],
+      "name": "container",
+      "note": "Row, Column, Grid and Overlay. At most four enclose each other, and a Row never encloses a Row at any depth. A Row must hold at least one node.",
+      "rejects": [
+        {
+          "code": "MEDUI-E012",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Row {\n        id: bar;\n        height: 20px;\n    }\n}\n"
+        },
+        {
+          "code": "MEDUI-E015",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Row {\n        id: outer;\n        height: 20px;\n        Row {\n            id: inner;\n            height: 20px;\n        }\n    }\n}\n"
+        }
+      ],
+      "rule": "container = container-name \"{\" newline { field newline | node } \"}\" newline ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    // a comment line\n    Clock {\n        id: now;\n        width: Fill;\n        height: 20px;\n        format: DateTimeSeconds;\n    }\n}\n"
+      ],
+      "name": "field",
+      "note": "One per line. The canonical form ends it with one ';'. The value form is the field's domain in fieldDomains.",
+      "rejects": [
+        {
+          "code": "MEDUI-E010",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Clock {\n        id: now; width: 200px;\n    }\n}\n"
+        },
+        {
+          "code": "MEDUI-E013",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Clock {\n        colour: Theme.Colors.Title;\n    }\n}\n"
+        }
+      ],
+      "rule": "field = identifier \":\" value { \";\" } ;"
+    },
+    {
+      "accepts": [
+        "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    StatusIndicator {\n        id: state;\n        width: 200px;\n        height: 20px;\n        position: 0px, 0px;\n        requirement: \"REQ-1\";\n        source: \"STATE\";\n        states: [t(\"STR-A\"), t(\"STR-B\")];\n    }\n}\n"
+      ],
+      "name": "value",
+      "note": "pixels = number \"px\"; point = pixels \",\" pixels; list = \"[\" value { \",\" value } \"]\"; text-key = \"t\" \"(\" string \")\"; image-ref = \"img\" \"(\" string \")\"; color-token = \"Theme\" \".\" \"Colors\" \".\" identifier.",
+      "rejects": [
+        {
+          "code": "MEDUI-E017",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Label {\n        text: \"Hello\";\n    }\n}\n"
+        }
+      ],
+      "rule": "value = identifier | pixels | \"Fill\" | number | string | text-key | image-ref | color-token | point | list ;"
+    }
+  ],
+  "retiredDiagnostics": [],
+  "schemaVersion": 1,
+  "themeTokens": [
+    "Theme.Colors.TopbarBackground",
+    "Theme.Colors.Title",
+    "Theme.Colors.ScoreDigits",
+    "Theme.Colors.Nominal",
+    "Theme.Colors.Alert",
+    "Theme.Colors.Fault",
+    "Theme.Colors.Neutral",
+    "Theme.Colors.PrimaryAction"
+  ],
+  "tokens": [
+    {
+      "description": "ASCII letters, digits, '_' and '-'",
+      "name": "Identifier"
+    },
+    {
+      "description": "decimal digits",
+      "name": "Number"
+    },
+    {
+      "description": "text between double quotes",
+      "name": "String"
+    },
+    {
+      "description": "ends a construct: the language is line-oriented",
+      "name": "Newline"
+    },
+    {
+      "description": "'//' at the start of a line, to its end",
+      "name": "Comment"
+    },
+    {
+      "description": "'@'",
+      "name": "At"
+    },
+    {
+      "description": "'{'",
+      "name": "LBrace"
+    },
+    {
+      "description": "'}'",
+      "name": "RBrace"
+    },
+    {
+      "description": "'('",
+      "name": "LParen"
+    },
+    {
+      "description": "')'",
+      "name": "RParen"
+    },
+    {
+      "description": "'['",
+      "name": "LBracket"
+    },
+    {
+      "description": "']'",
+      "name": "RBracket"
+    },
+    {
+      "description": "':'",
+      "name": "Colon"
+    },
+    {
+      "description": "';'",
+      "name": "Semicolon"
+    },
+    {
+      "description": "','",
+      "name": "Comma"
+    },
+    {
+      "description": "'.'",
+      "name": "Dot"
+    }
+  ]
+}

@@ -1,9 +1,15 @@
 # MedUI DSL language reference
 
+The machine-readable form of the language (components, fields, closed sets, theme tokens,
+diagnostics) is [`grammar.json`](grammar.json), generated from the compiler's tables. Every fenced
+`medui` block in `docs/dsl/` is compiled by a test: a block that is not a whole screen is compiled
+as the content of a 1920x1080 `Vertical` screen, and a block that must be refused is preceded by
+`<!-- medui-expect: CODE -->`.
+
 ## Supported constructs in the first slice
 
-```text
-Screen <Name> {
+```medui
+Screen HelloWorld {
     layout: Vertical { spacing: 16px; padding: 24px; }
 
     @safety_critical(cv_check: [Bounds, ColorHash])
@@ -28,7 +34,7 @@ Screen <Name> {
 
 ## Monitor widgets and the `Row` container
 
-```text
+```medui
 Screen NeuroSense500 {
     layout: Vertical { spacing: 8px; padding: 16px; }
 
@@ -87,7 +93,7 @@ time. The committed screen
 [`container_layout.medui`](../../examples/container_layout/container_layout.medui) uses all three;
 this is its shape, shortened:
 
-```text
+```medui
 Screen ContainerLayout {
     layout: Vertical { spacing: 8px; padding: 8px; }
     surface: 528px, 400px;
@@ -151,7 +157,7 @@ that does not fit is `MEDUI-E051`.
 
 ## `SignalTrace` (ADR-018)
 
-```text
+```medui
     SignalTrace {
         id: eeg-trace;
         width: Fill;
@@ -163,7 +169,7 @@ that does not fit is `MEDUI-E051`.
 
 ## Interactive widgets (ADR-015)
 
-```text
+```medui
     Button {
         id: ack-button;
         width: 240px;
@@ -186,6 +192,21 @@ that does not fit is `MEDUI-E051`.
         color: Theme.Colors.Title;
         requirement: "REQ-NS-005";
     }
+```
+
+## A refused example
+
+A literal string where a text key is required:
+
+<!-- medui-expect: MEDUI-E017 -->
+```medui
+Label {
+    id: title;
+    width: 200px;
+    height: 20px;
+    text: "Heart rate";
+    color: Theme.Colors.Title;
+}
 ```
 
 ## Rules

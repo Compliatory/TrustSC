@@ -8,6 +8,8 @@
 //! (`schemas/diagnostic.schema.json`) so an agent or CI step keys off the stable `MEDUI-E###`
 //! identity rather than parsing the human text, which the contract says may be reworded.
 
+mod grammar;
+
 use std::process::ExitCode;
 
 use trustsc_ui_dsl_authoring::{
@@ -31,6 +33,14 @@ enum Format {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--grammar") {
+        if args.len() != 1 {
+            eprintln!("usage: trustsc-medui-check --grammar (takes no other argument)");
+            return ExitCode::from(2);
+        }
+        print!("{}", grammar::grammar_json());
+        return ExitCode::SUCCESS;
+    }
     let mut format = Format::Text;
     let mut positional = Vec::new();
     let mut argument_error = None;
@@ -51,7 +61,7 @@ fn main() -> ExitCode {
     let path = match positional.as_slice() {
         [path] => *path,
         _ => {
-            let message = "usage: trustsc-medui-check [--format=text|json] <path/to/screen.medui>";
+            let message = "usage: trustsc-medui-check [--format=text|json] <path/to/screen.medui> | --grammar";
             match format {
                 Format::Text => eprintln!("{message}"),
                 Format::Json => {
@@ -159,7 +169,8 @@ fn report_early_failure(message: &str, path: &str, error_code: &'static str, for
                 column: None,
                 severity: Severity::Error,
                 fix_hint: String::new(),
-            }],
+            }
+            .with_fix_hint()],
             path,
             format,
         ),
@@ -188,11 +199,7 @@ fn envelope(diagnostics: &[Diagnostic], path: &str) -> String {
                 "line": diagnostic.line.unwrap_or(0),
                 "column": diagnostic.column.unwrap_or(0),
                 "code": diagnostic.code,
-                "severity": match diagnostic.severity {
-                    Severity::Error => "error",
-                    Severity::Warning => "warning",
-                    Severity::Note => "note",
-                },
+                "severity": grammar::severity_name(diagnostic.severity),
                 "message": diagnostic.message,
                 "fixHint": diagnostic.fix_hint,
             })

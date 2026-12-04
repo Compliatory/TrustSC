@@ -24,3 +24,6 @@
 ## Usage
 
 Open a `.medui` file in Visual Studio Code to enjoy syntax highlighting.
+
+A test of `trustsc-medui-check` fails when a component, field or named value of
+[`docs/dsl/grammar.json`](../../docs/dsl/grammar.json) is missing from the TextMate grammar.
