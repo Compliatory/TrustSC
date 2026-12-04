@@ -49,6 +49,7 @@ Screen NeuroSense500 {
         source: "SEDATION_INDEX";
         color: Theme.Colors.ScoreDigits;
     }
+    @safety_critical(cv_check: [ColorHash])
     Label {
         id: patient-id-caption;
         width: 200px;

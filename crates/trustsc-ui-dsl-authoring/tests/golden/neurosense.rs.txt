@@ -106,7 +106,7 @@ pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc:
             bounds: ::trustsc::Rect { x: 1392, y: 608, width: 200, height: 24 },
             text_key: Some("STR-NS-PATIENT-ID"),
             color_token: Some("Theme.Colors.Title"),
-            cv_checks: &[::trustsc::CvCheckKind::Bounds],
+            cv_checks: &[::trustsc::CvCheckKind::Bounds, ::trustsc::CvCheckKind::ColorHash],
         },
         ::trustsc::GoldenReferenceEntry {
             node_id: "patient-id-input",

@@ -159,7 +159,7 @@ fn theme_byte(component: f32) -> u8 {
     }
 }
 
-fn theme_bytes(rgba: [f32; 4]) -> [u8; 4] {
+pub(crate) fn theme_bytes(rgba: [f32; 4]) -> [u8; 4] {
     [
         theme_byte(rgba[0]),
         theme_byte(rgba[1]),
