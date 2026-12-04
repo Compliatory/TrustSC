@@ -64,7 +64,11 @@ function hasFlowGolden(side) {
     return ([...side.nodes.values()].some((node) => node.safety_critical !== null && node.position === null) ||
         [...side.containers.values()].some((container) => container.type !== "Row" && !!container.safety_critical));
 }
-function containerEntry(id, before, after, flowGolden) {
+/** Whether the screen holds any golden evidence, positioned nodes included. */
+function hasAnyGolden(side) {
+    return hasFlowGolden(side) || [...side.nodes.values()].some(nodeHasGoldenEvidence);
+}
+function containerEntry(id, before, after, flowGolden, anyGolden) {
     const annotated = (container) => !!container && container.type !== "Row" && !!container.safety_critical;
     const safetyCritical = annotated(before) || annotated(after);
     if (!before || !after) {
@@ -96,10 +100,11 @@ function containerEntry(id, before, after, flowGolden) {
         change: "modified",
         geometryChanged,
         safetyCritical,
-        // A layout or background change here can move or repaint an annotated item anywhere in the
-        // screen, so it is flagged whenever there is one: too often rather than not at all.
+        // A layout change can move an item the solver places, and a background change can repaint
+        // any golden node: flagged whenever there is one, too often rather than not at all.
         goldenAffected: !same(annotation(before), annotation(after)) ||
-            (flowGolden && (geometryChanged || before.background !== after.background)),
+            (flowGolden && geometryChanged) ||
+            (anyGolden && before.background !== after.background),
     };
 }
 /** Diffs `current` against the loaded `initial` document, entry per changed node or container (matched by
@@ -108,17 +113,25 @@ export function diffScreens(initial, current) {
     const before = snapshot(initial);
     const after = snapshot(current);
     const entries = [];
+    const flowGolden = hasFlowGolden(before) || hasFlowGolden(after);
+    const anyGolden = hasAnyGolden(before) || hasAnyGolden(after);
     const nodeIds = new Set([...before.nodes.keys(), ...after.nodes.keys()]);
     for (const id of nodeIds) {
-        const entry = nodeEntry(id, before.nodes.get(id), after.nodes.get(id));
+        const old = before.nodes.get(id);
+        const now = after.nodes.get(id);
+        const entry = nodeEntry(id, old, now);
         if (entry) {
+            // A flow child that appears, goes or changes size can move the items placed around it.
+            const flow = (old ?? now)?.position === null || now?.position === null;
+            if (flow && flowGolden && (!old || !now || entry.geometryChanged)) {
+                entry.goldenAffected = true;
+            }
             entries.push(entry);
         }
     }
     const containerIds = new Set([...before.containers.keys(), ...after.containers.keys()]);
-    const flowGolden = hasFlowGolden(before) || hasFlowGolden(after);
     for (const id of containerIds) {
-        const entry = containerEntry(id, before.containers.get(id), after.containers.get(id), flowGolden);
+        const entry = containerEntry(id, before.containers.get(id), after.containers.get(id), flowGolden, anyGolden);
         if (entry) {
             entries.push(entry);
         }

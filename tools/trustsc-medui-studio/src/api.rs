@@ -136,8 +136,21 @@ fn solved_containers(
     fn positioned(item: &ScreenItem) -> bool {
         matches!(item, ScreenItem::Component(node) if node.position.is_some())
     }
-    // Temporary ids: a leaf may already be called `<container id>-background`.
-    let temporary = |index: usize, _: &str| format!("studio-probe-{index}");
+    fn taken(items: &[ScreenItem], prefix: &str) -> bool {
+        items.iter().any(|item| match item {
+            ScreenItem::Component(node) => node.id.starts_with(prefix),
+            ScreenItem::Container(container) => {
+                container.id.starts_with(prefix) || taken(&container.children, prefix)
+            }
+        })
+    }
+    // Temporary ids, under a prefix no authored id starts with: a leaf may already be called
+    // `<container id>-background`.
+    let mut prefix = "studio-probe".to_string();
+    while taken(&screen.items, &prefix) {
+        prefix.push('x');
+    }
+    let temporary = |index: usize, _: &str| format!("{prefix}-{index}");
     fn fill(items: &mut [ScreenItem], next: &mut usize, id: &dyn Fn(usize, &str) -> String) {
         for item in items {
             match item {
@@ -1159,6 +1172,28 @@ mod tests {
         let body = post_compile(json!({ "source": source })).await;
         assert_eq!(body["ok"], json!(true), "{body}");
         assert_eq!(body["compiled"]["containers"][0]["bounds"]["w"], json!(400), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_leaf_named_like_a_temporary_background_does_not_hide_containers() {
+        let source = "Screen S {
+    layout: Vertical { spacing: 0px; padding: 0px; }
+    surface: 400px, 200px;
+    Column {
+        id: foo;
+        width: Fill;
+        height: Fill;
+        VulkanViewport {
+            id: studio-probe-0-background;
+            width: 50px;
+            height: 50px;
+            stream_source: \"A\";
+        }
+    }
+}
+";
+        let body = post_compile(json!({ "source": source })).await;
+        assert_eq!(body["compiled"]["containers"][0]["id"], json!("foo"), "{body}");
     }
 
     /// The shape the palette drop sends: no optional field, a leaf child without a `type` tag.
