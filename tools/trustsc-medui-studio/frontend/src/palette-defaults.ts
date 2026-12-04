@@ -4,7 +4,7 @@
 // compiles at the drop point — an Image at its baked intrinsic size (the compiler requires an
 // exact match), text-bearing widgets from the chosen key's worst-case measured locale bounds.
 
-import type { NodeDefinitionDto, NodeKindDto, Palette, TextKeyInfo } from "./api.js";
+import type { ContainerItemDto, NodeDefinitionDto, NodeKindDto, Palette, TextKeyInfo } from "./api.js";
 
 const GRID_PX = 8;
 
@@ -54,9 +54,6 @@ export function defaultTextKey(palette: Palette): TextKeyInfo | undefined {
  * exactly when `defaultNodeAt` would return `null` — used to disable the palette entry up front
  * with an explanation instead of letting a drop fail. */
 export function cannotCreateReason(kindName: string, palette: Palette): string | null {
-  if (["Column", "Grid", "Overlay"].includes(kindName)) {
-    return "Studio cannot create containers yet";
-  }
   const needsText = ["CriticalButton", "Label", "StatusIndicator", "Button"].includes(kindName);
   if (needsText && palette.text_keys.length === 0) {
     return "no approved text keys in the text package";
@@ -79,6 +76,23 @@ export function cannotCreateReason(kindName: string, palette: Palette): string |
     return "no baked images in this repo";
   }
   return null;
+}
+
+/** The empty container a palette drop inserts, or `null` when `kindName` is no container. It is in
+ * the flow (a container has no position) and takes the room its parent has left. */
+export function defaultContainer(kindName: string, id: string): ContainerItemDto | null {
+  if (kindName !== "Column" && kindName !== "Grid" && kindName !== "Overlay") {
+    return null;
+  }
+  return {
+    type: kindName,
+    id,
+    width: { kind: "Fill" },
+    height: { kind: "Fill" },
+    ...(kindName === "Grid" ? { columns: 2 } : {}),
+    background: null,
+    children: [],
+  };
 }
 
 /** Builds the complete default node a palette drop inserts: absolute `position` at the given

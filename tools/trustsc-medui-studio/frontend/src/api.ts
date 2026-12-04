@@ -69,6 +69,15 @@ export interface CompiledSummary {
   surface: [number, number];
   nodes: CompiledNodeSummary[];
   diagnostics: Diagnostic[];
+  /** The solved rectangle of each container; the compiled package itself holds none. */
+  containers: ContainerSummary[];
+}
+
+export interface ContainerSummary {
+  id: string;
+  kind: ContainerType;
+  depth: number;
+  bounds: Bounds;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -98,17 +107,42 @@ export interface NodeDefinitionDto {
   safety_critical: SafetyCriticalDto | null;
 }
 
+export type ContainerType = "Row" | "Column" | "Grid" | "Overlay";
+
 export interface RowDefinitionDto {
   id: string;
   height: DimensionDto;
   spacing: number;
   background: string | null;
-  children: NodeDefinitionDto[];
+  children: ChildDto[];
+}
+
+/** A `Column`, `Grid` or `Overlay`. An absent named value takes the language default. */
+export interface ContainerDefinitionDto {
+  id: string;
+  width: DimensionDto;
+  height: DimensionDto;
+  columns?: number;
+  spacing?: number;
+  align?: string;
+  distribute?: string;
+  valign?: string;
+  background: string | null;
+  requirement_id?: string | null;
+  safety_critical?: SafetyCriticalDto | null;
+  children: ChildDto[];
 }
 
 // Internally tagged on "type" (not "kind" — NodeDefinitionDto already has its own "kind" field;
 // see dto.rs's ScreenItemDto doc comment). Each variant's payload is flattened alongside the tag.
-export type ScreenItemDto = ({ type: "Component" } & NodeDefinitionDto) | ({ type: "Row" } & RowDefinitionDto);
+export type ContainerItemDto =
+  | ({ type: "Row" } & RowDefinitionDto)
+  | ({ type: "Column" | "Grid" | "Overlay" } & ContainerDefinitionDto);
+
+/** A container's child: a leaf carries no `type` tag, a nested container does. */
+export type ChildDto = NodeDefinitionDto | ContainerItemDto;
+
+export type ScreenItemDto = ({ type: "Component" } & NodeDefinitionDto) | ContainerItemDto;
 
 export interface ScreenDefinitionDto {
   id: string;
@@ -160,6 +194,8 @@ export type PropDomainDto =
   | { kind: "SystemEvent" }
   | { kind: "ClockFormat" }
   | { kind: "Charset" }
+  | { kind: "NamedValue"; members: string[] }
+  | { kind: "PositiveInteger" }
   | { kind: "MaxLength" }
   | { kind: "RequirementId"; optional: boolean };
 

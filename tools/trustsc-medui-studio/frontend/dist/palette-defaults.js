@@ -46,9 +46,6 @@ export function defaultTextKey(palette) {
  * exactly when `defaultNodeAt` would return `null` — used to disable the palette entry up front
  * with an explanation instead of letting a drop fail. */
 export function cannotCreateReason(kindName, palette) {
-    if (["Column", "Grid", "Overlay"].includes(kindName)) {
-        return "Studio cannot create containers yet";
-    }
     const needsText = ["CriticalButton", "Label", "StatusIndicator", "Button"].includes(kindName);
     if (needsText && palette.text_keys.length === 0) {
         return "no approved text keys in the text package";
@@ -71,6 +68,22 @@ export function cannotCreateReason(kindName, palette) {
         return "no baked images in this repo";
     }
     return null;
+}
+/** The empty container a palette drop inserts, or `null` when `kindName` is no container. It is in
+ * the flow (a container has no position) and takes the room its parent has left. */
+export function defaultContainer(kindName, id) {
+    if (kindName !== "Column" && kindName !== "Grid" && kindName !== "Overlay") {
+        return null;
+    }
+    return {
+        type: kindName,
+        id,
+        width: { kind: "Fill" },
+        height: { kind: "Fill" },
+        ...(kindName === "Grid" ? { columns: 2 } : {}),
+        background: null,
+        children: [],
+    };
 }
 /** Builds the complete default node a palette drop inserts: absolute `position` at the given
  * (already grid-snapped) point, a per-kind default size, and every governed property set to the

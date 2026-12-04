@@ -10,28 +10,30 @@ import {
   type CompiledSummary,
   type Diagnostic,
   type NodeDefinitionDto,
+  type ContainerItemDto,
   type Palette,
-  type RowDefinitionDto,
   type ScreenDefinitionDto,
 } from "./api.js";
 import {
-  appendNode,
+  appendItem,
+  cannotNestReason,
+  containerAt,
+  containerIdFromPanelId,
   convertToAbsolute,
   dimensionPx,
+  findContainer,
   findNode,
-  findRow,
   generateNodeId,
   isDraggable,
   isSyntheticPanel,
   proposedBounds,
-  removeNode,
-  rowIdFromPanelId,
+  removeItem,
   snap,
+  updateContainer,
   updateNode,
-  updateRow,
 } from "./ast.js";
 import { diffScreens, type ScreenDiff } from "./changes.js";
-import { defaultNodeAt } from "./palette-defaults.js";
+import { defaultContainer, defaultNodeAt } from "./palette-defaults.js";
 import { boundsToStyle, renderOverlay } from "./overlay.js";
 
 const GRID_PX = 8;
@@ -48,7 +50,7 @@ export interface CanvasEditorCallbacks {
   onHover(node: CompiledNodeSummary | null): void;
   onDiagnostics(diagnostics: Diagnostic[]): void;
   onSelectionChange(node: NodeDefinitionDto | null): void;
-  onRowSelected(rowId: string): void;
+  onContainerSelected(containerId: string): void;
   onCompileError(message: string): void;
   /** Fired after every commit and every undo/redo with the diff against the loaded file — drives
    * the wave-S14 changes drawer and the golden-impact warning banner. */
@@ -87,7 +89,7 @@ export class CanvasEditor {
   private undoStack: ScreenDefinitionDto[] = [];
   private redoStack: ScreenDefinitionDto[] = [];
   private selectedNodeId: string | null = null;
-  private selectedRowId: string | null = null;
+  private selectedContainerId: string | null = null;
   private lastEditedNodeId: string | null = null;
   private lastDiagnostics: Diagnostic[] = [];
   private showGolden = false;
@@ -177,7 +179,8 @@ export class CanvasEditor {
         el.classList.add("node-overlay--panel");
         el.addEventListener("click", (event) => {
           event.stopPropagation();
-          this.selectRow(rowIdFromPanelId(compiledNode.id));
+          // A nested container without a background has no panel of its own above this one.
+          this.selectContainer(this.containerAtClient(event) ?? containerIdFromPanelId(compiledNode.id));
         });
         return;
       }
@@ -231,7 +234,34 @@ export class CanvasEditor {
       }
     });
 
+    this.renderContainers(elements[0] ?? null, surfaceWidth, surfaceHeight);
     this.renderOffenderRect(surfaceWidth, surfaceHeight);
+  }
+
+  /** One outline per solved container, nested as the containers are, beneath the node overlays so
+   * that a node stays the click target where both are. */
+  private renderContainers(before: HTMLElement | null, surfaceWidth: number, surfaceHeight: number): void {
+    this.stage.querySelectorAll(".container-overlay").forEach((el) => el.remove());
+    for (const container of this.compiled.containers) {
+      const el = document.createElement("div");
+      el.className = "container-overlay";
+      if (container.id === this.selectedContainerId) {
+        el.classList.add("container-overlay--selected");
+      }
+      el.dataset["containerId"] = container.id;
+      el.title = `${container.id} (${container.kind})`;
+      Object.assign(el.style, boundsToStyle(container.bounds, surfaceWidth, surfaceHeight));
+      el.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.selectContainer(this.containerAtClient(event) ?? container.id);
+      });
+      this.stage.insertBefore(el, before);
+    }
+  }
+
+  private containerAtClient(event: MouseEvent): string | null {
+    const [x, y] = this.clientPointToSurface(event.clientX, event.clientY);
+    return containerAt(this.screen, this.compiled, x, y);
   }
 
   private renderOffenderRect(surfaceWidth: number, surfaceHeight: number): void {
@@ -255,15 +285,15 @@ export class CanvasEditor {
 
   private select(nodeId: string | null): void {
     this.selectedNodeId = nodeId;
-    this.selectedRowId = null;
+    this.selectedContainerId = null;
     this.callbacks.onSelectionChange(nodeId ? findNode(this.screen, nodeId) : null);
     this.renderOverlays();
   }
 
-  private selectRow(rowId: string): void {
+  private selectContainer(containerId: string): void {
     this.selectedNodeId = null;
-    this.selectedRowId = rowId;
-    this.callbacks.onRowSelected(rowId);
+    this.selectedContainerId = containerId;
+    this.callbacks.onContainerSelected(containerId);
     this.renderOverlays();
   }
 
@@ -278,7 +308,7 @@ export class CanvasEditor {
     if (target?.closest(".inspector, .palette")) {
       return;
     }
-    if (!target?.closest(".node-overlay") && (this.selectedNodeId !== null || this.selectedRowId !== null)) {
+    if (!target?.closest(".node-overlay, .container-overlay") && (this.selectedNodeId !== null || this.selectedContainerId !== null)) {
       this.select(null);
     }
   };
@@ -336,11 +366,11 @@ export class CanvasEditor {
     if (this.selectedNodeId && !findNode(this.screen, this.selectedNodeId)) {
       this.selectedNodeId = null;
     }
-    if (this.selectedRowId && !findRow(this.screen, this.selectedRowId)) {
-      this.selectedRowId = null;
+    if (this.selectedContainerId && !findContainer(this.screen, this.selectedContainerId)) {
+      this.selectedContainerId = null;
     }
-    if (this.selectedRowId) {
-      this.callbacks.onRowSelected(this.selectedRowId);
+    if (this.selectedContainerId) {
+      this.callbacks.onContainerSelected(this.selectedContainerId);
     } else {
       this.callbacks.onSelectionChange(this.selectedNodeId ? findNode(this.screen, this.selectedNodeId) : null);
     }
@@ -362,18 +392,18 @@ export class CanvasEditor {
     this.commit(updateNode(this.screen, nodeId, () => updated), updated.id, true);
   }
 
-  /** Applies an inspector edit to a Row's own definition (height, spacing, background, id). */
-  applyRowUpdate(rowId: string, updater: (row: RowDefinitionDto) => RowDefinitionDto): void {
-    const before = findRow(this.screen, rowId);
+  /** Applies an inspector edit to a container's own fields. */
+  applyContainerUpdate(containerId: string, updater: (container: ContainerItemDto) => ContainerItemDto): void {
+    const before = findContainer(this.screen, containerId);
     if (!before) {
       return;
     }
     const updated = updater(before);
-    if (this.selectedRowId === rowId) {
-      this.selectedRowId = updated.id;
+    if (this.selectedContainerId === containerId) {
+      this.selectedContainerId = updated.id;
     }
-    // A Row edit has no single proposed rect to outline; diagnostics alone report a failure.
-    this.commit(updateRow(this.screen, rowId, () => updated), null, true);
+    // A container edit has no single proposed rect to outline; diagnostics report a failure.
+    this.commit(updateContainer(this.screen, containerId, () => updated), null, true);
   }
 
   /** Applies a screen-level inspector edit (layout spacing/padding, declared surface). */
@@ -449,15 +479,26 @@ export class CanvasEditor {
     return [(clientX - rect.left) * scaleX, (clientY - rect.top) * scaleY];
   }
 
-  /** Wave S12: inserts a fresh default node of `kindName` with its top-left at the (grid-snapped)
-   * drop point, selects it, and runs the compile loop. The drop point is used as-is — if the
-   * default-size node overlaps something or escapes the surface there, the S11 diagnostic flow
-   * (red proposed-rect outline + diagnostics panel, last-good frame kept) reports it rather than
-   * the node being silently relocated. */
+  /** Wave S12: inserts a default widget or container for `kindName`. Dropped on a container, it
+   * becomes that container's last child, placed by the solver. Elsewhere a widget gets its
+   * top-left at the (grid-snapped) drop point and a container joins the screen's flow. A result
+   * that does not fit is reported by the compile loop, never silently relocated. */
   insertNodeFromPalette(kindName: string, clientX: number, clientY: number): void {
     const [rawX, rawY] = this.clientPointToSurface(clientX, clientY);
-    const position: [number, number] = [snap(rawX, GRID_PX, false), snap(rawY, GRID_PX, false)];
+    const parent = containerAt(this.screen, this.compiled, rawX, rawY);
+    const refusal = parent ? cannotNestReason(this.screen, parent, kindName) : null;
+    if (refusal) {
+      this.callbacks.onCompileError(refusal);
+      return;
+    }
     const id = generateNodeId(this.screen, kindName);
+    const container = defaultContainer(kindName, id);
+    if (container) {
+      this.commit(appendItem(this.screen, container, parent), null, true);
+      this.selectContainer(id);
+      return;
+    }
+    const position: [number, number] = [snap(rawX, GRID_PX, false), snap(rawY, GRID_PX, false)];
     const node = defaultNodeAt(kindName, this.palette, id, position);
     if (!node) {
       // Palette entries whose governed sets are empty are rendered disabled (app.ts), so this is
@@ -465,16 +506,23 @@ export class CanvasEditor {
       this.callbacks.onCompileError(`cannot create a default ${kindName} node`);
       return;
     }
-    this.commit(appendNode(this.screen, node), id, true);
+    const placed = parent ? { ...node, position: null } : node;
+    this.commit(appendItem(this.screen, placed, parent), id, true);
     this.select(id);
   }
 
-  /** Wave S12: removes the currently selected node (Delete/Backspace), then recompiles. */
-  private deleteSelectedNode(): void {
-    if (!this.selectedNodeId) {
+  /** Wave S12: removes the selected widget, or the selected container once it is empty
+   * (Delete/Backspace), then recompiles. */
+  private deleteSelected(): void {
+    let id = this.selectedNodeId;
+    if (!id && this.selectedContainerId) {
+      const container = findContainer(this.screen, this.selectedContainerId);
+      id = container && container.children.length === 0 ? container.id : null;
+    }
+    if (!id) {
       return;
     }
-    this.commit(removeNode(this.screen, this.selectedNodeId), null, true);
+    this.commit(removeItem(this.screen, id), null, true);
     this.select(null);
   }
 
@@ -558,12 +606,12 @@ export class CanvasEditor {
       this.redo();
       return;
     }
-    if (!this.selectedNodeId) {
-      return;
-    }
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      this.deleteSelectedNode();
+      this.deleteSelected();
+      return;
+    }
+    if (!this.selectedNodeId) {
       return;
     }
     const node = findNode(this.screen, this.selectedNodeId);

@@ -71,7 +71,7 @@ result is byte-identical to what's committed. This means:
 Linux workspace with locked dependencies, runs the full test suite, lints regulatory citations,
 byte-verifies every committed evidence artifact (Roboto at three sizes, the Acme-logo image,
 SPIR-V shaders, the `eeg-demo` ML model), self-tests the MedUI Studio render bridge, exercises
-`hello_world` and `class_c_monitor` through `--headless-smoke`, then through `--verify-ui`
+`hello_world`, `container_layout` and `class_c_monitor` through `--headless-smoke`, then through `--verify-ui`
 (ADR-016 — [operator guide](verification/ui-verification.md)) and uploads
 `generated/verification/` as an artifact. The exact, kept-current replay command set lives in
 [AGENTS.md's CI-replay block](../AGENTS.md#replaying-ci-locally) rather than duplicated here.

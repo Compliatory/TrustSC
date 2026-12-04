@@ -279,6 +279,17 @@ pub(crate) fn chrome_color_check(
     let mut sample_count: u32 = 0;
     let mut max_channel_delta: u8 = 0;
     let mut measured_rgba = expected_rgba;
+    // What follows a panel in node order is painted over it, a nested background included.
+    let later_panels: Vec<Rect> = match node.kind {
+        CompiledNodeKind::Panel(_) => all_nodes
+            .iter()
+            .skip_while(|other| other.id != node.id)
+            .skip(1)
+            .filter(|other| matches!(other.kind, CompiledNodeKind::Panel(_)))
+            .map(|other| other.bounds)
+            .collect(),
+        _ => Vec::new(),
+    };
 
     for band in &bands {
         for y in band.y..(band.y + band.height as i32) {
@@ -287,10 +298,11 @@ pub(crate) fn chrome_color_check(
                     other.id != node.id
                         && !matches!(other.kind, CompiledNodeKind::Panel(_))
                         && point_in_rect(x, y, other.bounds)
-                }) {
-                    // Covered by another (non-Panel) node's own content, not this node's chrome
+                }) || later_panels.iter().any(|&later| point_in_rect(x, y, later))
+                {
+                    // Covered by a later panel, or by another (non-Panel) node's own content, not this node's chrome
                     // fill. Panels are full-bleed underlays other nodes sit on top of by design
-                    // (ADR-014), so a Panel behind this node is never itself a covering sibling.
+                    // (ADR-014), so an earlier Panel is never itself a covering sibling.
                     continue;
                 }
                 let Some(pixel) = frame.pixel(x, y) else {

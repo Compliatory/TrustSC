@@ -148,9 +148,14 @@ keyboard nudge, the context menu, the debounced compile loop) sit on top of `ove
   it doesn't wait on that frame request, since overlay positions come from the compile result,
   not the image itself. On failure the last-good frame and compiled bounds are kept, the edited
   node's *proposed* bounds are drawn as a red outline, and the diagnostics panel shows why.
-- Clicking a Row's synthesized background (a compiled `Panel` node, id `{row_id}-background`)
-  selects the Row instead of trying to treat it as a draggable widget — inspector-only until
-  wave S13.
+- Clicking a container's synthesized background (a compiled `Panel` node, id `{id}-background`)
+  or its outline selects the container, whose fields the inspector edits.
+- Containers (`Row`, `Column`, `Grid`, `Overlay`) are drawn as nested outlines. The compiled
+  package holds none, so `/api/compile` and `/api/screens/{id}` return their solved rectangles in
+  `compiled.containers`.
+- A palette widget or container dropped on a container becomes its last child, placed by the
+  solver. A container dropped elsewhere joins the screen's flow. Existing nodes cannot be moved
+  into a container.
 
 ```sh
 cd frontend

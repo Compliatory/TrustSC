@@ -103,6 +103,53 @@ fn a_syntax_error_prints_the_diagnostic_with_its_line_and_exits_nonzero() {
     assert!(stderr.contains("line "), "stderr should carry a line number, was: {stderr}");
 }
 
+/// A grid cell here is `(400 - 0) / 2` = 200px wide, so the 201px second child overflows it.
+#[test]
+fn an_overflowing_grid_cell_is_reported_as_e051_at_its_position() {
+    let child = |id: &str, width: u32| {
+        format!(
+            "        VulkanViewport {{
+            id: {id};
+            width: {width}px;
+            height: 100px;
+            stream_source: \"A\";
+        }}
+"
+        )
+    };
+    let source = format!(
+        "Screen S {{
+    layout: Vertical {{ spacing: 0px; padding: 0px; }}
+    surface: 400px, 200px;
+    Grid {{
+        id: tiles;
+        width: Fill;
+        height: 100px;
+        columns: 2;
+{}{}    }}
+}}
+",
+        child("fits", 200),
+        child("overflows", 201)
+    );
+    let file = TempMeduiFile::new(&source);
+    let output = run_json(file.path());
+
+    assert!(!output.status.success());
+    let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let findings = envelope["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0]["code"], "MEDUI-E051");
+    // The `width:` value of the second child.
+    let (index, line) = source
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("201px"))
+        .unwrap();
+    assert_eq!(findings[0]["line"], index + 1);
+    assert_eq!(findings[0]["column"], line.find("201px").unwrap() + 1);
+}
+
 /// A named temp file the child process can open by path — `tempfile`/`NamedTempFile` isn't a
 /// dependency here, so this is the small amount of manual plumbing that buys us instead.
 struct TempMeduiFile {

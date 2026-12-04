@@ -86,6 +86,47 @@ Notes:
 - `@safety_critical` cannot annotate a `Row` itself (annotate its children)
 - children with `height: Fill` take the Row's height; a child taller than the Row is rejected
 
+## `Column` (local extension)
+
+A compile-time container that places its children top to bottom. It is not part of the pinned MedUI
+contract: see [Local extensions](conformance.md#local-extensions) and
+[ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md).
+
+Required properties: `id`, `width`, `height`. Optional: `spacing` (defaults to `0px`), `background`
+(theme color token), `align` (`Start` (default), `Center`, `End`: placement across the column),
+`distribute` (`Start` (default), `Center`, `End`, `SpaceBetween`: placement of the free height),
+`requirement`.
+
+## `Grid` (local extension)
+
+A compile-time container of equal cells, filled row by row. Local extension, ADR-029.
+
+Required properties: `id`, `width`, `height`, `columns` (a positive integer). Optional: `spacing`,
+`background`, `align` (`Start` (default), `Center`, `End`: placement across the cell; children sit
+at the top of their cell), `requirement`. The number of rows follows from the number of children.
+
+## `Overlay` (local extension)
+
+A compile-time container whose children are each placed in its whole box and may overlap one
+another; later children are painted over earlier ones and take the press first. Local extension,
+ADR-029.
+
+Required properties: `id`, `width`, `height`. Optional: `background`, `align` (`Start` (default),
+`Center`, `End`), `valign` (`Top` (default), `Center`, `Bottom`), `requirement`.
+
+Notes common to the three:
+
+- like `Row`, they disappear from the compiled package; `background` emits one `Panel` node named
+  `{id}-background`
+- a container takes no `position`; its children may be positioned, inside it
+- `Start` and `End` are logical edges; today they are left and right
+- `@safety_critical` on one of them names its background panel, with `Bounds` only, and therefore
+  needs `background`
+- a node with a golden reference may not be covered by a later node, even partially
+  (`TRUSTSC-X008`)
+- `golden_bounds` counts a neighbour's ink within 8 px of a golden rectangle as the node's own:
+  leave that clearance around a positioned or annotated node
+
 ## `Label`
 
 Static approved text with no interaction and no requirement (titles, units).

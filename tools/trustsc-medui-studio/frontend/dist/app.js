@@ -128,7 +128,7 @@ function buildPalettePanel(paletteData) {
     }
     return el("aside", { class: "palette" }, [
         el("h2", { class: "palette__title" }, ["Palette"]),
-        el("p", { class: "palette__hint" }, ["Drag a widget onto the canvas."]),
+        el("p", { class: "palette__hint" }, ["Drag a widget onto the canvas or into a container."]),
         list,
     ]);
 }
@@ -263,9 +263,9 @@ async function renderScreenView(screenId, requestedLocale) {
                 selectionLabel.textContent = node ? selectionStatusText(node) : " ";
                 inspector?.showNode(node?.id ?? null);
             },
-            onRowSelected: (rowId) => {
-                selectionLabel.textContent = `Selected row: ${rowId}`;
-                inspector?.showRow(rowId);
+            onContainerSelected: (containerId) => {
+                selectionLabel.textContent = `Selected container: ${containerId}`;
+                inspector?.showContainer(containerId);
             },
             onCompileError: (message) => {
                 renderDiagnostics(diagnosticsContainer, [{

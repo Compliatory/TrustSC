@@ -1209,9 +1209,13 @@
           "reason": "Neither actionable nor bound, so it has no state."
         },
         "AC-08": {
-          "status": "unmet",
-          "note": "No committed screen uses it.",
-          "closedBy": "#107"
+          "status": "met",
+          "evidence": [
+            "examples/container_layout/container_layout.medui",
+            "generated/screens/ContainerLayout/verification.json",
+            "docs/verification/ui-verification.md",
+            ".github/workflows/ci.yml"
+          ]
         },
         "AC-09": {
           "status": "unmet",
@@ -1220,24 +1224,24 @@
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
-          "closedBy": "#107",
+          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
-            "crates/trustsc/src/paint_layers.rs"
+            "crates/trustsc/src/paint_layers.rs",
+            "examples/container_layout/src/pixel_tests.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Serialized and listed in Studio's catalog; not in the component dictionary, the editor grammar or the authoring skill, and Studio cannot create one.",
-          "closedBy": [
-            "#107",
-            "#115"
-          ],
+          "note": "Serialized, documented, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill or a generated grammar file.",
+          "closedBy": "#115",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
-            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+            "docs/dsl/component-dictionary.md",
+            "tools/medui-vscode/syntaxes/medui.tmLanguage.json",
+            "tools/trustsc-medui-studio/frontend/src/inspector.ts"
           ]
         },
         "AC-12": {
@@ -1298,9 +1302,13 @@
           "reason": "Neither actionable nor bound, so it has no state."
         },
         "AC-08": {
-          "status": "unmet",
-          "note": "No committed screen uses it.",
-          "closedBy": "#107"
+          "status": "met",
+          "evidence": [
+            "examples/container_layout/container_layout.medui",
+            "generated/screens/ContainerLayout/verification.json",
+            "docs/verification/ui-verification.md",
+            ".github/workflows/ci.yml"
+          ]
         },
         "AC-09": {
           "status": "unmet",
@@ -1309,24 +1317,24 @@
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
-          "closedBy": "#107",
+          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
-            "crates/trustsc/src/paint_layers.rs"
+            "crates/trustsc/src/paint_layers.rs",
+            "examples/container_layout/src/pixel_tests.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Serialized and listed in Studio's catalog; not in the component dictionary, the editor grammar or the authoring skill, and Studio cannot create one.",
-          "closedBy": [
-            "#107",
-            "#115"
-          ],
+          "note": "Serialized, documented, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill or a generated grammar file.",
+          "closedBy": "#115",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
-            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+            "docs/dsl/component-dictionary.md",
+            "tools/medui-vscode/syntaxes/medui.tmLanguage.json",
+            "tools/trustsc-medui-studio/frontend/src/inspector.ts"
           ]
         },
         "AC-12": {
@@ -1387,9 +1395,13 @@
           "reason": "Neither actionable nor bound, so it has no state."
         },
         "AC-08": {
-          "status": "unmet",
-          "note": "No committed screen uses it.",
-          "closedBy": "#107"
+          "status": "met",
+          "evidence": [
+            "examples/container_layout/container_layout.medui",
+            "generated/screens/ContainerLayout/verification.json",
+            "docs/verification/ui-verification.md",
+            ".github/workflows/ci.yml"
+          ]
         },
         "AC-09": {
           "status": "unmet",
@@ -1398,24 +1410,24 @@
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
-          "closedBy": "#107",
+          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
-            "crates/trustsc/src/paint_layers.rs"
+            "crates/trustsc/src/paint_layers.rs",
+            "examples/container_layout/src/pixel_tests.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Serialized and listed in Studio's catalog; not in the component dictionary, the editor grammar or the authoring skill, and Studio cannot create one.",
-          "closedBy": [
-            "#107",
-            "#115"
-          ],
+          "note": "Serialized, documented, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill or a generated grammar file.",
+          "closedBy": "#115",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
-            "crates/trustsc-ui-dsl-authoring/src/catalog.rs"
+            "docs/dsl/component-dictionary.md",
+            "tools/medui-vscode/syntaxes/medui.tmLanguage.json",
+            "tools/trustsc-medui-studio/frontend/src/inspector.ts"
           ]
         },
         "AC-12": {

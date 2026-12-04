@@ -105,11 +105,17 @@ jobs:
       - name: Verify the committed Class C monitor compiled screen
         run: cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/neurosense.toml generated/screens/NeuroSense500/package.json generated/screens/NeuroSense500/report.json
 
+      - name: Verify the committed container layout compiled screen
+        run: cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/container-layout.toml generated/screens/ContainerLayout/package.json generated/screens/ContainerLayout/report.json
+
       - name: Run headless hello world smoke test
         run: cargo run --locked -q -p hello_world -- --headless-smoke
 
       - name: Run headless Class C monitor smoke test
         run: cargo run --locked -q -p class_c_monitor -- --headless-smoke
+
+      - name: Run headless container layout smoke test
+        run: cargo run --locked -q -p container_layout -- --headless-smoke
 
       - name: MedUI Studio render bridge self-test (ADR-022, lavapipe)
         run: cargo run --locked -q -p trustsc-medui-studio -- --self-test
@@ -119,6 +125,9 @@ jobs:
       # generated/scenarios/<id>/scenario-verification.json. --bake-verification is never passed here.
       - name: Verify hello world UI (ADR-016, all locales, lavapipe)
         run: cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all
+
+      - name: Verify container layout UI (ADR-029, lavapipe)
+        run: cargo run --locked -q -p container_layout -- --verify-ui=generated/verification --locales=all
 
       - name: Verify Class C monitor UI (ADR-016, all locales, lavapipe)
         run: cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence

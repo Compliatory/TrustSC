@@ -552,7 +552,7 @@ mod tests {
             "      \"kind\": \"chrome_color\",",
             "      \"observation_profile\": {",
             "        \"id\": \"trustsc.local/chrome-colour\",",
-            "        \"version\": 1",
+            "        \"version\": 2",
             "      },",
             "      \"requirement_id\": \"REQ-NS-004\",",
             "      \"outcome\": \"pass\",",

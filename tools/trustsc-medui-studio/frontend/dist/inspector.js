@@ -4,7 +4,7 @@
 // clock formats, charsets), a validated field where it doesn't (identifiers, requirement ids,
 // sources, px dimensions). Every applied change flows through the editor's wave-S11 compile loop;
 // this file never touches the AST document directly.
-import { collectIds, dimensionPx, findNode, findRow, isValidIdentifier } from "./ast.js";
+import { collectIds, dimensionPx, findContainer, findNode, isValidIdentifier } from "./ast.js";
 import { el } from "./dom.js";
 import { getKindProp, withKindProp } from "./kind-props.js";
 /** The compiler's own fallback token for StatusIndicator states declared without `colors:` —
@@ -34,9 +34,9 @@ export class Inspector {
         this.target = { kind: "node", id: nodeId };
         this.renderNode(nodeId);
     }
-    showRow(rowId) {
-        this.target = { kind: "row", id: rowId };
-        this.renderRow(rowId);
+    showContainer(containerId) {
+        this.target = { kind: "container", id: containerId };
+        this.renderContainer(containerId);
     }
     // -------------------------------------------------------------------------------------------
     // Views
@@ -46,7 +46,7 @@ export class Inspector {
         const children = [
             el("h2", { class: "inspector__title" }, ["Screen"]),
             el("p", { class: "inspector__hint" }, [
-                "Click a node (or a row background) on the canvas to edit its properties.",
+                "Click a node (or a container) on the canvas to edit its properties.",
             ]),
             this.field("Layout spacing (px)", this.numberInput(screen.layout.spacing, 0, (value) => this.editor.applyScreenUpdate((s) => ({ ...s, layout: { ...s.layout, spacing: value } })))),
             this.field("Layout padding (px)", this.numberInput(screen.layout.padding, 0, (value) => this.editor.applyScreenUpdate((s) => ({ ...s, layout: { ...s.layout, padding: value } })))),
@@ -156,24 +156,51 @@ export class Inspector {
             el("span", { class: "inspector__pair inspector__cv-checks" }, rows),
         ]);
     }
-    renderRow(rowId) {
-        const row = findRow(this.editor.getScreen(), rowId);
-        if (!row) {
+    renderContainer(containerId) {
+        const container = findContainer(this.editor.getScreen(), containerId);
+        if (!container) {
             this.target = { kind: "none" };
             this.renderGlobal();
             return;
         }
-        const children = [
-            el("h2", { class: "inspector__title" }, ["Row"]),
-            this.idField(row.id, (newId) => {
-                this.editor.applyRowUpdate(rowId, (r) => ({ ...r, id: newId }));
-                this.target = { kind: "row", id: newId };
-                this.renderRow(newId);
-            }),
-            this.field("Height", this.dimensionInput(row.height, true, false, (dim) => this.editor.applyRowUpdate(this.targetRowId(), (r) => ({ ...r, height: dim })))),
-            this.field("Spacing (px)", this.numberInput(row.spacing, 0, (value) => this.editor.applyRowUpdate(this.targetRowId(), (r) => ({ ...r, spacing: value })))),
-            this.field("Background", this.colorSelect(row.background, true, (token) => this.editor.applyRowUpdate(this.targetRowId(), (r) => ({ ...r, background: token })))),
-        ];
+        const apply = (updater) => this.editor.applyContainerUpdate(this.targetContainerId(), updater);
+        const set = (change) => apply((c) => ({ ...c, ...change }));
+        const schema = this.palette.widgets.find((w) => w.kind_name === container.type);
+        const children = [el("h2", { class: "inspector__title" }, [container.type])];
+        if (schema) {
+            children.push(el("p", { class: "inspector__hint" }, [schema.description]));
+        }
+        children.push(this.idField(container.id, (newId) => {
+            apply((c) => ({ ...c, id: newId }));
+            this.target = { kind: "container", id: newId };
+            this.renderContainer(newId);
+        }));
+        if (container.type !== "Row") {
+            children.push(this.field("Width", this.dimensionInput(container.width, true, false, (width) => set({ width }))));
+        }
+        children.push(this.field("Height", this.dimensionInput(container.height, true, false, (height) => set({ height }))));
+        if (container.type === "Grid") {
+            children.push(this.field("Columns", this.numberInput(container.columns ?? 1, 1, (columns) => set({ columns }))));
+        }
+        if (container.type !== "Overlay") {
+            children.push(this.field("Spacing (px)", this.numberInput(container.spacing ?? 0, 0, (spacing) => set({ spacing }))));
+        }
+        if (container.type !== "Row") {
+            // The named values and their order, the default first, come from the compiler's catalog.
+            for (const key of ["align", "distribute", "valign"]) {
+                const domain = schema?.properties.find((p) => p.key === key)?.domain;
+                if (domain?.kind === "NamedValue") {
+                    const current = container[key] ?? domain.members[0] ?? "";
+                    children.push(this.field(key, this.enumSelect(domain.members, current, (value) => set({ [key]: value }))));
+                }
+            }
+        }
+        children.push(this.field("Background", this.colorSelect(container.background, true, (background) => set({ background }))));
+        if (container.type !== "Row") {
+            const requirement = this.textInput(container.requirement_id ?? "", (value) => set({ requirement_id: value.trim() === "" ? null : value.trim() }));
+            requirement.placeholder = "REQ-… (optional)";
+            children.push(this.field("requirement", requirement));
+        }
         this.container.replaceChildren(...children);
     }
     /** The kind-specific property editors, generated from the widget schema's domains. `id`,
@@ -251,8 +278,8 @@ export class Inspector {
     targetNodeId() {
         return this.target.kind === "node" ? this.target.id : "";
     }
-    targetRowId() {
-        return this.target.kind === "row" ? this.target.id : "";
+    targetContainerId() {
+        return this.target.kind === "container" ? this.target.id : "";
     }
     /** Identifier field with inline validation: the rename is only applied when the new id is a
      * valid identifier and not already taken anywhere in the screen — otherwise the error shows at
@@ -324,7 +351,7 @@ export class Inspector {
         return select;
     }
     /** Color-token dropdown with an RGBA swatch that tracks the selection. `allowNone` adds a
-     * "(none)" entry mapping to `null` (a Row without a `background:`). */
+     * "(none)" entry mapping to `null` (a container without a `background:`). */
     colorSelect(current, allowNone, onPick) {
         const select = el("select", { class: "inspector__control" });
         if (allowNone) {

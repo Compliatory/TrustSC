@@ -3,21 +3,19 @@
 // nodes, and any positioned node — those get automatic golden Bounds references per ADR-014),
 // and therefore whether the "CI re-approval required" banner must show. Wave S15 reuses the same
 // entries as the proposal summary.
+import { isContainer, walkItems } from "./ast.js";
 function snapshot(screen) {
     const nodes = new Map();
-    const rows = new Map();
-    for (const item of screen.items) {
-        if (item.type === "Component") {
-            nodes.set(item.id, item);
+    const containers = new Map();
+    for (const item of walkItems(screen)) {
+        if (isContainer(item)) {
+            containers.set(item.id, item);
         }
         else {
-            rows.set(item.id, item);
-            for (const child of item.children) {
-                nodes.set(child.id, child);
-            }
+            nodes.set(item.id, item);
         }
     }
-    return { nodes, rows };
+    return { nodes, containers };
 }
 /** Structural equality via JSON. Sound here because both sides share construction lineage: the
  * "before" objects come from one server parse and every edit spreads them field-for-field, so key
@@ -61,46 +59,79 @@ function nodeEntry(id, before, after) {
         goldenAffected: annotationChanged || (geometryChanged && (safetyCritical || before.position !== null || after.position !== null)),
     };
 }
-function rowEntry(id, before, after) {
-    if (before && !after) {
-        return { id, change: "removed", geometryChanged: false, safetyCritical: false, goldenAffected: false };
-    }
-    if (!before && after) {
-        return { id, change: "added", geometryChanged: false, safetyCritical: false, goldenAffected: false };
-    }
+/** Whether the screen holds an annotated item that the solver places, and so can move. */
+function hasFlowGolden(side) {
+    return ([...side.nodes.values()].some((node) => node.safety_critical !== null && node.position === null) ||
+        [...side.containers.values()].some((container) => container.type !== "Row" && !!container.safety_critical));
+}
+/** Whether the screen holds any golden evidence, positioned nodes included. */
+function hasAnyGolden(side) {
+    return hasFlowGolden(side) || [...side.nodes.values()].some(nodeHasGoldenEvidence);
+}
+function containerEntry(id, before, after, flowGolden, anyGolden) {
+    const annotated = (container) => !!container && container.type !== "Row" && !!container.safety_critical;
+    const safetyCritical = annotated(before) || annotated(after);
     if (!before || !after) {
-        return null;
+        const change = before ? "removed" : "added";
+        // Adding or removing a container can move any annotated item the solver places.
+        return { id, change, geometryChanged: false, safetyCritical, goldenAffected: safetyCritical || flowGolden };
     }
-    // Children are diffed as nodes; only the Row's own fields matter here.
+    // Children are diffed on their own; only the container's own fields matter here.
     const ownBefore = { ...before, children: [] };
     const ownAfter = { ...after, children: [] };
     if (same(ownBefore, ownAfter)) {
         return null;
     }
+    const geometry = (container) => container.type === "Row"
+        ? [container.height, container.spacing]
+        : [
+            container.width,
+            container.height,
+            container.spacing,
+            container.columns,
+            container.align,
+            container.distribute,
+            container.valign,
+        ];
+    const geometryChanged = !same(geometry(before), geometry(after));
+    const annotation = (container) => container.type === "Row" ? null : (container.safety_critical ?? null);
     return {
         id,
         change: "modified",
-        geometryChanged: !same(before.height, after.height) || before.spacing !== after.spacing,
-        safetyCritical: false,
-        goldenAffected: false,
+        geometryChanged,
+        safetyCritical,
+        // A layout change can move an item the solver places, and a background change can repaint
+        // any golden node: flagged whenever there is one, too often rather than not at all.
+        goldenAffected: !same(annotation(before), annotation(after)) ||
+            (flowGolden && geometryChanged) ||
+            (anyGolden && before.background !== after.background),
     };
 }
-/** Diffs `current` against the loaded `initial` document, entry per changed node/Row (matched by
+/** Diffs `current` against the loaded `initial` document, entry per changed node or container (matched by
  * id — a rename therefore reads as removed + added, which is also what its golden evidence does). */
 export function diffScreens(initial, current) {
     const before = snapshot(initial);
     const after = snapshot(current);
     const entries = [];
+    const flowGolden = hasFlowGolden(before) || hasFlowGolden(after);
+    const anyGolden = hasAnyGolden(before) || hasAnyGolden(after);
     const nodeIds = new Set([...before.nodes.keys(), ...after.nodes.keys()]);
     for (const id of nodeIds) {
-        const entry = nodeEntry(id, before.nodes.get(id), after.nodes.get(id));
+        const old = before.nodes.get(id);
+        const now = after.nodes.get(id);
+        const entry = nodeEntry(id, old, now);
         if (entry) {
+            // A flow child that appears, goes or changes size can move the items placed around it.
+            const flow = (old ?? now)?.position === null || now?.position === null;
+            if (flow && flowGolden && (!old || !now || entry.geometryChanged)) {
+                entry.goldenAffected = true;
+            }
             entries.push(entry);
         }
     }
-    const rowIds = new Set([...before.rows.keys(), ...after.rows.keys()]);
-    for (const id of rowIds) {
-        const entry = rowEntry(id, before.rows.get(id), after.rows.get(id));
+    const containerIds = new Set([...before.containers.keys(), ...after.containers.keys()]);
+    for (const id of containerIds) {
+        const entry = containerEntry(id, before.containers.get(id), after.containers.get(id), flowGolden, anyGolden);
         if (entry) {
             entries.push(entry);
         }
@@ -126,7 +157,7 @@ export function describeChange(entry) {
     const flags = `${entry.safetyCritical ? " \u{1F6E1} safety-critical" : ""}${entry.goldenAffected ? " ⚠ golden references affected" : ""}`;
     return `${verb} ${entry.id}${flags}`;
 }
-/** The total number of changed items a diff represents — nodes/Rows plus the screen-level
+/** The total number of changed items a diff represents — nodes and containers plus the screen-level
  * layout/surface change, if any. Used to gate the "Propose change" button and label the drawer. */
 export function changeCount(diff) {
     return diff.entries.length + (diff.screenChanged ? 1 : 0);

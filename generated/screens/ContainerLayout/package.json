@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 2,
+  "id": "ContainerLayout",
+  "surface": {
+    "width": 528,
+    "height": 400
+  },
+  "layout": {
+    "kind": "Vertical",
+    "spacing": 8,
+    "padding": 8
+  },
+  "nodes": [
+    {
+      "id": "panel-background",
+      "kind": "Panel",
+      "bounds": {
+        "x": 8,
+        "y": 8,
+        "width": 512,
+        "height": 384
+      },
+      "colorToken": "Theme.Colors.TopbarBackground"
+    },
+    {
+      "id": "tiles-background",
+      "kind": "Panel",
+      "bounds": {
+        "x": 8,
+        "y": 8,
+        "width": 512,
+        "height": 168
+      },
+      "colorToken": "Theme.Colors.Neutral"
+    },
+    {
+      "id": "tile-a",
+      "kind": "Image",
+      "bounds": {
+        "x": 62,
+        "y": 8,
+        "width": 144,
+        "height": 48
+      },
+      "imageId": "LOGO-ACME"
+    },
+    {
+      "id": "tile-b",
+      "kind": "Image",
+      "bounds": {
+        "x": 322,
+        "y": 8,
+        "width": 144,
+        "height": 48
+      },
+      "imageId": "LOGO-ACME"
+    },
+    {
+      "id": "tile-c",
+      "kind": "Image",
+      "bounds": {
+        "x": 62,
+        "y": 96,
+        "width": 144,
+        "height": 48
+      },
+      "imageId": "LOGO-ACME"
+    },
+    {
+      "id": "badge-background",
+      "kind": "Panel",
+      "bounds": {
+        "x": 114,
+        "y": 184,
+        "width": 300,
+        "height": 100
+      },
+      "colorToken": "Theme.Colors.Nominal"
+    },
+    {
+      "id": "badge-back",
+      "kind": "Image",
+      "bounds": {
+        "x": 270,
+        "y": 236,
+        "width": 144,
+        "height": 48
+      },
+      "imageId": "LOGO-ACME"
+    },
+    {
+      "id": "badge-mark",
+      "kind": "Image",
+      "bounds": {
+        "x": 116,
+        "y": 190,
+        "width": 144,
+        "height": 48
+      },
+      "imageId": "LOGO-ACME"
+    }
+  ],
+  "goldenReferences": [
+    {
+      "nodeId": "badge-mark",
+      "bounds": {
+        "x": 116,
+        "y": 190,
+        "width": 144,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    }
+  ],
+  "approvedTextPackages": [],
+  "approvedFontPackages": [],
+  "approvedImagePackages": [
+    {
+      "locale": "",
+      "packageId": "LOGO-ACME",
+      "sha256": "b0882347fe8fbb0aca613cb312b45fc3d0b8949ba9b0f283f745fc5146fe0d70"
+    }
+  ]
+}
