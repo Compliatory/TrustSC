@@ -86,3 +86,32 @@ to machine-learning inference.
 - Model complexity is deliberately bounded by v1's kernel set; teams needing larger architectures
   (recurrent layers, attention, int8 quantization) require a follow-up ADR rather than an unreviewed
   runtime extension.
+
+## Amendment 2026-12-04: a model path for targets with no allocator (#94)
+
+The generated `ModelPackage` of point 2 is built from `Vec` and `String` at every start, which a
+target with no allocator cannot do. A parallel static form now exists, following
+[ADR-024](ADR-024-no-allocator-text-path.md); the heap form and the committed evidence are unchanged.
+
+- A new governed crate, `crates/trustsc-ml-static` (`#![no_std]`, no `alloc`, no dependency),
+  holds `StaticModelPackage`, its allocation-free `validate()`, the kernels, and
+  `StaticClassifier1D`, which accepts only a validated package and re-runs the golden vectors.
+- The kernels of point 3 now live there, and `trustsc-ml-runtime`'s `Classifier1D` calls them: the
+  arithmetic is written once. Validation is written twice.
+- `trustsc_build::ModelPackage::emit_static()` generates
+  `pub static MODEL: StaticModelPackage`, every `f32` emitted from its bit pattern.
+- `core` has no exponential, and a math library would be new SOUP. The static classifier therefore
+  takes the `exp` used by `Sigmoid` and `Softmax` as an argument, supplied by the platform. The
+  golden self-test runs through it, but samples only the golden inputs: an `exp` that matches there
+  and differs elsewhere is not detected, so the integrator has to qualify it.
+- The self-test of point 4 detects a changed weight only where a golden output changes. In a
+  one-off exhaustive survey of `eeg-demo` single-bit flips, 2394 of 6240 passed it. It is not an
+  integrity check of the weights, on either path; `package_sha256` is not recomputed at run time.
+- Scratch buffers are sized by const generics and live on the stack. Stack use has not been
+  measured on target hardware, and no target has been run on.
+
+Evidence: CI builds `trustsc-ml-static` for `thumbv7em-none-eabi`; `tools/trustsc-alloc-check`
+checks that static validation, self-test and prediction allocate nothing, that both paths give
+bit-identical outputs for `eeg-demo`, that both refuse a chosen weight bit flip, and that both
+validators refuse a sample of broken packages (a sample, not a proof of equivalence). No example
+application runs the static path.

@@ -52,11 +52,11 @@ jobs:
       - name: Build workspace
         run: cargo build --locked --workspace
 
-      - name: Build the no-allocator text path for a target without std (ADR-024)
+      - name: Build the no-allocator text and model paths for a target without std (ADR-024, ADR-017)
         run: |
           set -euo pipefail
           rustup target add thumbv7em-none-eabi
-          cargo build --locked -p trustsc-text-static --target thumbv7em-none-eabi
+          cargo build --locked -p trustsc-text-static -p trustsc-ml-static --target thumbv7em-none-eabi
 
       - name: Gate claimed MedUI conformance against the pinned corpus
         env:

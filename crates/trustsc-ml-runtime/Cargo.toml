@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 trustsc-core = { path = "../trustsc-core" }
 trustsc-ml-schema = { path = "../trustsc-ml-schema" }
+trustsc-ml-static = { path = "../trustsc-ml-static" }
