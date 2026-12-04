@@ -1011,7 +1011,7 @@
           "source": "Screen Example {\n    layout: Diagonal { spacing: 0px; padding: 0px; }\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
         }
       ],
-      "rule": "layout = \"layout\" \":\" layout-name \"{\" \"spacing\" \":\" pixels \";\" \"padding\" \":\" pixels \";\" \"}\" [ \";\" ] newline ;"
+      "rule": "layout = \"layout\" \":\" layout-name \"{\" ( spacing padding | padding spacing ) \"}\" [ \";\" ] newline ; spacing = \"spacing\" \":\" pixels \";\" ; padding = \"padding\" \":\" pixels \";\" ;"
     },
     {
       "accepts": [

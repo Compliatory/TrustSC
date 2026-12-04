@@ -117,7 +117,7 @@ pub const PRODUCTIONS: &[Production] = &[
     },
     Production {
         name: "layout",
-        rule: "layout = \"layout\" \":\" layout-name \"{\" \"spacing\" \":\" pixels \";\" \"padding\" \":\" pixels \";\" \"}\" [ \";\" ] newline ;",
+        rule: "layout = \"layout\" \":\" layout-name \"{\" ( spacing padding | padding spacing ) \"}\" [ \";\" ] newline ; spacing = \"spacing\" \":\" pixels \";\" ; padding = \"padding\" \":\" pixels \";\" ;",
         note: "The second line of the screen, written on one line. layout-name is a member of namedValues.layout. spacing and padding appear once each, in either order, and no other entry is accepted.",
         accepts: &[concat!(
             "Screen Example {\n    layout: Horizontal { spacing: 8px; padding: 4px; }\n",
