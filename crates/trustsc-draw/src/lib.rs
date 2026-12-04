@@ -152,6 +152,8 @@ pub struct DrawList<'a> {
     vertex_count: usize,
     index_count: usize,
     command_count: usize,
+    /// Commands below this number are closed: nothing is merged into them.
+    run_start: usize,
     clip: Option<RectI>,
     opacity: u8,
 }
@@ -197,6 +199,7 @@ impl<'a> DrawList<'a> {
             vertex_count: 0,
             index_count: 0,
             command_count: 0,
+            run_start: 0,
             clip: None,
             opacity: u8::MAX,
         }
@@ -207,8 +210,15 @@ impl<'a> DrawList<'a> {
         self.vertex_count = 0;
         self.index_count = 0;
         self.command_count = 0;
+        self.run_start = 0;
         self.clip = None;
         self.opacity = u8::MAX;
+    }
+
+    /// Closes the commands recorded so far: the next primitive starts a command of its own even
+    /// under the same state, so that a renderer can draw them apart (ADR-029 §7).
+    pub fn end_run(&mut self) {
+        self.run_start = self.command_count;
     }
 
     /// Narrows the clip of the primitives added from now on to its intersection with `rect`, in
@@ -381,8 +391,9 @@ impl<'a> DrawList<'a> {
         if indices.len() > self.indices.len().saturating_sub(self.index_count) {
             return Err(DrawError::IndexBudgetExceeded);
         }
+        let open = self.command_count > self.run_start;
         let extended = self.commands().last().copied().filter(|last| {
-            (last.mode, last.texture, last.clip, last.color)
+            open && (last.mode, last.texture, last.clip, last.color)
                 == (state.mode, state.texture, state.clip, state.color)
         });
         let (slot, command) = match extended {

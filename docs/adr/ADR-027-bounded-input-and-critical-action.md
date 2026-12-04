@@ -154,7 +154,10 @@ agree today. Any change that allows another overlap (an overlay or modal layer) 
 paint order and hit order the same, and must not rely on this clause as it stands.
 
 > 2026-12-04: [ADR-029](ADR-029-nested-containers-column-grid-overlay.md) §7 (Proposed) decides how,
-> for the `Overlay` container: paint follows node order wherever nodes overlap. Not yet implemented.
+> for the `Overlay` container: paint follows node order wherever nodes overlap. Implemented by #105:
+> `trustsc::paint_layers` and the renderer's per-layer passes. The compiler now lists only the
+> backgrounds of top-level rows first, not every panel as the next paragraph says, and refuses a
+> later background over an earlier node.
 
 So that the synthesised panels never block a control drawn over them, the compiler lists them
 before every other node ([#83](https://github.com/Compliatory/TrustSC/issues/83)); a row's own

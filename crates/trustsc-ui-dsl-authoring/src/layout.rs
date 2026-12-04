@@ -4,9 +4,10 @@
 use trustsc_ui::{CvCheckKind, LayoutKind};
 
 use crate::{
-    CompiledNodeSpec, CompiledScreenSpec, ContainerDefinition, ContainerKind, Diagnostic,
-    Dimension, GoldenReferenceSpec, MAX_CONTAINER_DEPTH, NodeDefinition, NodeKind, RectSpec, ScreenDefinition, ScreenItem, SourceSpans, Span, anchored,
-    code, diagnostic::coded_at, local_code, sort_diagnostics,
+    Align, CompiledNodeSpec, CompiledScreenSpec, ContainerDefinition, ContainerKind, Diagnostic,
+    Dimension, Distribute, GoldenReferenceSpec, MAX_CONTAINER_DEPTH, NodeDefinition, NodeKind,
+    RectSpec, ScreenDefinition, ScreenItem, SourceSpans, Span, VAlign, anchored, code,
+    diagnostic::coded_at, local_code, sort_diagnostics,
 };
 use trustsc_core::{TrustScResult, ValidationError};
 
@@ -54,14 +55,45 @@ pub(crate) struct PlacedNode {
     pub(crate) bounds: RectSpec,
     /// Whether the rectangle stayed inside the padded surface; content is only measured if so.
     pub(crate) contained: bool,
+    /// The `Overlay`s the node is under, outermost first.
+    branches: Vec<Branch>,
 }
 
+/// One `Overlay` (numbered in document order) and which of its children holds a node.
+type Branch = (usize, usize);
+
 pub(crate) struct Placement {
+    /// In node order (ADR-029 §7): document order, depth first, a background before its
+    /// container's descendants, except that top-level `Row` backgrounds come first.
     pub(crate) nodes: Vec<PlacedNode>,
     pub(crate) errors: Vec<Diagnostic>,
+    /// The `Overlay` branches around what is being placed.
+    branches: Vec<Branch>,
+    overlays: usize,
+    /// How many top-level `Row` backgrounds lead `nodes`.
+    row_backgrounds: usize,
 }
 
 impl Placement {
+    fn new(errors: Vec<Diagnostic>) -> Self {
+        Self {
+            nodes: Vec::new(),
+            errors,
+            branches: Vec::new(),
+            overlays: 0,
+            row_backgrounds: 0,
+        }
+    }
+
+    fn placed(&self, node: NodeDefinition, bounds: RectSpec, contained: bool) -> PlacedNode {
+        PlacedNode {
+            node,
+            bounds,
+            contained,
+            branches: self.branches.clone(),
+        }
+    }
+
     pub(crate) fn report(&mut self, error: ValidationError) {
         self.errors.push(Diagnostic::from_validation_error(&error));
     }
@@ -100,11 +132,8 @@ impl Placement {
             };
             self.report(coded_at(span, code, message));
         }
-        self.nodes.push(PlacedNode {
-            node,
-            bounds,
-            contained,
-        });
+        let placed = self.placed(node, bounds, contained);
+        self.nodes.push(placed);
     }
 
     /// A positioned node's rectangle, or `None` after reporting `Fill` dimensions.
@@ -125,10 +154,7 @@ impl Placement {
 }
 
 pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement {
-    let mut placement = Placement {
-        nodes: Vec::new(),
-        errors: Vec::new(),
-    };
+    let mut placement = Placement::new(Vec::new());
     let layout = &screen.layout;
     let padding = i32::from(layout.padding);
     let spacing = i32::from(layout.spacing);
@@ -152,18 +178,11 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
     }
 
     // Axis resolution over top-level FLOW items only: positioned nodes are out of flow
-    // (ADR-014) — Fill siblings distribute space as if they did not exist. A Row (the only
-    // container `container_refusal` lets through) contributes
-    // its own height and spans the content width; a leaf component its declared dimensions.
-    let is_flow = |item: &&ScreenItem| match item {
-        ScreenItem::Component(node) => node.position.is_none(),
-        ScreenItem::Container(_) => true,
-    };
+    // (ADR-014) — Fill siblings distribute space as if they did not exist. A container is always
+    // in flow; a Row has no width and spans the content width.
+    let is_flow = |item: &&ScreenItem| position_of(item).is_none();
     let widths = resolve_axis_sizes(
-        screen.items.iter().filter(is_flow).map(|item| match item {
-            ScreenItem::Component(node) => node.width,
-            ScreenItem::Container(_) => Dimension::Fill,
-        }),
+        screen.items.iter().filter(is_flow).map(width_of),
         if layout.kind == LayoutKind::Horizontal {
             content_width
         } else {
@@ -172,10 +191,7 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
         usize::from(layout.spacing),
     );
     let heights = resolve_axis_sizes(
-        screen.items.iter().filter(is_flow).map(|item| match item {
-            ScreenItem::Component(node) => node.height,
-            ScreenItem::Container(row) => row.height,
-        }),
+        screen.items.iter().filter(is_flow).map(height_of),
         if layout.kind == LayoutKind::Vertical {
             content_height
         } else {
@@ -224,92 +240,42 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
                 }
                 flow_index += 1;
             }
-            ScreenItem::Container(row) => {
-                let row_spacing = row_spacing(row);
-                let row_height = match row.height {
+            ScreenItem::Container(container) => {
+                let is_row = matches!(container.kind, ContainerKind::Row { .. });
+                let width = match width_of(item) {
+                    Dimension::Fill => content_width,
+                    Dimension::Px(value) => value,
+                };
+                let height = match container.height {
                     Dimension::Fill => heights[flow_index],
                     Dimension::Px(value) => value,
                 };
-                let row_bounds = RectSpec {
-                    x: padding,
+                let bounds = RectSpec {
+                    x: cursor_x,
                     y: cursor_y,
-                    width: content_width,
-                    height: row_height,
+                    width,
+                    height,
                 };
-                // Row background: a synthetic Panel underlay spanning the whole row, pushed
-                // before the row's children (ADR-014). Panels are overlap-exempt.
-                if let Some(color_token) = &row.background {
-                    placement.nodes.push(PlacedNode {
-                        node: NodeDefinition {
-                            id: format!("{}-background", row.id),
-                            width: Dimension::Px(content_width),
-                            height: Dimension::Px(row_height),
-                            position: None,
-                            kind: NodeKind::Panel {
-                                color_token: color_token.clone(),
-                            },
-                            safety_critical: None,
-                            spans: SourceSpans::default(),
-                        },
-                        bounds: row_bounds,
-                        contained: true,
-                    });
+                let refusal = if width > content_width {
+                    Some(("width", code::SURFACE_EXCEEDED, "exceeds the available surface"))
+                } else if i64::from(cursor_y) + i64::from(height)
+                    > i64::from(padding) + i64::from(content_height)
+                {
+                    Some(("height", code::SURFACE_EXCEEDED, "exceeds the available surface"))
+                } else if !is_row && (width == 0 || height == 0) {
+                    Some(("height", code::LAYOUT_OVERFLOW, "has no room"))
+                } else {
+                    None
+                };
+                match refusal {
+                    Some((field, code, what)) => placement.report(coded_at(
+                        container.spans.value(field),
+                        code,
+                        format!("{} {} {what}", container.kind.name(), container.id),
+                    )),
+                    None => solve_container(&mut placement, container, bounds, (padding, surface), 0),
                 }
-
-                // Horizontal resolution of the row's FLOW children across the content width;
-                // positioned children are out of flow.
-                let child_widths = resolve_axis_sizes(
-                    leaves(row)
-                        .filter(|child| child.position.is_none())
-                        .map(|child| child.width),
-                    content_width,
-                    usize::from(row_spacing),
-                );
-                match anchored(child_widths, row.spans.keyword) {
-                    Err(error) => placement.report(error),
-                    Ok(child_widths) => {
-                        let mut child_x = padding;
-                        let mut child_flow_index = 0usize;
-                        for child in leaves(row) {
-                            if let Some((x, y)) = child.position {
-                                // Positioned row child: must lie entirely inside its Row.
-                                let Some(bounds) = placement.positioned_bounds(child, x, y) else {
-                                    continue;
-                                };
-                                if rect_contains(row_bounds, bounds) {
-                                    placement.add(child.clone(), bounds, padding, surface);
-                                } else {
-                                    placement.report(coded_at(child.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
-                                        "component {} (position {},{}, size {}x{}) escapes its Row {} (bounds {},{} {}x{})",
-                                        child.id, bounds.x, bounds.y, bounds.width, bounds.height,
-                                        row.id, row_bounds.x, row_bounds.y, row_bounds.width,
-                                        row_bounds.height
-                                    )));
-                                }
-                                continue;
-                            }
-                            let width = child_widths[child_flow_index];
-                            let height = match child.height {
-                                Dimension::Fill => row_height,
-                                Dimension::Px(value) => value,
-                            };
-                            let bounds = RectSpec {
-                                x: child_x,
-                                y: cursor_y,
-                                width,
-                                height,
-                            };
-                            if height > row_height {
-                                placement.report(taller_than_row(child, &row.id));
-                            } else {
-                                placement.add(child.clone(), bounds, padding, surface);
-                            }
-                            child_x += width as i32 + i32::from(row_spacing);
-                            child_flow_index += 1;
-                        }
-                    }
-                }
-                cursor_y += row_height as i32 + spacing;
+                cursor_y = cursor_y.saturating_add_unsigned(height).saturating_add(spacing);
                 flow_index += 1;
             }
         }
@@ -317,21 +283,441 @@ pub(crate) fn place(screen: &ScreenDefinition, surface: (u32, u32)) -> Placement
 
     validate_unique_node_ids(screen, &mut placement);
     validate_no_overlap(&mut placement);
-    // The renderer draws every Panel first, and a press is resolved in reverse declaration order
-    // (ADR-027 §4): list the underlays first, so that one never covers, for a press, a control
-    // declared before its row and drawn over it. The sort is stable.
     placement
-        .nodes
-        .sort_by_key(|placed| !matches!(placed.node.kind, NodeKind::Panel { .. }));
-    placement
+}
+
+/// The surface a flow or positioned node must stay inside: its padding and size.
+type Surface = (i32, (u32, u32));
+
+fn position_of(item: &ScreenItem) -> Option<(u32, u32)> {
+    item.component().and_then(|node| node.position)
+}
+
+/// The declared width. A `Row` has none: it takes the width its parent offers.
+fn width_of(item: &ScreenItem) -> Dimension {
+    match item {
+        ScreenItem::Component(node) => node.width,
+        ScreenItem::Container(container) => match container.kind {
+            ContainerKind::Row { .. } => Dimension::Fill,
+            ContainerKind::Column { width, .. }
+            | ContainerKind::Grid { width, .. }
+            | ContainerKind::Overlay { width, .. } => width,
+        },
+    }
+}
+
+fn height_of(item: &ScreenItem) -> Dimension {
+    match item {
+        ScreenItem::Component(node) => node.height,
+        ScreenItem::Container(container) => container.height,
+    }
+}
+
+fn item_id(item: &ScreenItem) -> &str {
+    match item {
+        ScreenItem::Component(node) => &node.id,
+        ScreenItem::Container(container) => &container.id,
+    }
+}
+
+fn item_spans(item: &ScreenItem) -> &SourceSpans {
+    match item {
+        ScreenItem::Component(node) => &node.spans,
+        ScreenItem::Container(container) => &container.spans,
+    }
+}
+
+/// Emits the container's background, then resolves its children inside `bounds`. `depth` counts
+/// the containers around this one; `container_refusal` has bounded it.
+fn solve_container(
+    placement: &mut Placement,
+    container: &ContainerDefinition,
+    bounds: RectSpec,
+    surface: Surface,
+    depth: usize,
+) {
+    // The background: a synthetic Panel spanning the container, before its descendants.
+    if let Some(color_token) = &container.background {
+        let background = placement.placed(
+            NodeDefinition {
+                id: format!("{}-background", container.id),
+                width: Dimension::Px(bounds.width),
+                height: Dimension::Px(bounds.height),
+                position: None,
+                kind: NodeKind::Panel {
+                    color_token: color_token.clone(),
+                },
+                safety_critical: None,
+                spans: SourceSpans::default(),
+            },
+            bounds,
+            true,
+        );
+        // A top-level Row's background goes first (ADR-029 §7), so that a node positioned
+        // before the row stays visible and pressable over it.
+        if depth == 0 && matches!(container.kind, ContainerKind::Row { .. }) {
+            let front = placement.row_backgrounds;
+            placement.nodes.insert(front, background);
+            placement.row_backgrounds += 1;
+        } else {
+            placement.nodes.push(background);
+        }
+    }
+    let solver = Solver {
+        container,
+        bounds,
+        surface,
+        depth,
+    };
+    match container.kind {
+        ContainerKind::Row { spacing } => solver.row(placement, i64::from(spacing)),
+        ContainerKind::Column {
+            spacing,
+            align,
+            distribute,
+            ..
+        } => solver.column(placement, i64::from(spacing), align, distribute),
+        ContainerKind::Grid {
+            columns,
+            spacing,
+            align,
+            ..
+        } => solver.grid(placement, columns, i64::from(spacing), align),
+        ContainerKind::Overlay { align, valign, .. } => solver.overlay(placement, align, valign),
+    }
+}
+
+/// One container being resolved. The rules are those of MduX's `Layout.cpp` at `83eab2d`
+/// (ADR-029 §5): integer, truncating, and a remainder stays unused at the end.
+struct Solver<'a> {
+    container: &'a ContainerDefinition,
+    bounds: RectSpec,
+    surface: Surface,
+    depth: usize,
+}
+
+impl Solver<'_> {
+    fn width(&self) -> i64 {
+        i64::from(self.bounds.width)
+    }
+
+    fn height(&self) -> i64 {
+        i64::from(self.bounds.height)
+    }
+
+    fn flow(&self) -> impl Iterator<Item = &ScreenItem> {
+        self.container
+            .children
+            .iter()
+            .filter(|child| position_of(child).is_none())
+    }
+
+    fn refuse(&self, placement: &mut Placement, what: &str) {
+        placement.report(coded_at(
+            self.container.spans.keyword,
+            code::LAYOUT_OVERFLOW,
+            format!("{} {}: {what}", self.container.kind.name(), self.container.id),
+        ));
+    }
+
+    /// Fixed and `Fill` sizes along the main axis of a `Row` or `Column`.
+    fn axis(
+        &self,
+        placement: &mut Placement,
+        dimensions: Vec<Dimension>,
+        available: i64,
+        spacing: i64,
+    ) -> Option<Vec<i64>> {
+        let gaps = dimensions.len().saturating_sub(1) as i64;
+        if spacing > 0 && gaps > available / spacing {
+            self.refuse(placement, "spacing exceeds its available space");
+            return None;
+        }
+        let mut remaining = available - spacing * gaps;
+        let mut fills = 0i64;
+        for dimension in &dimensions {
+            match *dimension {
+                Dimension::Fill => fills += 1,
+                Dimension::Px(value) => {
+                    let value = i64::from(value);
+                    if value == 0 || value > remaining {
+                        self.refuse(placement, "its children exceed its available space");
+                        return None;
+                    }
+                    remaining -= value;
+                }
+            }
+        }
+        let fill = if fills == 0 { 0 } else { remaining / fills };
+        if fills > 0 && fill <= 0 {
+            self.refuse(placement, "Fill children have no remaining space");
+            return None;
+        }
+        Some(
+            dimensions
+                .into_iter()
+                .map(|dimension| match dimension {
+                    Dimension::Fill => fill,
+                    Dimension::Px(value) => i64::from(value),
+                })
+                .collect(),
+        )
+    }
+
+    /// A child's size across `room`; `Fill` takes all of it. Reports and returns `None` when the
+    /// child does not fit.
+    fn extent(
+        &self,
+        placement: &mut Placement,
+        child: &ScreenItem,
+        field: &str,
+        room: i64,
+        what: &str,
+    ) -> Option<i64> {
+        let dimension = if field == "width" {
+            width_of(child)
+        } else {
+            height_of(child)
+        };
+        let size = match dimension {
+            Dimension::Fill => room,
+            Dimension::Px(value) => i64::from(value),
+        };
+        if size > 0 && size <= room {
+            return Some(size);
+        }
+        placement.report(coded_at(
+            item_spans(child).value(field),
+            code::LAYOUT_OVERFLOW,
+            format!(
+                "component {} is {what} {} {}",
+                item_id(child),
+                self.container.kind.name(),
+                self.container.id
+            ),
+        ));
+        None
+    }
+
+    /// Places a flow child at an offset from the container's origin. Every caller has proven that
+    /// the rectangle lies inside the container.
+    fn child(
+        &self,
+        placement: &mut Placement,
+        child: &ScreenItem,
+        (dx, dy): (i64, i64),
+        (width, height): (i64, i64),
+    ) {
+        let converted = (
+            i32::try_from(i64::from(self.bounds.x) + dx),
+            i32::try_from(i64::from(self.bounds.y) + dy),
+            u32::try_from(width),
+            u32::try_from(height),
+        );
+        let (Ok(x), Ok(y), Ok(width), Ok(height)) = converted else {
+            self.refuse(placement, "a child rectangle is out of range");
+            return;
+        };
+        let bounds = RectSpec {
+            x,
+            y,
+            width,
+            height,
+        };
+        match child {
+            ScreenItem::Component(node) => {
+                placement.add(node.clone(), bounds, self.surface.0, self.surface.1)
+            }
+            ScreenItem::Container(container) => {
+                solve_container(placement, container, bounds, self.surface, self.depth + 1)
+            }
+        }
+    }
+
+    /// A positioned child keeps absolute surface coordinates and must lie inside the container.
+    fn positioned(&self, placement: &mut Placement, node: &NodeDefinition, (x, y): (u32, u32)) {
+        let Some(bounds) = placement.positioned_bounds(node, x, y) else {
+            return;
+        };
+        let inside = |start: u32, length: u32, outer: i32, extent: u32| {
+            i64::from(start) >= i64::from(outer)
+                && i64::from(start) + i64::from(length) <= i64::from(outer) + i64::from(extent)
+        };
+        let outer = self.bounds;
+        if inside(x, bounds.width, outer.x, outer.width)
+            && inside(y, bounds.height, outer.y, outer.height)
+        {
+            placement.add(node.clone(), bounds, self.surface.0, self.surface.1);
+        } else {
+            placement.report(coded_at(node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
+                "component {} (position {x},{y}, size {}x{}) escapes its {} {} (bounds {},{} {}x{})",
+                node.id, bounds.width, bounds.height, self.container.kind.name(),
+                self.container.id, outer.x, outer.y, outer.width, outer.height
+            )));
+        }
+    }
+
+    /// Calls `flow` for each flow child in source order, placing the positioned ones.
+    fn each(
+        &self,
+        placement: &mut Placement,
+        mut flow: impl FnMut(&mut Placement, usize, &ScreenItem),
+    ) {
+        let mut index = 0;
+        for child in &self.container.children {
+            match child {
+                ScreenItem::Component(node) if node.position.is_some() => {
+                    if let Some(position) = node.position {
+                        self.positioned(placement, node, position);
+                    }
+                }
+                _ => {
+                    flow(placement, index, child);
+                    index += 1;
+                }
+            }
+        }
+    }
+
+    /// Children start to end along x, top-aligned.
+    fn row(&self, placement: &mut Placement, spacing: i64) {
+        let widths = self.flow().map(width_of).collect();
+        let Some(widths) = self.axis(placement, widths, self.width(), spacing) else {
+            return;
+        };
+        let mut x = 0;
+        self.each(placement, |placement, index, child| {
+            let width = widths[index];
+            if let Some(height) =
+                self.extent(placement, child, "height", self.height(), "taller than its")
+            {
+                self.child(placement, child, (x, 0), (width, height));
+            }
+            x += width + spacing;
+        });
+    }
+
+    /// Children top to bottom; `distribute` places the free main-axis space and `align` each
+    /// child across.
+    fn column(
+        &self,
+        placement: &mut Placement,
+        spacing: i64,
+        align: Align,
+        distribute: Distribute,
+    ) {
+        let declared = self.flow().map(height_of).collect::<Vec<_>>();
+        let has_fill = declared.contains(&Dimension::Fill);
+        let Some(heights) = self.axis(placement, declared, self.height(), spacing) else {
+            return;
+        };
+        let count = heights.len() as i64;
+        // A Fill child takes all the free space.
+        let free = if has_fill {
+            0
+        } else {
+            self.height() - heights.iter().sum::<i64>() - spacing * (count - 1).max(0)
+        };
+        let (mut y, extra) = match distribute {
+            Distribute::Start => (0, 0),
+            Distribute::Center => (free / 2, 0),
+            Distribute::End => (free, 0),
+            Distribute::SpaceBetween if count > 1 => (0, free / (count - 1)),
+            Distribute::SpaceBetween => (0, 0),
+        };
+        self.each(placement, |placement, index, child| {
+            let height = heights[index];
+            if let Some(width) =
+                self.extent(placement, child, "width", self.width(), "wider than its")
+            {
+                let x = aligned(align, self.width(), width);
+                self.child(placement, child, (x, y), (width, height));
+            }
+            y += height + spacing + extra;
+        });
+    }
+
+    /// `columns` equal cells per row, filled row by row. A grid has no `valign`.
+    fn grid(&self, placement: &mut Placement, columns: u64, spacing: i64, align: Align) {
+        // Beyond `i64`, no surface has a pixel per column either way.
+        let columns = i64::try_from(columns).unwrap_or(i64::MAX).max(1);
+        let count = self.flow().count() as i64;
+        let rows = if count == 0 {
+            1
+        } else {
+            count / columns + i64::from(count % columns != 0)
+        };
+        // `spacing * gaps` is checked by division, so it cannot overflow before it is compared.
+        let fits = |gaps: i64, room: i64| spacing == 0 || gaps <= room / spacing;
+        if !fits(columns - 1, self.width()) || !fits(rows - 1, self.height()) {
+            self.refuse(placement, "spacing exceeds its available space");
+            return;
+        }
+        let cell_width = (self.width() - spacing * (columns - 1)) / columns;
+        let cell_height = (self.height() - spacing * (rows - 1)) / rows;
+        if cell_width <= 0 || cell_height <= 0 {
+            self.refuse(placement, "its cells have no room");
+            return;
+        }
+        self.each(placement, |placement, index, child| {
+            let width = self.extent(placement, child, "width", cell_width, "wider than a cell of");
+            let height =
+                self.extent(placement, child, "height", cell_height, "taller than a cell of");
+            let (Some(width), Some(height)) = (width, height) else {
+                return;
+            };
+            let index = index as i64;
+            let x = (index % columns) * (cell_width + spacing) + aligned(align, cell_width, width);
+            let y = (index / columns) * (cell_height + spacing);
+            self.child(placement, child, (x, y), (width, height));
+        });
+    }
+
+    /// Every flow child is placed in the full box; later children are painted over earlier ones.
+    fn overlay(&self, placement: &mut Placement, align: Align, valign: VAlign) {
+        let overlay = placement.overlays;
+        placement.overlays += 1;
+        for (branch, child) in self.container.children.iter().enumerate() {
+            placement.branches.push((overlay, branch));
+            match child {
+                ScreenItem::Component(node) if node.position.is_some() => {
+                    if let Some(position) = node.position {
+                        self.positioned(placement, node, position);
+                    }
+                }
+                _ => {
+                    let width =
+                        self.extent(placement, child, "width", self.width(), "wider than its");
+                    let height =
+                        self.extent(placement, child, "height", self.height(), "taller than its");
+                    if let (Some(width), Some(height)) = (width, height) {
+                        let x = aligned(align, self.width(), width);
+                        let y = match valign {
+                            VAlign::Top => 0,
+                            VAlign::Center => (self.height() - height) / 2,
+                            VAlign::Bottom => self.height() - height,
+                        };
+                        self.child(placement, child, (x, y), (width, height));
+                    }
+                }
+            }
+            placement.branches.pop();
+        }
+    }
+}
+
+/// The offset of a `size`-wide child inside `extent`; division truncates toward the start edge.
+fn aligned(align: Align, extent: i64, size: i64) -> i64 {
+    match align {
+        Align::Start => 0,
+        Align::Center => (extent - size) / 2,
+        Align::End => extent - size,
+    }
 }
 
 /// A placement that cannot go on: `cause`, plus everything that needs no placement.
 fn abandoned(screen: &ScreenDefinition, cause: ValidationError) -> Placement {
-    let mut placement = Placement {
-        nodes: Vec::new(),
-        errors: surface_independent_checks(screen),
-    };
+    let mut placement = Placement::new(surface_independent_checks(screen));
     let cause = Diagnostic::from_validation_error(&cause);
     if !placement.errors.contains(&cause) {
         placement.errors.push(cause);
@@ -418,39 +804,9 @@ fn golden_reference(placed: &PlacedNode) -> Option<GoldenReferenceSpec> {
 
 /// What can be decided from the source alone, when there is no surface to lay out on.
 fn surface_independent_checks(screen: &ScreenDefinition) -> Vec<Diagnostic> {
-    let mut placement = Placement {
-        nodes: Vec::new(),
-        errors: Vec::new(),
-    };
-    let positioned = |placement: &mut Placement, node: &NodeDefinition| {
-        if let Some((x, y)) = node.position {
-            if let Some(bounds) = placement.positioned_bounds(node, x, y) {
-                placement.nodes.push(PlacedNode {
-                    node: node.clone(),
-                    bounds,
-                    contained: true,
-                });
-            }
-        }
-    };
+    let mut placement = Placement::new(Vec::new());
     for item in &screen.items {
-        match item {
-            ScreenItem::Component(node) => positioned(&mut placement, node),
-            // Only a Row's children are judged here: the other containers have no solver yet.
-            ScreenItem::Container(row) if matches!(row.kind, ContainerKind::Row { .. }) => {
-                for child in leaves(row) {
-                    positioned(&mut placement, child);
-                    if let (None, Dimension::Px(height), Dimension::Px(row_height)) =
-                        (child.position, child.height, row.height)
-                    {
-                        if height > row_height {
-                            placement.report(taller_than_row(child, &row.id));
-                        }
-                    }
-                }
-            }
-            ScreenItem::Container(_) => {}
-        }
+        independent_item(&mut placement, item, None, 0);
     }
     if let Some(error) = container_refusal(screen) {
         placement.report(error);
@@ -460,21 +816,60 @@ fn surface_independent_checks(screen: &ScreenDefinition) -> Vec<Diagnostic> {
     placement.errors
 }
 
-/// The leaf children of a container, in source order.
-fn leaves(container: &ContainerDefinition) -> impl Iterator<Item = &NodeDefinition> {
-    container.children.iter().filter_map(ScreenItem::component)
+fn independent_item(
+    placement: &mut Placement,
+    item: &ScreenItem,
+    parent: Option<&ContainerDefinition>,
+    depth: usize,
+) {
+    match item {
+        ScreenItem::Component(node) => {
+            if let Some((x, y)) = node.position {
+                if let Some(bounds) = placement.positioned_bounds(node, x, y) {
+                    let placed = placement.placed(node.clone(), bounds, true);
+                    placement.nodes.push(placed);
+                }
+            } else if let Some(row) = parent {
+                if let (ContainerKind::Row { .. }, Dimension::Px(height), Dimension::Px(limit)) =
+                    (&row.kind, node.height, row.height)
+                {
+                    if height > limit {
+                        placement.report(taller_than_row(node, &row.id));
+                    }
+                }
+            }
+        }
+        // Bounded: a tool-built tree may be deeper than the language allows.
+        ScreenItem::Container(container) if depth < MAX_CONTAINER_DEPTH => {
+            let overlay = matches!(container.kind, ContainerKind::Overlay { .. })
+                .then(|| placement.overlays);
+            placement.overlays += usize::from(overlay.is_some());
+            for (branch, child) in container.children.iter().enumerate() {
+                if let Some(overlay) = overlay {
+                    placement.branches.push((overlay, branch));
+                }
+                independent_item(placement, child, Some(container), depth + 1);
+                if overlay.is_some() {
+                    placement.branches.pop();
+                }
+            }
+        }
+        ScreenItem::Container(_) => {}
+    }
 }
 
-fn row_spacing(container: &ContainerDefinition) -> u16 {
-    match container.kind {
-        ContainerKind::Row { spacing } => spacing,
-        _ => 0,
-    }
+/// The wording of [`Solver::extent`] for a child of a `Row`.
+fn taller_than_row(child: &NodeDefinition, row_id: &str) -> ValidationError {
+    coded_at(
+        child.spans.value("height"),
+        code::LAYOUT_OVERFLOW,
+        format!("component {} is taller than its Row {row_id}", child.id),
+    )
 }
 
 /// Why the containers of a screen cannot be laid out: first what the language refuses (the parser
 /// has already refused it in source text; an AST built by a tool has not been through it), then
-/// what has no solver yet.
+/// what has no safety rules yet.
 fn container_refusal(screen: &ScreenDefinition) -> Option<ValidationError> {
     let containers = || {
         screen.items.iter().filter_map(|item| match item {
@@ -493,7 +888,7 @@ fn container_refusal(screen: &ScreenDefinition) -> Option<ValidationError> {
     }
     containers()
         .find_map(|container| structure_error(container, 1, false))
-        .or_else(|| containers().find_map(unimplemented_layout))
+        .or_else(|| containers().find_map(unimplemented_annotation))
 }
 
 fn structure_error(
@@ -527,34 +922,24 @@ fn structure_error(
     })
 }
 
-/// Until #105 only a top-level `Row` of components has a solver. Nothing else is compiled, so
-/// that no child is silently dropped.
-fn unimplemented_layout(container: &ContainerDefinition) -> Option<ValidationError> {
-    let unsolved = if matches!(container.kind, ContainerKind::Row { .. }) {
-        container.children.iter().find_map(|child| match child {
-            ScreenItem::Container(child) => Some(child),
-            ScreenItem::Component(_) => None,
-        })?
-    } else {
-        container
-    };
-    Some(coded_at(
-        unsolved.spans.keyword,
-        code::FORBIDDEN_CONSTRUCT,
-        format!(
-            "{} {}: layout of Column, Grid, Overlay and nested containers is not implemented yet",
-            unsolved.kind.name(),
-            unsolved.id
-        ),
-    ))
-}
-
-fn taller_than_row(child: &NodeDefinition, row_id: &str) -> ValidationError {
-    coded_at(
-        child.spans.value("height"),
-        code::LAYOUT_OVERFLOW,
-        format!("component {} is taller than its Row {row_id}", child.id),
-    )
+/// An annotated container has no safety rules or golden reference yet (ADR-029 §6), so it is
+/// refused rather than compiled unverified. Called after [`structure_error`] has bounded the tree.
+fn unimplemented_annotation(container: &ContainerDefinition) -> Option<ValidationError> {
+    if container.safety_critical.is_some() {
+        return Some(coded_at(
+            container.spans.keyword,
+            code::FORBIDDEN_CONSTRUCT,
+            format!(
+                "{} {}: @safety_critical on a container is not implemented yet",
+                container.kind.name(),
+                container.id
+            ),
+        ));
+    }
+    container.children.iter().find_map(|child| match child {
+        ScreenItem::Container(child) => unimplemented_annotation(child),
+        ScreenItem::Component(_) => None,
+    })
 }
 
 /// A positioned component must declare both dimensions in pixels.
@@ -566,14 +951,6 @@ fn fixed_dimension(node: &NodeDefinition, dimension: Dimension) -> TrustScResult
             node.id
         ))),
     }
-}
-
-/// `inner` lies entirely within `outer` (shared edges allowed).
-fn rect_contains(outer: RectSpec, inner: RectSpec) -> bool {
-    inner.x >= outer.x
-        && inner.y >= outer.y
-        && inner.x + inner.width as i32 <= outer.x + outer.width as i32
-        && inner.y + inner.height as i32 <= outer.y + outer.height as i32
 }
 
 /// Strict AABB intersection: shared edges are legal adjacency, not overlap.
@@ -624,28 +1001,47 @@ fn validate_unique_node_ids(screen: &ScreenDefinition, placement: &mut Placement
     }
 }
 
-/// ADR-014 verification rule 2: a positioned node must not overlap ANY other node, flow or
-/// positioned. Panels are exempt on both sides (backgrounds are underlays by definition).
+/// What may overlap (ADR-029 §7): nodes in different child branches of one `Overlay`, and a panel
+/// under (earlier than) what it covers. A later synthetic background would hide the node, and a
+/// positioned node otherwise overlaps nothing (ADR-014).
 fn validate_no_overlap(placement: &mut Placement) {
     let is_panel = |placed: &PlacedNode| matches!(placed.node.kind, NodeKind::Panel { .. });
+    let separated = |a: &PlacedNode, b: &PlacedNode| {
+        a.branches.iter().any(|(overlay, branch)| {
+            b.branches
+                .iter()
+                .any(|(other, its)| other == overlay && its != branch)
+        })
+    };
     let mut errors = Vec::new();
-    for (positioned, a) in placement.nodes.iter().enumerate() {
-        if a.node.position.is_none() || is_panel(a) {
+    for (index, a) in placement.nodes.iter().enumerate() {
+        if is_panel(a) {
             continue;
         }
-        for (index, b) in placement.nodes.iter().enumerate() {
-            // A pair of positioned nodes is reported once, on the first of the two.
-            let reported = b.node.position.is_some() && index < positioned;
-            if index == positioned || reported || is_panel(b) {
+        for b in &placement.nodes[index + 1..] {
+            if !rects_strictly_overlap(a.bounds, b.bounds) || separated(a, b) {
                 continue;
             }
-            if rects_strictly_overlap(a.bounds, b.bounds) {
+            if is_panel(b) {
                 errors.push(coded_at(a.node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
-                    "component {} (position {},{}, size {}x{}) overlaps component {} (bounds {},{} {}x{}); positioned components must not overlap any other component",
-                    a.node.id, a.bounds.x, a.bounds.y, a.bounds.width, a.bounds.height,
-                    b.node.id, b.bounds.x, b.bounds.y, b.bounds.width, b.bounds.height
+                    "background {} is painted over component {}, declared before it",
+                    b.node.id, a.node.id
                 )));
+                continue;
             }
+            let (positioned, other) = if a.node.position.is_some() {
+                (a, b)
+            } else if b.node.position.is_some() {
+                (b, a)
+            } else {
+                continue;
+            };
+            errors.push(coded_at(positioned.node.spans.key("position"), code::LAYOUT_OVERFLOW, format!(
+                "component {} (position {},{}, size {}x{}) overlaps component {} (bounds {},{} {}x{}); positioned components must not overlap any other component",
+                positioned.node.id, positioned.bounds.x, positioned.bounds.y,
+                positioned.bounds.width, positioned.bounds.height, other.node.id,
+                other.bounds.x, other.bounds.y, other.bounds.width, other.bounds.height
+            )));
         }
     }
     errors.into_iter().for_each(|error| placement.report(error));

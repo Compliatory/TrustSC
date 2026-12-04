@@ -1159,7 +1159,7 @@
       "status": "provisional",
       "contract": "local-extension",
       "proposal": "Compliatory/MedUI#32",
-      "note": "Syntax only: layout refuses every screen that uses it until #105, so nothing is compiled or drawn.",
+      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container is still refused (#106).",
       "criteria": {
         "AC-01": {
           "status": "met",
@@ -1177,15 +1177,19 @@
           ]
         },
         "AC-03": {
-          "status": "unmet",
-          "note": "No compiled form yet, so no cost is stated.",
-          "closedBy": "#105"
+          "status": "partial",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
+          "evidence": [
+            "crates/trustsc/src/draw_budget.rs"
+          ]
         },
         "AC-04": {
           "status": "met",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/layout.rs",
-            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+            "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
+            "adapters/trustsc-vulkan-winit/src/renderer.rs"
           ]
         },
         "AC-05": {
@@ -1212,14 +1216,15 @@
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser and serializer tests only: no compiled form, pixel test or allocation check.",
+          "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
           "closedBy": [
-            "#105",
-            "#106",
+                        "#106",
             "#107"
           ],
           "evidence": [
-            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
+            "crates/trustsc/src/paint_layers.rs"
           ]
         },
         "AC-11": {
@@ -1246,7 +1251,7 @@
       "status": "provisional",
       "contract": "local-extension",
       "proposal": "Compliatory/MedUI#32",
-      "note": "Syntax only: layout refuses every screen that uses it until #105, so nothing is compiled or drawn.",
+      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container is still refused (#106).",
       "criteria": {
         "AC-01": {
           "status": "met",
@@ -1264,15 +1269,19 @@
           ]
         },
         "AC-03": {
-          "status": "unmet",
-          "note": "No compiled form yet, so no cost is stated.",
-          "closedBy": "#105"
+          "status": "partial",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
+          "evidence": [
+            "crates/trustsc/src/draw_budget.rs"
+          ]
         },
         "AC-04": {
           "status": "met",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/layout.rs",
-            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+            "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
+            "adapters/trustsc-vulkan-winit/src/renderer.rs"
           ]
         },
         "AC-05": {
@@ -1299,14 +1308,15 @@
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser and serializer tests only: no compiled form, pixel test or allocation check.",
+          "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
           "closedBy": [
-            "#105",
-            "#106",
+                        "#106",
             "#107"
           ],
           "evidence": [
-            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
+            "crates/trustsc/src/paint_layers.rs"
           ]
         },
         "AC-11": {
@@ -1333,7 +1343,7 @@
       "status": "provisional",
       "contract": "local-extension",
       "proposal": "Compliatory/MedUI#32",
-      "note": "Syntax only: layout refuses every screen that uses it until #105, so nothing is compiled or drawn.",
+      "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container is still refused (#106).",
       "criteria": {
         "AC-01": {
           "status": "met",
@@ -1351,15 +1361,19 @@
           ]
         },
         "AC-03": {
-          "status": "unmet",
-          "note": "No compiled form yet, so no cost is stated.",
-          "closedBy": "#105"
+          "status": "partial",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
+          "evidence": [
+            "crates/trustsc/src/draw_budget.rs"
+          ]
         },
         "AC-04": {
           "status": "met",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/layout.rs",
-            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+            "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
+            "adapters/trustsc-vulkan-winit/src/renderer.rs"
           ]
         },
         "AC-05": {
@@ -1386,14 +1400,15 @@
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser and serializer tests only: no compiled form, pixel test or allocation check.",
+          "note": "Parser, serializer, solver and paint-layer tests; no pinned pixel test of its own, committed screen or allocation check.",
           "closedBy": [
-            "#105",
-            "#106",
+                        "#106",
             "#107"
           ],
           "evidence": [
-            "crates/trustsc-ui-dsl-authoring/tests/containers.rs"
+            "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
+            "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
+            "crates/trustsc/src/paint_layers.rs"
           ]
         },
         "AC-11": {

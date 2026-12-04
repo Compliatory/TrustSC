@@ -147,8 +147,10 @@ of any conformance claim. Each one is labelled here, by a comment line in
 
 `Column`, `Grid` and `Overlay` are the containers of
 [ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md), each labelled with all its
-fields and named values. They parse and serialize, but a screen using one is refused at layout until
-the solver exists ([#105](https://github.com/Compliatory/TrustSC/issues/105)).
+fields and named values. The compiler solves them into their descendants' rectangles at build time;
+a container annotated `@safety_critical` is still refused
+([#106](https://github.com/Compliatory/TrustSC/issues/106)). The pinned contract defines none of
+them, so no conformance claim covers a screen that uses one.
 
 `TrustSC-DRAFT-DIAG` is a draft that has not been filed. It would ask the contract either to
 register a code for each condition in the local code table above or to leave the condition

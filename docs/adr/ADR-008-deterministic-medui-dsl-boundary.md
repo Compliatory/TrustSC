@@ -5,7 +5,8 @@
 - **Related issues:** #6, #7, #8
 
 > 2026-12-04: [ADR-029](ADR-029-nested-containers-column-grid-overlay.md) (Proposed) would add nested
-> containers to the closed language, still solved entirely at build time. Syntax only so far (#104).
+> containers to the closed language, still solved entirely at build time. Parsed (#104) and solved
+> (#105); annotated containers are still refused (#106).
 
 ## Shared decision identity
 

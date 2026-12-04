@@ -17,6 +17,12 @@ Delivered so far (2026-12-04, #104): the syntax, the AST, the canonical form (fi
 `Overlay` and a `Row` holding a container with `MEDUI-E016` until #105. The safety rules of §6 are
 not implemented yet (#106). The equivalence test of §3 is committed and ignored until #105.
 
+Delivered so far (2026-12-04, #105): the solver (§5), which replaces the `MEDUI-E016` refusal of the
+containers; the node order, paint layers and renderer loop of §7; and the equivalence test of §3.
+§7 rule 3 (a later background over an earlier node is `MEDUI-E051`) landed here rather than with
+#106, because removing the all-panels-first sort is what makes that cover possible. A container
+annotated `@safety_critical` is still refused until #106, which also delivers §8.
+
 It extends the closed widget set of [ADR-015](ADR-015-widget-organization-principles.md) inside the
 build-time boundary of [ADR-008](ADR-008-deterministic-medui-dsl-boundary.md), and amends the paint
 order of [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) §3, which
@@ -108,6 +114,29 @@ All arithmetic is integer and truncating, and a remainder is left unused at the 
 as implemented. Containers are solved entirely at build time. No container exists in the compiled
 screen: it resolves into its descendants' rectangles and, with `background:`, one synthetic `Panel`.
 The device gains no layout code and the package format does not change.
+
+The rules as implemented, `n` being the number of children in the flow (a positioned child keeps its
+absolute surface coordinates, counts nowhere, and must lie inside its container):
+
+- **Main axis** of a `Row` or `Column`: refused if `spacing * (n - 1)` exceeds the space, if a fixed
+  size is zero or exceeds what is left, or if a `Fill` would receive nothing.
+  `Fill = (space - spacing * (n - 1) - fixed) / fill count`.
+- **Placement** across a free extent: `End` and `Bottom` give `extent - size`, `Center` gives
+  `(extent - size) / 2`, anything else 0.
+- **Across the axis**, a child is `Fill` (the whole extent) or fixed, above zero and not larger.
+- **`Row`**: children start to end, top-aligned.
+- **`Column`**: children top to bottom, placed across by `align`. The free space is
+  `height - (sum of heights + spacing * (n - 1))`, or 0 if any child is `Fill`. `distribute` starts
+  at 0 (`Start`), `free / 2` (`Center`) or `free` (`End`); `SpaceBetween` adds `free / (n - 1)`
+  after each child when `n > 1`.
+- **`Grid`**: `rows = ceil(n / columns)`, 1 when `n` is 0;
+  `cell width = (width - spacing * (columns - 1)) / columns`, the height likewise with `rows`; a
+  cell without area is refused. Children fill cells row by row, placed across the cell by `align`
+  and at its top.
+- **`Overlay`**: each child is placed in the whole box by `align` and `valign`.
+
+Every such refusal is `MEDUI-E051`. A top-level container wider than the padded surface, or ending
+below it, is `MEDUI-E052`.
 
 ### 6. Safety annotation on a container
 

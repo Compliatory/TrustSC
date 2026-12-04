@@ -13,7 +13,7 @@ use std::{
 
 use ash::{khr, util::read_spv, vk, Entry, Instance};
 use trustsc::realtime::{FrameInputs, ScreenBindings};
-use trustsc::SolidList;
+use trustsc::{PaintLayers, SolidList};
 use trustsc_draw::{DrawError, DrawList, DrawMode, RectI};
 use trustsc::screen_text::ScreenTextLayout;
 use trustsc::TextRuntime;
@@ -142,6 +142,7 @@ struct NumberDraw {
 /// The vertex range of one static run within the static text buffer, and the color to draw it in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct StaticTextDraw {
+    layer: u32,
     first_vertex: u32,
     vertex_count: u32,
     rgba: [f32; 4],
@@ -149,7 +150,10 @@ struct StaticTextDraw {
 
 /// Splits the static text buffer back into runs, in [`build_text_vertices`] order (six vertices per
 /// glyph command). A run that declares a color token is drawn in it; the others keep the overlay.
-fn static_text_draws(text_layout: &ScreenTextLayout) -> Result<Vec<StaticTextDraw>, BoxError> {
+fn static_text_draws(
+    text_layout: &ScreenTextLayout,
+    layers: &PaintLayers,
+) -> Result<Vec<StaticTextDraw>, BoxError> {
     let mut first_vertex = 0u32;
     let mut draws = Vec::with_capacity(text_layout.runs.len());
     for run in &text_layout.runs {
@@ -160,6 +164,7 @@ fn static_text_draws(text_layout: &ScreenTextLayout) -> Result<Vec<StaticTextDra
         };
         if vertex_count > 0 {
             draws.push(StaticTextDraw {
+                layer: layers.of(run.node_id),
                 first_vertex,
                 vertex_count,
                 rgba,
@@ -168,6 +173,21 @@ fn static_text_draws(text_layout: &ScreenTextLayout) -> Result<Vec<StaticTextDra
         first_vertex += vertex_count;
     }
     Ok(draws)
+}
+
+/// The part of a list belonging to `layer`, from where each layer ends.
+fn range_of(ends: &[usize], layer: u32) -> std::ops::Range<usize> {
+    let layer = layer as usize;
+    let start = layer.checked_sub(1).and_then(|below| ends.get(below)).copied();
+    start.unwrap_or(0)..ends.get(layer).copied().unwrap_or(0)
+}
+
+/// [`range_of`] for vertex numbers; empty when nothing was written.
+fn range_of_vertices(ends: &[u32], layer: u32) -> std::ops::Range<u32> {
+    let layer = layer as usize;
+    let start = layer.checked_sub(1).and_then(|below| ends.get(below)).copied();
+    let start = start.unwrap_or(0);
+    start..ends.get(layer).copied().unwrap_or(start)
 }
 
 fn theme_text_color(node_id: &str, token: &str) -> Result<[f32; 4], BoxError> {
@@ -414,6 +434,11 @@ pub struct VulkanRenderer {
     sampled_list_pipeline: vk::Pipeline,
     // Panel underlays (ADR-014): filled once at bind, drawn first.
     underlay_list: GpuList,
+    // Where each paint layer ends (ADR-029 §7), one entry per layer: in the underlay and chrome
+    // lists' commands, and in the dynamic standard-text vertices. Sized once at bind.
+    underlay_ends: Vec<usize>,
+    chrome_ends: Vec<usize>,
+    standard_ends: Vec<u32>,
     // Governed images (ADR-014): textures uploaded once; quads drawn after the waterfalls,
     // before the text overlay.
     images: Vec<ImageResources>,
@@ -686,6 +711,9 @@ impl VulkanRenderer {
             coverage_list_pipeline: vk::Pipeline::null(),
             sampled_list_pipeline: vk::Pipeline::null(),
             underlay_list: GpuList::empty(SolidList::Underlay),
+            underlay_ends: Vec::new(),
+            chrome_ends: Vec::new(),
+            standard_ends: Vec::new(),
             images: Vec::new(),
             image_pipeline_layout: vk::PipelineLayout::null(),
             image_pipeline: vk::Pipeline::null(),
@@ -769,9 +797,9 @@ impl VulkanRenderer {
         // buffer and the mapped buffers has fully completed, so all are safe to rewrite.
         self.write_waterfall_heights(inputs)?;
         self.write_traces(inputs)?;
-        let dynamic_standard_vertices = self.write_dynamic_vertices(inputs, clock)?;
+        self.write_dynamic_vertices(inputs, clock)?;
         self.write_chrome_list(inputs, interaction)?;
-        self.record_command_buffer(image_index as usize, dynamic_standard_vertices)?;
+        self.record_command_buffer(image_index as usize)?;
 
         let wait_semaphores = [self.image_available_semaphore];
         let signal_semaphores = [self.render_finished_semaphore];
@@ -975,9 +1003,9 @@ impl VulkanRenderer {
 
         self.write_waterfall_heights(inputs)?;
         self.write_traces(inputs)?;
-        let dynamic_standard_vertices = self.write_dynamic_vertices(inputs, clock)?;
+        self.write_dynamic_vertices(inputs, clock)?;
         self.write_chrome_list(inputs, interaction)?;
-        self.record_command_buffer(0, dynamic_standard_vertices)?;
+        self.record_command_buffer(0)?;
 
         let command_buffers = [self.command_buffers[0]];
         let submit_info = vk::SubmitInfo::default().command_buffers(&command_buffers);
@@ -1218,16 +1246,17 @@ impl VulkanRenderer {
 
     /// Rewrites the persistently mapped dynamic vertex buffer from the drained frame inputs:
     /// clocks and status states from the standard package (first range), numeric displays each
-    /// into their own package's range. Returns the standard range's vertex count; per-display
+    /// into their own package's range. The standard range's vertex count per paint layer lands in
+    /// `standard_ends`; per-display
     /// counts land in `DisplayTextResources::written_vertices` (read by record_command_buffer —
     /// no per-frame allocation). Bounded ArrayVec renders + in-place quad writes only.
     fn write_dynamic_vertices(
         &mut self,
         inputs: &FrameInputs,
         clock: WallClock,
-    ) -> Result<u32, BoxError> {
+    ) -> Result<(), BoxError> {
         let Some(pointer) = self.dynamic_vertex_ptr else {
-            return Ok(0);
+            return Ok(());
         };
         let (surface_width, surface_height) = self.authored_surface_size();
         let total_vertices = self.dynamic_standard_capacity_vertices
@@ -1249,70 +1278,102 @@ impl VulkanRenderer {
             TextRuntime::<DYNAMIC_RUN_CAPACITY>::from_validated_package(&self.bindings.standard);
 
         let mut standard_cursor = 0usize;
-        for binding in &self.bindings.clocks {
-            match binding.format {
-                trustsc::ClockFormat::TimeSeconds => {
-                    let commands = standard_runtime.render_clock(
-                        &binding.glyph_set_id,
-                        clock.hours,
-                        clock.minutes,
-                        clock.seconds,
-                        binding.origin_x,
-                        binding.origin_y,
-                    )?;
-                    write_glyph_quads(
-                        vertices,
-                        &mut standard_cursor,
-                        self.dynamic_standard_capacity_vertices,
-                        &commands,
-                        &self.bindings.standard,
-                        surface_width,
-                        surface_height,
-                    )?;
+        self.standard_ends.clear();
+        // Clocks and echoed inputs share one vertex range, grouped by paint layer.
+        for layer in 0..self.bindings.paint_layers.count() {
+            for binding in &self.bindings.clocks {
+                if self.bindings.paint_layers.of(binding.node_id) != layer {
+                    continue;
                 }
-                trustsc::ClockFormat::DateTimeSeconds => {
-                    let date_commands = standard_runtime.render_date(
-                        &binding.glyph_set_id,
-                        clock.year,
-                        clock.month,
-                        clock.day,
-                        binding.origin_x,
-                        binding.origin_y,
-                    )?;
-                    write_glyph_quads(
-                        vertices,
-                        &mut standard_cursor,
-                        self.dynamic_standard_capacity_vertices,
-                        &date_commands,
-                        &self.bindings.standard,
-                        surface_width,
-                        surface_height,
-                    )?;
-                    // Time starts after the rendered date plus one space advance.
-                    let date_advance = glyph_sequence_advance(
-                        &self.bindings.standard,
-                        &binding.glyph_set_id,
-                        clock,
-                    )?;
-                    let time_commands = standard_runtime.render_clock(
-                        &binding.glyph_set_id,
-                        clock.hours,
-                        clock.minutes,
-                        clock.seconds,
-                        binding.origin_x + date_advance,
-                        binding.origin_y,
-                    )?;
-                    write_glyph_quads(
-                        vertices,
-                        &mut standard_cursor,
-                        self.dynamic_standard_capacity_vertices,
-                        &time_commands,
-                        &self.bindings.standard,
-                        surface_width,
-                        surface_height,
-                    )?;
+                match binding.format {
+                    trustsc::ClockFormat::TimeSeconds => {
+                        let commands = standard_runtime.render_clock(
+                            &binding.glyph_set_id,
+                            clock.hours,
+                            clock.minutes,
+                            clock.seconds,
+                            binding.origin_x,
+                            binding.origin_y,
+                        )?;
+                        write_glyph_quads(
+                            vertices,
+                            &mut standard_cursor,
+                            self.dynamic_standard_capacity_vertices,
+                            &commands,
+                            &self.bindings.standard,
+                            surface_width,
+                            surface_height,
+                        )?;
+                    }
+                    trustsc::ClockFormat::DateTimeSeconds => {
+                        let date_commands = standard_runtime.render_date(
+                            &binding.glyph_set_id,
+                            clock.year,
+                            clock.month,
+                            clock.day,
+                            binding.origin_x,
+                            binding.origin_y,
+                        )?;
+                        write_glyph_quads(
+                            vertices,
+                            &mut standard_cursor,
+                            self.dynamic_standard_capacity_vertices,
+                            &date_commands,
+                            &self.bindings.standard,
+                            surface_width,
+                            surface_height,
+                        )?;
+                        // Time starts after the rendered date plus one space advance.
+                        let date_advance = glyph_sequence_advance(
+                            &self.bindings.standard,
+                            &binding.glyph_set_id,
+                            clock,
+                        )?;
+                        let time_commands = standard_runtime.render_clock(
+                            &binding.glyph_set_id,
+                            clock.hours,
+                            clock.minutes,
+                            clock.seconds,
+                            binding.origin_x + date_advance,
+                            binding.origin_y,
+                        )?;
+                        write_glyph_quads(
+                            vertices,
+                            &mut standard_cursor,
+                            self.dynamic_standard_capacity_vertices,
+                            &time_commands,
+                            &self.bindings.standard,
+                            surface_width,
+                            surface_height,
+                        )?;
+                    }
                 }
             }
+
+            // Text inputs echo application-owned content (ADR-015 controlled component): the
+            // renderer draws exactly what the frame handed it and stores nothing.
+            for binding in &self.bindings.text_inputs {
+                if self.bindings.paint_layers.of(binding.node_id) != layer {
+                    continue;
+                }
+                let text = inputs.text(binding.source).unwrap_or("");
+                let commands = standard_runtime.render_glyph_set_text(
+                    &binding.glyph_set_id,
+                    text,
+                    binding.origin_x,
+                    binding.origin_y,
+                )?;
+                write_glyph_quads(
+                    vertices,
+                    &mut standard_cursor,
+                    self.dynamic_standard_capacity_vertices,
+                    &commands,
+                    &self.bindings.standard,
+                    surface_width,
+                    surface_height,
+                )?;
+            }
+            self.standard_ends.push(standard_cursor as u32);
         }
 
         // Each status gets its own dedicated vertex range (ADR-018 per-state color fix) so its
@@ -1363,27 +1424,6 @@ impl VulkanRenderer {
             self.status_resources[index].active_rgba = rgba;
         }
 
-        // Text inputs echo application-owned content (ADR-015 controlled component): the
-        // renderer draws exactly what the frame handed it and stores nothing.
-        for binding in &self.bindings.text_inputs {
-            let text = inputs.text(binding.source).unwrap_or("");
-            let commands = standard_runtime.render_glyph_set_text(
-                &binding.glyph_set_id,
-                text,
-                binding.origin_x,
-                binding.origin_y,
-            )?;
-            write_glyph_quads(
-                vertices,
-                &mut standard_cursor,
-                self.dynamic_standard_capacity_vertices,
-                &commands,
-                &self.bindings.standard,
-                surface_width,
-                surface_height,
-            )?;
-        }
-
         for resources in &mut self.display_resources {
             resources.written_vertices = 0;
         }
@@ -1424,7 +1464,7 @@ impl VulkanRenderer {
             self.number_draws[index].vertex_count = (cursor - first_vertex) as u32;
         }
 
-        Ok(standard_cursor as u32)
+        Ok(())
     }
 
     /// Uploads every governed image's RGBA texture and builds the panel/image pipeline layouts
@@ -1576,10 +1616,22 @@ impl VulkanRenderer {
         )?;
         self.chrome_storage = ListStorage::new(cost.chrome);
 
+        let layers = self.bindings.paint_layers.count();
+        let capacity = layers as usize;
+        self.underlay_ends = Vec::with_capacity(capacity);
+        self.chrome_ends = Vec::with_capacity(capacity);
+        self.standard_ends = Vec::with_capacity(capacity);
+
         let mut underlay_storage = ListStorage::new(cost.underlay);
         let mut underlay = underlay_storage.list();
-        for panel in &self.bindings.panels {
-            add_face(&mut underlay, panel.bounds, panel.rgba)?;
+        for layer in 0..layers {
+            for panel in &self.bindings.panels {
+                if self.bindings.paint_layers.of(panel.node_id) == layer {
+                    add_face(&mut underlay, panel.bounds, panel.rgba)?;
+                }
+            }
+            underlay.end_run();
+            self.underlay_ends.push(underlay.commands().len());
         }
         let surface = self.authored_surface_size();
         self.underlay_list.upload(&underlay, surface, 0, 0)
@@ -1596,67 +1648,89 @@ impl VulkanRenderer {
         let surface = self.authored_surface_size();
         let mut list = self.chrome_storage.list();
 
-        for (index, binding) in self.bindings.buttons.iter().enumerate() {
-            let rgba = if interaction.pressed_button == Some(index) {
-                binding.pressed_rgba
-            } else {
-                binding.rgba
-            };
-            add_face(&mut list, binding.bounds, rgba)?;
-        }
-
-        // CriticalButtons have no rendering-visible pressed state here: their press is
-        // dispatched through the adapter's separate framework-governed path (ADR-015 §4), which
-        // does not feed this presentation snapshot. Only the static face renders.
-        for binding in &self.bindings.critical_button_chrome {
-            add_face(&mut list, binding.bounds, binding.rgba)?;
-        }
-
-        for (index, binding) in self.bindings.text_inputs.iter().enumerate() {
-            let chrome = &self.text_input_chrome[index];
-            let rgba = if interaction.focused_input == Some(index) {
-                chrome.focused_field_rgba
-            } else {
-                chrome.field_rgba
-            };
-            add_face(&mut list, binding.bounds, rgba)?;
-        }
-
-        if let Some(index) = interaction.focused_input {
-            if let (Some(binding), Some(chrome)) = (
-                self.bindings.text_inputs.get(index),
-                self.text_input_chrome.get(index),
-            ) {
-                let text = inputs.text(binding.source).unwrap_or("");
-                let caret_x = binding.origin_x
-                    + glyph_set_text_advance(
-                        &self.bindings.standard,
-                        &binding.glyph_set_id,
-                        text,
-                        interaction.caret,
-                    );
-                let caret_bounds = trustsc::Rect {
-                    x: caret_x,
-                    y: binding.origin_y,
-                    width: 2,
-                    height: chrome.caret_height,
+        let layers = &self.bindings.paint_layers;
+        self.chrome_ends.clear();
+        for layer in 0..layers.count() {
+            for (index, binding) in self.bindings.buttons.iter().enumerate() {
+                if layers.of(binding.node_id) != layer {
+                    continue;
+                }
+                let rgba = if interaction.pressed_button == Some(index) {
+                    binding.pressed_rgba
+                } else {
+                    binding.rgba
                 };
-                add_face(&mut list, caret_bounds, chrome.caret_rgba)?;
+                add_face(&mut list, binding.bounds, rgba)?;
             }
+
+            // CriticalButtons have no rendering-visible pressed state here: their press is
+            // dispatched through the adapter's separate framework-governed path (ADR-015 §4),
+            // which does not feed this presentation snapshot. Only the static face renders.
+            for binding in &self.bindings.critical_button_chrome {
+                if layers.of(binding.node_id) == layer {
+                    add_face(&mut list, binding.bounds, binding.rgba)?;
+                }
+            }
+
+            for (index, binding) in self.bindings.text_inputs.iter().enumerate() {
+                if layers.of(binding.node_id) != layer {
+                    continue;
+                }
+                let chrome = &self.text_input_chrome[index];
+                let rgba = if interaction.focused_input == Some(index) {
+                    chrome.focused_field_rgba
+                } else {
+                    chrome.field_rgba
+                };
+                add_face(&mut list, binding.bounds, rgba)?;
+            }
+
+            if let Some(index) = interaction.focused_input {
+                if let (Some(binding), Some(chrome)) = (
+                    self.bindings.text_inputs.get(index),
+                    self.text_input_chrome.get(index),
+                ) {
+                    if layers.of(binding.node_id) == layer {
+                        let text = inputs.text(binding.source).unwrap_or("");
+                        let caret_x = binding.origin_x
+                            + glyph_set_text_advance(
+                                &self.bindings.standard,
+                                &binding.glyph_set_id,
+                                text,
+                                interaction.caret,
+                            );
+                        let caret_bounds = trustsc::Rect {
+                            x: caret_x,
+                            y: binding.origin_y,
+                            width: 2,
+                            height: chrome.caret_height,
+                        };
+                        add_face(&mut list, caret_bounds, chrome.caret_rgba)?;
+                    }
+                }
+            }
+            list.end_run();
+            self.chrome_ends.push(list.commands().len());
         }
 
         // The in-flight fence waited in draw_frame guarantees the GPU is done reading.
         self.chrome_list.upload(&list, surface, 0, 0)
     }
 
-    /// Records one indexed draw per command of `list`, each with its mode's pipeline and its own
+    /// Records one indexed draw per command of `list` in `range`, each with its mode's pipeline and its own
     /// scissor. Coverage atlas 0 is the standard package's, then one per display package; sampled
     /// texture numbers index the governed images.
     ///
     /// # Safety
     /// `command_buffer` must be recording inside this renderer's render pass.
-    unsafe fn record_draw_list(&self, command_buffer: vk::CommandBuffer, list: &GpuList) {
-        if list.commands().is_empty() {
+    unsafe fn record_draw_list(
+        &self,
+        command_buffer: vk::CommandBuffer,
+        list: &GpuList,
+        range: std::ops::Range<usize>,
+    ) {
+        let commands = list.commands().get(range).unwrap_or_default();
+        if commands.is_empty() {
             return;
         }
         let extent = self.current_extent;
@@ -1678,7 +1752,7 @@ impl VulkanRenderer {
                 vk::IndexType::UINT32,
             );
         }
-        for command in list.commands() {
+        for command in commands {
             let texture = usize::from(command.texture);
             // `upload` refused any texture number without a resource.
             let (pipeline, descriptor) = match command.mode {
@@ -1754,7 +1828,9 @@ impl VulkanRenderer {
         let atlases = 1 + self.display_resources.len();
         self.chrome_list
             .upload(list, surface, atlases, self.images.len())?;
-        self.record_command_buffer(0, 0)?;
+        self.chrome_ends.clear();
+        self.chrome_ends.push(self.chrome_list.commands().len());
+        self.record_command_buffer(0)?;
         let command_buffers = [self.command_buffers[0]];
         let submit_info = vk::SubmitInfo::default().command_buffers(&command_buffers);
         unsafe {
@@ -2012,7 +2088,8 @@ impl VulkanRenderer {
         self.text_vertex_buffer = vertex_buffer;
         self.text_vertex_buffer_memory = vertex_buffer_memory;
         self.text_vertex_count = vertex_count;
-        self.static_text_draws = static_text_draws(&self.text_layout)?;
+        self.static_text_draws =
+            static_text_draws(&self.text_layout, &self.bindings.paint_layers)?;
         self.text_pipeline = create_text_pipeline(
             &self.device,
             self.render_pass,
@@ -2033,11 +2110,7 @@ impl VulkanRenderer {
     /// ranges (standard-package quads: clock/status; display-package quads: numeric displays).
     /// Re-recorded every frame from a pre-allocated buffer (RESET_COMMAND_BUFFER pool) — no
     /// Vulkan object is created here (ADR-013).
-    fn record_command_buffer(
-        &self,
-        image_index: usize,
-        dynamic_standard_vertices: u32,
-    ) -> Result<(), BoxError> {
+    fn record_command_buffer(&self, image_index: usize) -> Result<(), BoxError> {
         let command_buffer = self.command_buffers[image_index];
         let extent = self.current_extent;
         let begin_info = vk::CommandBufferBeginInfo::default();
@@ -2080,16 +2153,49 @@ impl VulkanRenderer {
 
             // Draw order (ADR-014, extended by ADR-018): panel underlays -> 3D waterfalls
             // (depth-tested) -> governed images -> signal traces -> interactive chrome -> text
-            // overlay.
-            self.record_draw_list(command_buffer, &self.underlay_list);
+            // overlay. The whole sequence is repeated per paint layer (ADR-029 §7), so that a
+            // node is painted above every earlier one it overlaps.
+            for layer in 0..self.bindings.paint_layers.count() {
+                self.record_layer(command_buffer, layer);
+            }
 
-            if self.waterfall_pipeline != vk::Pipeline::null() {
+            self.device.cmd_end_render_pass(command_buffer);
+            self.device.end_command_buffer(command_buffer)?;
+        }
+
+        Ok(())
+    }
+
+    /// Records every pass of one paint layer.
+    ///
+    /// # Safety
+    /// `command_buffer` must be recording inside this renderer's render pass.
+    unsafe fn record_layer(&self, command_buffer: vk::CommandBuffer, layer: u32) {
+        let extent = self.current_extent;
+        let layers = &self.bindings.paint_layers;
+        unsafe {
+            self.record_draw_list(
+                command_buffer,
+                &self.underlay_list,
+                range_of(&self.underlay_ends, layer),
+            );
+
+            let in_layer = |node_id: &str| layers.of(node_id) == layer;
+            let waterfalls = || {
+                self.bindings
+                    .streams
+                    .iter()
+                    .zip(&self.waterfalls)
+                    .filter(|(binding, _)| in_layer(binding.node_id))
+                    .map(|(_, waterfall)| waterfall)
+            };
+            if self.waterfall_pipeline != vk::Pipeline::null() && waterfalls().next().is_some() {
                 self.device.cmd_bind_pipeline(
                     command_buffer,
                     vk::PipelineBindPoint::GRAPHICS,
                     self.waterfall_pipeline,
                 );
-                for waterfall in &self.waterfalls {
+                for waterfall in waterfalls() {
                     let scaled_bounds = self.scale_bounds_to_current_extent(waterfall.bounds);
                     // Render strictly inside the node's reserved bounds (ADR-011). The bounds
                     // come from the fixed authoring surface, but the window is resizable, so the
@@ -2116,6 +2222,10 @@ impl VulkanRenderer {
 
                     self.device.cmd_set_viewport(command_buffer, 0, &[viewport]);
                     self.device.cmd_set_scissor(command_buffer, 0, &[scissor]);
+                    // The depth an earlier layer's heightfield wrote must not hide this one.
+                    if layer > 0 && scissor.extent.width > 0 && scissor.extent.height > 0 {
+                        self.clear_depth(command_buffer, scissor);
+                    }
                     self.device.cmd_push_constants(
                         command_buffer,
                         self.waterfall_pipeline_layout,
@@ -2140,7 +2250,15 @@ impl VulkanRenderer {
                 }
             }
 
-            if self.image_pipeline != vk::Pipeline::null() && !self.images.is_empty() {
+            let images = || {
+                self.bindings
+                    .images
+                    .iter()
+                    .zip(&self.images)
+                    .filter(|(binding, _)| in_layer(binding.node_id))
+                    .map(|(_, image)| image)
+            };
+            if self.image_pipeline != vk::Pipeline::null() && images().next().is_some() {
                 let viewport = vk::Viewport {
                     x: 0.0,
                     y: 0.0,
@@ -2160,7 +2278,7 @@ impl VulkanRenderer {
                 );
                 self.device.cmd_set_viewport(command_buffer, 0, &[viewport]);
                 self.device.cmd_set_scissor(command_buffer, 0, &[scissor]);
-                for image in &self.images {
+                for image in images() {
                     let descriptor_sets = [image.descriptor_set];
                     let vertex_buffers = [image.vertex_buffer];
                     let offsets = [0];
@@ -2186,7 +2304,15 @@ impl VulkanRenderer {
             // The line-strip geometry is clamped to the node's bounds at write time (no per-node
             // scissor needed), so the full-extent viewport/scissor here matches the flat pipeline
             // panels/interactive chrome use.
-            if self.trace_pipeline != vk::Pipeline::null() && !self.traces.is_empty() {
+            let traces = || {
+                self.bindings
+                    .traces
+                    .iter()
+                    .zip(&self.traces)
+                    .filter(|(binding, _)| in_layer(binding.node_id))
+                    .map(|(_, trace)| trace)
+            };
+            if self.trace_pipeline != vk::Pipeline::null() && traces().next().is_some() {
                 let viewport = vk::Viewport {
                     x: 0.0,
                     y: 0.0,
@@ -2206,7 +2332,7 @@ impl VulkanRenderer {
                 );
                 self.device.cmd_set_viewport(command_buffer, 0, &[viewport]);
                 self.device.cmd_set_scissor(command_buffer, 0, &[scissor]);
-                for trace in &self.traces {
+                for trace in traces() {
                     let vertex_buffers = [trace.vertex_buffer];
                     let offsets = [0];
                     self.device.cmd_bind_vertex_buffers(
@@ -2223,20 +2349,43 @@ impl VulkanRenderer {
             // Interactive chrome (ADR-015): button faces, text-input fields and the caret —
             // above panels/waterfalls/images, beneath the text overlay so labels and echoed
             // content render on top of their faces.
-            self.record_draw_list(command_buffer, &self.chrome_list);
+            self.record_draw_list(
+                command_buffer,
+                &self.chrome_list,
+                range_of(&self.chrome_ends, layer),
+            );
 
+            let static_draws = || {
+                self.static_text_draws
+                    .iter()
+                    .filter(|draw| draw.layer == layer)
+            };
+            let standard = range_of_vertices(&self.standard_ends, layer);
+            let dynamic_standard_vertices = standard.end - standard.start;
+            let numbers = || {
+                self.bindings
+                    .numbers
+                    .iter()
+                    .zip(&self.number_draws)
+                    .filter(|(binding, draw)| draw.vertex_count > 0 && in_layer(binding.node_id))
+                    .map(|(_, draw)| draw)
+            };
+            let statuses = || {
+                self.bindings
+                    .statuses
+                    .iter()
+                    .zip(&self.status_resources)
+                    .filter(|(binding, resources)| {
+                        resources.written_vertices > 0 && in_layer(binding.node_id)
+                    })
+                    .map(|(_, resources)| resources)
+            };
             let has_static =
-                self.text_pipeline != vk::Pipeline::null() && self.text_vertex_count > 0;
+                self.text_pipeline != vk::Pipeline::null() && static_draws().next().is_some();
             let has_dynamic = self.text_pipeline != vk::Pipeline::null()
                 && (dynamic_standard_vertices > 0
-                    || self
-                        .status_resources
-                        .iter()
-                        .any(|resources| resources.written_vertices > 0)
-                    || self
-                        .display_resources
-                        .iter()
-                        .any(|resources| resources.written_vertices > 0));
+                    || numbers().next().is_some()
+                    || statuses().next().is_some());
 
             if has_static || has_dynamic {
                 let viewport = vk::Viewport {
@@ -2286,7 +2435,7 @@ impl VulkanRenderer {
                         &vertex_buffers,
                         &offsets,
                     );
-                    for draw in &self.static_text_draws {
+                    for draw in static_draws() {
                         self.push_text_color(command_buffer, draw.rgba);
                         self.device.cmd_draw(
                             command_buffer,
@@ -2320,14 +2469,16 @@ impl VulkanRenderer {
                             &descriptor_sets,
                             &[],
                         );
-                        self.device
-                            .cmd_draw(command_buffer, dynamic_standard_vertices, 1, 0, 0);
+                        self.device.cmd_draw(
+                            command_buffer,
+                            dynamic_standard_vertices,
+                            1,
+                            standard.start,
+                            0,
+                        );
                     }
 
-                    for draw in &self.number_draws {
-                        if draw.vertex_count == 0 {
-                            continue;
-                        }
+                    for draw in numbers() {
                         let resources = &self.display_resources[draw.display_index];
                         let descriptor_sets = [resources.descriptor_set];
                         self.device.cmd_bind_descriptor_sets(
@@ -2351,10 +2502,7 @@ impl VulkanRenderer {
                     // Each status draws in its own dedicated range with its own push-constant
                     // color (ADR-018 per-state color fix) — recorded last in this block so no
                     // later draw call inherits its color.
-                    for resources in &self.status_resources {
-                        if resources.written_vertices == 0 {
-                            continue;
-                        }
+                    for resources in statuses() {
                         let descriptor_sets = [self.text_descriptor_set];
                         self.device.cmd_bind_descriptor_sets(
                             command_buffer,
@@ -2375,12 +2523,33 @@ impl VulkanRenderer {
                     }
                 }
             }
-
-            self.device.cmd_end_render_pass(command_buffer);
-            self.device.end_command_buffer(command_buffer)?;
         }
+    }
 
-        Ok(())
+    /// Resets the depth attachment inside `scissor`.
+    ///
+    /// # Safety
+    /// As [`Self::record_layer`]; `scissor` must have an area and lie inside the framebuffer.
+    unsafe fn clear_depth(&self, command_buffer: vk::CommandBuffer, scissor: vk::Rect2D) {
+        let attachment = vk::ClearAttachment {
+            aspect_mask: vk::ImageAspectFlags::DEPTH,
+            color_attachment: 0,
+            clear_value: vk::ClearValue {
+                depth_stencil: vk::ClearDepthStencilValue {
+                    depth: 1.0,
+                    stencil: 0,
+                },
+            },
+        };
+        let rect = vk::ClearRect {
+            rect: scissor,
+            base_array_layer: 0,
+            layer_count: 1,
+        };
+        unsafe {
+            self.device
+                .cmd_clear_attachments(command_buffer, &[attachment], &[rect]);
+        }
     }
 
     fn destroy_swapchain_objects(&mut self) {
@@ -4721,7 +4890,7 @@ mod tests {
         tinted.color_token = Some("Theme.Colors.Alert");
         layout.runs.push(tinted);
 
-        let draws = static_text_draws(&layout).expect("draws");
+        let draws = static_text_draws(&layout, &Default::default()).expect("draws");
 
         assert_eq!(draws.len(), 2);
         assert_eq!(draws[0].rgba, TextPushConstants::overlay().text_color);
@@ -5231,6 +5400,165 @@ mod tests {
         );
 
         assert!(!renderer.device_name().is_empty());
+    }
+
+    /// Renders `screen` offscreen at 64x64 with `fill` applied to its inputs, or `None` without
+    /// a Vulkan device (a failure with `TRUSTSC_REQUIRE_VULKAN` set, as CI does).
+    fn render_layered(
+        screen: &'static CompiledScreenPackage,
+        fill: impl Fn(&mut FrameInputs),
+    ) -> Option<Vec<[u8; 4]>> {
+        if let Err(error) = probe_vulkan_device() {
+            assert!(
+                std::env::var_os("TRUSTSC_REQUIRE_VULKAN").is_none(),
+                "TRUSTSC_REQUIRE_VULKAN is set and there is no Vulkan device: {error}"
+            );
+            eprintln!("skipping paint layer test: no Vulkan device available: {error}");
+            return None;
+        }
+        let standard = trustsc::default_standard_text_package().expect("standard package");
+        let displays = trustsc::default_display_text_packages().expect("display packages");
+        let layout = ScreenTextLayout::from_screen(approved(screen), standard.clone(), "en-US")
+            .expect("layout should build");
+        let bindings =
+            ScreenBindings::from_screen(approved(screen), standard, displays, &[], "en-US")
+                .expect("bindings should resolve");
+        let mut inputs = FrameInputs::from_bindings(&bindings).expect("frame inputs");
+        fill(&mut inputs);
+        let mut renderer = OffscreenRenderer::new("paint-layer-test", layout, bindings, 64, 64)
+            .expect("a device exists, so the renderer must build");
+        let clock = WallClock {
+            year: 2026,
+            month: 1,
+            day: 1,
+            hours: 12,
+            minutes: 0,
+            seconds: 0,
+        };
+        renderer
+            .draw_frame(&inputs, clock, InteractionSnapshot::default())
+            .expect("offscreen frame should render");
+        let frame = renderer.read_pixels().expect("pixels should read back");
+        Some(
+            frame
+                .rgba
+                .chunks_exact(4)
+                .map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]])
+                .collect(),
+        )
+    }
+
+    const fn layered_screen(nodes: &'static [CompiledNode]) -> CompiledScreenPackage {
+        CompiledScreenPackage {
+            screen_id: "PaintLayerTest",
+            layout: LayoutSpec {
+                kind: LayoutKind::Vertical,
+                spacing: 0,
+                padding: 0,
+            },
+            nodes,
+            golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
+        }
+    }
+
+    const WHOLE: Rect = Rect {
+        x: 0,
+        y: 0,
+        width: 64,
+        height: 64,
+    };
+
+    /// A panel declared after a control is painted over its face, as the press resolution of
+    /// ADR-027 §4 already says: the pass order alone would paint the face on top.
+    #[test]
+    fn a_later_panel_is_painted_over_an_earlier_control() {
+        const SCREEN: CompiledScreenPackage = layered_screen(&[
+            CompiledNode {
+                id: "field",
+                bounds: WHOLE,
+                kind: CompiledNodeKind::TextInput(trustsc::TextInputSpec {
+                    source: "FIELD",
+                    max_length: 1,
+                    glyph_set_id: trustsc::DEFAULT_STANDARD_DIGITS_GLYPH_SET_ID,
+                    color_token: "Theme.Colors.Title",
+                    requirement_id: None,
+                }),
+            },
+            CompiledNode {
+                id: "dialog",
+                bounds: Rect {
+                    x: 16,
+                    y: 16,
+                    width: 32,
+                    height: 32,
+                },
+                kind: CompiledNodeKind::Panel(trustsc::PanelSpec {
+                    color_token: "Theme.Colors.PrimaryAction",
+                }),
+            },
+        ]);
+        let Some(pixels) = render_layered(&SCREEN, |_| {}) else {
+            return;
+        };
+        let dialog = trustsc::resolve_color_token("Theme.Colors.PrimaryAction")
+            .expect("token")
+            .map(|channel| (channel * 255.0).round() as u8);
+        assert_eq!(pixels[32 * 64 + 32], dialog, "the dialog covers the field");
+        assert_ne!(pixels[4 * 64 + 4], dialog);
+        assert_ne!(pixels[4 * 64 + 4], clear_color_bytes(), "the field shows around it");
+    }
+
+    const fn viewport(id: &'static str, stream_source: &'static str) -> CompiledNode {
+        CompiledNode {
+            id,
+            bounds: WHOLE,
+            kind: CompiledNodeKind::VulkanViewport(trustsc::ViewportReservation { stream_source }),
+        }
+    }
+
+    /// Every pixel a later viewport paints alone it also paints over an earlier one, whose
+    /// nearer surface left its depth in the attachment.
+    #[test]
+    fn an_earlier_viewport_depth_does_not_hide_a_later_one() {
+        const ALONE: CompiledScreenPackage = layered_screen(&[viewport("later", "LATER")]);
+        const BOTH: CompiledScreenPackage =
+            layered_screen(&[viewport("earlier", "EARLIER"), viewport("later", "LATER")]);
+        let flat = |source: &'static str, value: f32| {
+            move |inputs: &mut FrameInputs| {
+                let row = [value; trustsc::realtime::DEFAULT_STREAM_BINS];
+                for _ in 0..trustsc::realtime::DEFAULT_STREAM_ROWS {
+                    inputs.push_row(source, &row).expect("row");
+                }
+            }
+        };
+        let (Some(alone), Some(both)) = (
+            render_layered(&ALONE, flat("LATER", 0.0)),
+            render_layered(&BOTH, |inputs| {
+                flat("EARLIER", 0.5)(inputs);
+                flat("LATER", 0.0)(inputs);
+            }),
+        ) else {
+            return;
+        };
+        // The earlier surface, half way up, lies in front of part of the later flat one.
+        let Some(earlier) = render_layered(&ALONE, flat("LATER", 0.5)) else {
+            return;
+        };
+        let painted = alone
+            .iter()
+            .zip(&both)
+            .filter(|(alone, _)| **alone != clear_color_bytes())
+            .collect::<Vec<_>>();
+        assert!(
+            alone.iter().zip(&earlier).any(|(flat, raised)| {
+                *flat != clear_color_bytes() && *raised != clear_color_bytes()
+            }),
+            "the two surfaces must share pixels for the test to mean anything"
+        );
+        assert!(painted.iter().all(|(alone, both)| alone == both));
     }
 
     /// A 64x64 fixture with one `SignalTrace` covering only the bottom half
