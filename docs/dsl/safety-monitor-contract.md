@@ -56,3 +56,7 @@ references (underlays by definition).
 Future work may add generated C-compatible tables for external safety monitors — `--verify-ui`'s
 check engine (`crates/trustsc-ui-verify`) is deliberately pure and dependency-free so an external
 monitor could reuse its check logic directly rather than reimplementing it.
+
+What each check computes, and under which versioned identity, is recorded in
+[ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md) (proposed). `Bounds` and
+`ColorHash` here are not aliases for the shared MedUI rendered rules.

@@ -60,6 +60,11 @@ is a manual `git add -f`, never automatic — see [Tier 2](#tier-2-color_hash-ex
 
 ## Check vocabulary
 
+The exact arithmetic of each check, its versioned observation-profile identity and its relation to
+the shared MedUI rendered rules are recorded in
+[ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md) (proposed). A matching name is
+not a matching measurement. The profile identities are not yet written to reports.
+
 Every check in `crates/trustsc-ui-verify` is pure (no GPU, no window, unit-testable on synthetic
 pixel buffers) and falls into one of two tiers.
 
