@@ -12,7 +12,8 @@
 
 use trustsc_core::{TrustScResult, Validates, ValidationError};
 use trustsc_ml_schema::{Layer, ModelPackage};
-use trustsc_ml_static::{StaticLayer, forward};
+pub use trustsc_ml_schema::MODEL_DIGEST_MISMATCH;
+use trustsc_ml_static::forward;
 pub use trustsc_ml_static::{
     Exp, ModelError, Prediction, StaticClassifier1D, StaticModelPackage, ValidatedModelPackage,
 };
@@ -27,10 +28,14 @@ pub struct Classifier1D<'a, const MAX_UNITS: usize, const MAX_OUT: usize> {
 
 impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> Classifier1D<'a, MAX_UNITS, MAX_OUT> {
     /// Validates the package, checks every intermediate activation and the output class count
-    /// fit within `MAX_UNITS`/`MAX_OUT`, then re-runs every baked golden vector and fails
-    /// closed (returns an error) if the runtime's bit-exact output diverges from the
-    /// host-recorded expectation (ADR-017 §4). This is the ML analogue of
+    /// fit within `MAX_UNITS`/`MAX_OUT`, recomputes the content digest and refuses a package
+    /// that does not have the recorded one ([`MODEL_DIGEST_MISMATCH`]), then re-runs every baked
+    /// golden vector and fails closed (returns an error) if the runtime's bit-exact output
+    /// diverges from the host-recorded expectation (ADR-017 §4). This is the ML analogue of
     /// `TextRuntime::new()` validating a text package once at startup.
+    ///
+    /// This is the only constructor. The classifier borrows the package, so safe code cannot
+    /// change it while the classifier lives; corruption of its memory is not detected.
     pub fn new(package: &'a ModelPackage) -> TrustScResult<Self> {
         package.validate()?;
 
@@ -49,16 +54,11 @@ impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> Classifier1D<'a, MAX_UNIT
             )));
         }
 
+        package.verify_content()?;
+
         let runtime = Self { package };
         runtime.run_golden_self_test()?;
         Ok(runtime)
-    }
-
-    /// Frame-loop constructor (ADR-013): skips validation and the golden self-test for an
-    /// already-validated package (typically the same package a prior `new()` call proved
-    /// sound at startup). The caller must not mutate the package in between.
-    pub fn from_validated_package(package: &'a ModelPackage) -> Self {
-        Self { package }
     }
 
     fn run_golden_self_test(&self) -> TrustScResult<()> {
@@ -86,24 +86,8 @@ impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> Classifier1D<'a, MAX_UNIT
                 input.len()
             )));
         }
-        // `new()` checks this against MAX_UNITS before ever calling predict, but
-        // `from_validated_package()` (ADR-013's per-frame path) skips that check, so a caller
-        // reusing a package validated for a different, larger Classifier1D instantiation must
-        // still fail closed here rather than panic on the buffer copy below.
-        if expected_len > MAX_UNITS {
-            return Err(ValidationError::new(format!(
-                "predict input length {expected_len} exceeds MAX_UNITS {MAX_UNITS}"
-            )));
-        }
-        let classes = usize::from(self.package.output_spec.classes);
-        if classes > MAX_OUT {
-            return Err(ValidationError::new(format!(
-                "model has {classes} output classes but MAX_OUT is {MAX_OUT}"
-            )));
-        }
-
         let package = self.package;
-        let layers = package.layers.iter().map(borrow_layer);
+        let layers = package.layers.iter().map(Layer::as_static);
         forward::<MAX_UNITS, MAX_OUT>(
             package.input_spec.channels,
             package.input_spec.length,
@@ -114,46 +98,6 @@ impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> Classifier1D<'a, MAX_UNIT
             input,
         )
         .map_err(|error| ValidationError::new(error.to_string()))
-    }
-}
-
-/// The borrowed view of a heap layer that the shared kernels take.
-fn borrow_layer(layer: &Layer) -> StaticLayer<'_> {
-    match *layer {
-        Layer::Conv1D {
-            ref weights_id,
-            ref bias_id,
-            in_channels,
-            out_channels,
-            kernel,
-            stride,
-            padding,
-        } => StaticLayer::Conv1D {
-            weights_id,
-            bias_id,
-            in_channels,
-            out_channels,
-            kernel,
-            stride,
-            padding,
-        },
-        Layer::MaxPool1D { window, stride } => StaticLayer::MaxPool1D { window, stride },
-        Layer::AvgPool1D { window, stride } => StaticLayer::AvgPool1D { window, stride },
-        Layer::Flatten => StaticLayer::Flatten,
-        Layer::Dense {
-            ref weights_id,
-            ref bias_id,
-            in_features,
-            out_features,
-        } => StaticLayer::Dense {
-            weights_id,
-            bias_id,
-            in_features,
-            out_features,
-        },
-        Layer::Relu => StaticLayer::Relu,
-        Layer::Sigmoid => StaticLayer::Sigmoid,
-        Layer::Softmax => StaticLayer::Softmax,
     }
 }
 
@@ -175,6 +119,15 @@ mod tests {
             build_recipe_sha256: sha(1),
             weights_source_sha256: sha(2),
         }
+    }
+
+    /// Records the digest of the package's own content.
+    fn seal(package: &mut ModelPackage) {
+        package.evidence.package_sha256 = package
+            .content_sha256()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
     }
 
     /// Dense(4->2) + Softmax classifier with weights chosen so class 1 wins whenever the sum
@@ -223,6 +176,7 @@ mod tests {
             input: vec![0.0, 0.0, 0.0, 0.0],
             expected: vec![0.5, 0.5],
         });
+        seal(&mut package);
 
         package
     }
@@ -237,39 +191,6 @@ mod tests {
             .expect("predict should succeed");
         assert_eq!(prediction.class, 1); // ARRHYTHMIA: logits [0, 4] -> softmax favors class 1
         assert!(prediction.scores()[1] > prediction.scores()[0]);
-    }
-
-    #[test]
-    fn from_validated_package_skips_self_test_but_still_predicts() {
-        let package = mlp_package();
-        let runtime = Classifier1D::<8, 4>::from_validated_package(&package);
-        let prediction = runtime.predict(&[0.0, 0.0, 0.0, 0.0]).unwrap();
-        assert_eq!(prediction.scores()[0], 0.5);
-        assert_eq!(prediction.scores()[1], 0.5);
-    }
-
-    #[test]
-    fn from_validated_package_fails_closed_instead_of_panicking_when_input_exceeds_max_units() {
-        // mlp_package's sample_count is 4; from_validated_package skips new()'s MAX_UNITS check,
-        // so predict() itself must reject this rather than panic on the buffer copy.
-        let package = mlp_package();
-        let runtime = Classifier1D::<2, 4>::from_validated_package(&package);
-        let error = runtime
-            .predict(&[0.0, 0.0, 0.0, 0.0])
-            .expect_err("input exceeding MAX_UNITS must fail closed, not panic");
-        assert!(error.to_string().contains("MAX_UNITS"));
-    }
-
-    #[test]
-    fn from_validated_package_fails_closed_instead_of_panicking_when_classes_exceed_max_out() {
-        // mlp_package declares 2 output classes; from_validated_package skips new()'s MAX_OUT
-        // check, so predict() itself must reject this rather than panic on the scores copy.
-        let package = mlp_package();
-        let runtime = Classifier1D::<8, 1>::from_validated_package(&package);
-        let error = runtime
-            .predict(&[0.0, 0.0, 0.0, 0.0])
-            .expect_err("classes exceeding MAX_OUT must fail closed, not panic");
-        assert!(error.to_string().contains("MAX_OUT"));
     }
 
     #[test]
@@ -298,8 +219,18 @@ mod tests {
     fn fails_closed_when_golden_vector_diverges() {
         let mut package = mlp_package();
         package.golden_vectors[0].expected = vec![0.9, 0.1]; // wrong on purpose
+        seal(&mut package);
         let error = Classifier1D::<8, 4>::new(&package).expect_err("divergent golden vector");
         assert!(error.to_string().contains("fail-closed"));
+    }
+
+    #[test]
+    fn refuses_content_that_does_not_have_the_recorded_digest() {
+        let mut package = mlp_package();
+        // A weight the all-zero golden input cannot observe.
+        package.tensors[0].data[0] = 1.0;
+        let error = Classifier1D::<8, 4>::new(&package).expect_err("changed content");
+        assert_eq!(error.code(), Some(MODEL_DIGEST_MISMATCH));
     }
 
     #[test]
@@ -386,6 +317,7 @@ mod tests {
             input: input.clone(),
             expected: vec![expected_pool[0], expected_pool[2]],
         });
+        seal(&mut package);
 
         let runtime = Classifier1D::<8, 4>::new(&package).expect("self-test should pass");
         let prediction = runtime.predict(&input).unwrap();

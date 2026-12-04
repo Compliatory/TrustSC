@@ -44,7 +44,7 @@ pub use trustsc_ml_authoring::{
     compile_model_package, fingerprint_weights_file, generate_golden_vectors, import_safetensors,
     pipeline_description as ml_pipeline_description,
 };
-pub use trustsc_ml_runtime::{Classifier1D, Prediction as MlPrediction};
+pub use trustsc_ml_runtime::{Classifier1D, MODEL_DIGEST_MISMATCH, Prediction as MlPrediction};
 pub use trustsc_ml_schema::{
     DeterminismEvidence as MlDeterminismEvidence, Dtype as MlDtype, GoldenVector as MlGoldenVector,
     InputSpec as MlInputSpec, Layer as MlLayer, ModelPackage, OutputSpec as MlOutputSpec,

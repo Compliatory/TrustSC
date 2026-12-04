@@ -35,6 +35,22 @@ hazardous-contribution scenario, controlled by requirements around `Classifier1D
 deterministic, allocation-free inference latency and the fail-closed self-test at startup
 ([ADR-017](../../../docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md)).
 
+### Hazardous situation: a classification is computed from corrupted weights
+
+- **Situation:** the model package a classifier is built from is not the content that was baked (a
+  flipped bit in storage or during loading, a partial update), and a wrong state or index is shown
+  without any sign of it.
+- **Risk control:** both classifier constructors recompute the package's content digest and refuse a
+  difference before any inference, then re-run the golden vectors (ADR-017, amendment of #169).
+- **Verification:** `tools/trustsc-alloc-check/tests/static_model.rs`, every weight and bias bit of
+  `eeg-demo` flipped in turn, on both paths.
+- **Remaining, not controlled in software:** corruption after construction (there is no periodic
+  check), of the code, the scratch buffers or the inputs; content and digest changed together, or
+  another self-consistent package substituted. Memory protection or error correction, authentication
+  of the software image and any periodic re-construction of the classifier are the device
+  manufacturer's. So are severity, probability and acceptability. See
+  `ISO 14971:2019 §7.3 Implementation of risk control measures`.
+
 ### Hazardous situation: text drawn against a budget it was not checked for
 
 - **Situation:** a screen is joined at run time to a text, font or image package other than the one
@@ -190,6 +206,20 @@ governance model — this project provides the record type, not the intake proce
     "crates/trustsc-text-static/src/approval.rs",
     "crates/trustsc/src/screen_text.rs",
     "examples/class_c_monitor/tests/package_approval.rs"
+  ]
+}
+```
+
+```json
+{
+  "justification_id": "JUS-018",
+  "standard": "ISO 14971",
+  "clause_ref": "ISO 14971:2019 §7.3 Implementation of risk control measures",
+  "rationale": "Recomputing the model content digest at classifier construction is the implemented control for a package corrupted before it is loaded, verified by flipping every weight bit of the demonstrator model; it does not control corruption after loading.",
+  "evidence_refs": [
+    "crates/trustsc-ml-static/src/digest.rs",
+    "docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md",
+    "tools/trustsc-alloc-check/tests/static_model.rs"
   ]
 }
 ```

@@ -3,17 +3,17 @@
 //! Host-side ML pipeline (ADR-017): imports weights (Hugging Face `safetensors`, hand-parsed
 //! to avoid adding a runtime-adjacent SOUP dependency), deterministically compiles an
 //! immutable `ModelPackage`, and generates the golden self-test vectors baked into it by
-//! running the package through the exact same arithmetic `trustsc-ml-runtime` uses on-device —
+//! running the package through the exact same kernels `trustsc-ml-runtime` uses on-device —
 //! so host and device can never silently diverge.
 
 use std::path::Path;
 use std::{fs, path::PathBuf};
 
 use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty};
-use trustsc_ml_runtime::Classifier1D;
 use trustsc_ml_schema::{
     DeterminismEvidence, Dtype, GoldenVector, InputSpec, Layer, ModelPackage, OutputSpec, Tensor,
 };
+use trustsc_ml_static::forward;
 use sha2::{Digest, Sha256};
 
 /// Generous fixed buffer bounds used only for host-side (authoring-time) inference — the
@@ -285,7 +285,7 @@ pub struct ModelCompilationInput {
 
 /// Deterministically compiles a [`ModelPackage`]: sorts tensors by id, structurally validates
 /// the layer chain, generates golden self-test vectors by running the package through
-/// `trustsc-ml-runtime`'s own kernels (so host and device arithmetic can never drift apart), and
+/// the kernels `trustsc-ml-runtime` calls (so host and device arithmetic can never drift apart), and
 /// computes the package's `DeterminismEvidence` digest over every field. Reordering the input
 /// `tensors` before calling this function produces a byte-identical `package_sha256`.
 pub fn compile_model_package(input: ModelCompilationInput) -> TrustScResult<ModelPackage> {
@@ -341,19 +341,7 @@ pub fn compile_model_package(input: ModelCompilationInput) -> TrustScResult<Mode
     let golden_vectors = generate_golden_vectors(&draft, golden_seed, golden_vector_count)?;
 
     let recipe_hash = sha256_text(&build_recipe);
-    let package_hash = canonical_package_hash(
-        &model_id,
-        &input_spec,
-        &output_spec,
-        &layers,
-        &tensors,
-        &golden_vectors,
-        &toolchain_id,
-        &recipe_hash,
-        &weights_source_sha256,
-    );
-
-    let package = ModelPackage {
+    let mut package = ModelPackage {
         model_id,
         dtype: Dtype::F32,
         input_spec,
@@ -362,18 +350,19 @@ pub fn compile_model_package(input: ModelCompilationInput) -> TrustScResult<Mode
         tensors,
         golden_vectors,
         evidence: DeterminismEvidence {
-            package_sha256: package_hash,
+            package_sha256: placeholder,
             toolchain_id,
             build_recipe_sha256: recipe_hash,
             weights_source_sha256,
         },
     };
+    package.evidence.package_sha256 = hex(&package.content_sha256());
     package.validate()?;
     Ok(package)
 }
 
 /// Runs `count` deterministic pseudo-random inputs (seeded by `seed`) through `package`'s own
-/// layers via `trustsc-ml-runtime`, recording input/output pairs as golden self-test vectors.
+/// layers with the shared kernels, recording input/output pairs as golden self-test vectors.
 /// `package` need not have real golden vectors yet — only a structurally valid layer/tensor
 /// chain — since this is exactly how [`compile_model_package`] produces them from a draft.
 pub fn generate_golden_vectors(
@@ -396,14 +385,24 @@ pub fn generate_golden_vectors(
         )));
     }
 
-    let runtime = Classifier1D::<HOST_MAX_UNITS, HOST_MAX_OUT>::from_validated_package(package);
     let mut rng = DeterministicRng::new(seed);
     let sample_count = package.input_spec.sample_count();
 
     let mut vectors = Vec::with_capacity(count);
     for _ in 0..count {
         let input: Vec<f32> = (0..sample_count).map(|_| rng.next_symmetric()).collect();
-        let prediction = runtime.predict(&input)?;
+        // The package under construction has no digest yet, so no classifier accepts it: the
+        // kernels the classifiers call are run directly.
+        let prediction = forward::<HOST_MAX_UNITS, HOST_MAX_OUT>(
+            package.input_spec.channels,
+            package.input_spec.length,
+            package.output_spec.classes,
+            package.layers.iter().map(Layer::as_static),
+            |id| package.find_tensor(id).map(|tensor| tensor.data.as_slice()),
+            f32::exp,
+            &input,
+        )
+        .map_err(|error| ValidationError::new(error.to_string()))?;
         vectors.push(GoldenVector {
             input,
             expected: prediction.scores()[..classes].to_vec(),
@@ -443,67 +442,15 @@ impl DeterministicRng {
     }
 }
 
-fn canonical_package_hash(
-    model_id: &str,
-    input_spec: &InputSpec,
-    output_spec: &OutputSpec,
-    layers: &[Layer],
-    tensors: &[Tensor],
-    golden_vectors: &[GoldenVector],
-    toolchain_id: &str,
-    recipe_hash: &str,
-    weights_source_sha256: &str,
-) -> String {
-    let mut canonical = String::new();
-
-    canonical.push_str(&format!("model|{model_id}\n"));
-    canonical.push_str(&format!(
-        "input|{}|{}\n",
-        input_spec.length, input_spec.channels
-    ));
-    canonical.push_str(&format!(
-        "output|{}|{:?}\n",
-        output_spec.classes, output_spec.labels
-    ));
-    for layer in layers {
-        canonical.push_str(&format!("layer|{layer:?}\n"));
-    }
-    for tensor in tensors {
-        canonical.push_str(&format!(
-            "tensor|{}|{:?}|{}\n",
-            tensor.id,
-            tensor.shape,
-            sha256_bytes(&f32_to_le_bytes(&tensor.data))
-        ));
-    }
-    for golden in golden_vectors {
-        canonical.push_str(&format!(
-            "golden|{}|{}\n",
-            sha256_bytes(&f32_to_le_bytes(&golden.input)),
-            sha256_bytes(&f32_to_le_bytes(&golden.expected))
-        ));
-    }
-    canonical.push_str(&format!(
-        "evidence|{toolchain_id}|{recipe_hash}|{weights_source_sha256}\n"
-    ));
-
-    sha256_text(&canonical)
-}
-
-fn f32_to_le_bytes(values: &[f32]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(values.len() * 4);
-    for value in values {
-        bytes.extend_from_slice(&value.to_le_bytes());
-    }
-    bytes
-}
-
 fn sha256_text(value: &str) -> String {
     sha256_bytes(value.as_bytes())
 }
 
 fn sha256_bytes(value: &[u8]) -> String {
-    let digest = Sha256::digest(value);
+    hex(&Sha256::digest(value))
+}
+
+fn hex(digest: &[u8]) -> String {
     let mut encoded = String::with_capacity(digest.len() * 2);
     for byte in digest {
         encoded.push_str(&format!("{byte:02x}"));
@@ -565,6 +512,12 @@ mod tests {
         let package = compile_model_package(mlp_input()).expect("compile should succeed");
         assert_eq!(package.golden_vectors.len(), 4);
         assert!(package.validate().is_ok());
+    }
+
+    #[test]
+    fn a_compiled_package_is_accepted_by_the_classifier() {
+        let package = compile_model_package(mlp_input()).expect("compile should succeed");
+        trustsc_ml_runtime::Classifier1D::<8, 2>::new(&package).expect("digest and self-test");
     }
 
     #[test]

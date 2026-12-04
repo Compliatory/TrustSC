@@ -9,6 +9,12 @@ use std::collections::BTreeSet;
 
 use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty};
 pub use trustsc_ml_static::Dtype;
+use trustsc_ml_static::{
+    ModelContent, StaticGoldenVector, StaticLayer, StaticTensor, content_sha256, digest_matches,
+};
+
+/// The code of the error refusing a package whose content does not have its recorded digest.
+pub const MODEL_DIGEST_MISMATCH: &str = "ModelDigestMismatch";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InputSpec {
@@ -140,6 +146,48 @@ pub enum Layer {
     Softmax,
 }
 
+impl Layer {
+    /// The borrowed view the shared kernels and the content digest take.
+    pub fn as_static(&self) -> StaticLayer<'_> {
+        match *self {
+            Layer::Conv1D {
+                ref weights_id,
+                ref bias_id,
+                in_channels,
+                out_channels,
+                kernel,
+                stride,
+                padding,
+            } => StaticLayer::Conv1D {
+                weights_id,
+                bias_id,
+                in_channels,
+                out_channels,
+                kernel,
+                stride,
+                padding,
+            },
+            Layer::MaxPool1D { window, stride } => StaticLayer::MaxPool1D { window, stride },
+            Layer::AvgPool1D { window, stride } => StaticLayer::AvgPool1D { window, stride },
+            Layer::Flatten => StaticLayer::Flatten,
+            Layer::Dense {
+                ref weights_id,
+                ref bias_id,
+                in_features,
+                out_features,
+            } => StaticLayer::Dense {
+                weights_id,
+                bias_id,
+                in_features,
+                out_features,
+            },
+            Layer::Relu => StaticLayer::Relu,
+            Layer::Sigmoid => StaticLayer::Sigmoid,
+            Layer::Softmax => StaticLayer::Softmax,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GoldenVector {
     pub input: Vec<f32>,
@@ -209,6 +257,49 @@ impl ActivationShape {
 impl ModelPackage {
     pub fn find_tensor(&self, id: &str) -> Option<&Tensor> {
         self.tensors.iter().find(|tensor| tensor.id == id)
+    }
+
+    /// The digest of the content as it is now: the definition of
+    /// `DeterminismEvidence::package_sha256`, shared with the static package.
+    pub fn content_sha256(&self) -> [u8; 32] {
+        content_sha256(ModelContent {
+            model_id: &self.model_id,
+            dtype: self.dtype,
+            input_length: self.input_spec.length,
+            input_channels: self.input_spec.channels,
+            classes: self.output_spec.classes,
+            labels: self.output_spec.labels.iter().map(String::as_str),
+            layers: self.layers.iter().map(Layer::as_static),
+            tensors: self.tensors.iter().map(|tensor| StaticTensor {
+                id: &tensor.id,
+                shape: &tensor.shape,
+                data: &tensor.data,
+            }),
+            golden_vectors: self.golden_vectors.iter().map(|golden| StaticGoldenVector {
+                input: &golden.input,
+                expected: &golden.expected,
+            }),
+            toolchain_id: &self.evidence.toolchain_id,
+            build_recipe_sha256: &self.evidence.build_recipe_sha256,
+            weights_source_sha256: &self.evidence.weights_source_sha256,
+        })
+    }
+
+    /// Refuses content that does not have the recorded `package_sha256`, with the code
+    /// [`MODEL_DIGEST_MISMATCH`]. Not part of `validate()`, which the compiler applies to a draft
+    /// that has no digest yet.
+    pub fn verify_content(&self) -> TrustScResult<()> {
+        if digest_matches(&self.content_sha256(), &self.evidence.package_sha256) {
+            Ok(())
+        } else {
+            Err(ValidationError::with_code(
+                MODEL_DIGEST_MISMATCH,
+                format!(
+                    "model {} content does not match its recorded package_sha256",
+                    self.model_id
+                ),
+            ))
+        }
     }
 
     /// The widest activation tensor (by element count) that flows between any two layers —

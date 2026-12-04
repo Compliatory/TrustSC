@@ -87,6 +87,10 @@ to machine-learning inference.
   (recurrent layers, attention, int8 quantization) require a follow-up ADR rather than an unreviewed
   runtime extension.
 
+> **Amended 2026-12-04.** The last amendment below (#169) adds a content-digest check at classifier
+> construction, brings `sha2` into the device path and removes the runtime's unchecked constructor.
+> It supersedes the statements above and in the #94 amendment that the weights are not checked.
+
 ## Amendment 2026-12-04: a model path for targets with no allocator (#94)
 
 The generated `ModelPackage` of point 2 is built from `Vec` and `String` at every start, which a
@@ -115,3 +119,48 @@ checks that static validation, self-test and prediction allocate nothing, that b
 bit-identical outputs for `eeg-demo`, that both refuse a chosen weight bit flip, and that both
 validators refuse a sample of broken packages (a sample, not a proof of equivalence). No example
 application runs the static path.
+
+## Amendment 2026-12-04: the package content is verified when a classifier is constructed (#169)
+
+The golden self-test is a determinism check, not an integrity check: it missed about 38 % of the
+single-bit weight flips of `eeg-demo`. Both paths now recompute the package's content digest.
+
+- **Check.** `Classifier1D::new` and `StaticClassifier1D::new` compute SHA-256 over the content they
+  were handed and refuse a package whose `evidence.package_sha256` differs, before the self-test.
+  The heap path returns a `ValidationError` coded `ModelDigestMismatch`, the static path
+  `ModelError::DigestMismatch`. The static computation is `no_std` and allocates nothing.
+- **One definition.** `trustsc_ml_static::content_sha256` is used by the authoring compiler and by
+  both paths. It is a length-prefixed binary form of the model id, dtype, input and output
+  dimensions, labels, layers, tensors (id, shape, bits), golden vectors, toolchain id, recipe digest
+  and weights-source digest. It replaces the earlier text form, which relied on Rust's `Debug`
+  output and on unescaped separators. Every package must therefore be baked again: a package from
+  the earlier baker is refused. The committed `eeg-demo` digest changed; its content did not.
+- **No unchecked constructor.** `Classifier1D::from_validated_package` is removed. The authoring
+  compiler, its only non-test caller, runs the shared kernels directly. A classifier is kept and
+  reused for the per-frame predictions.
+- **SOUP.** `sha2` (no default features) is now part of the device path of `trustsc-ml-static`, as it
+  already is for text packages (ADR-010). "Zero SOUP" in this ADR's title refers to the inference
+  arithmetic: no third-party code computes a prediction, but third-party code decides whether a
+  package is accepted.
+- **Load time only.** There is no periodic check. The digest is read once per construction; hashing
+  in the frame loop would add per-frame work whose timing has not been measured on any target, and
+  it would still leave the interval between two checks. An integrator whose risk analysis needs
+  re-verification can construct a new classifier from the same package at a time of its choosing,
+  which repeats the digest and the self-test.
+
+Detected at construction: any difference between the covered content and the recorded digest,
+including any single-bit change of a weight, a bias or the recorded digest itself.
+
+Not detected:
+
+- a change to the package's memory after construction, to the classifier, its stack buffers, the
+  input samples, the code or the platform's `exp` outside the golden inputs;
+- content and digest changed together, and a different, self-consistent package in the place of the
+  intended one: the digest is unkeyed and the application states no expected digest;
+- a wrong or unqualified model that was baked as intended.
+
+Evidence: `tools/trustsc-alloc-check/tests/static_model.rs` flips each of the 6240 weight and bias
+bits of `eeg-demo` in turn and requires the typed refusal on both paths, with no allocation on the
+static one; it also requires the heap and static forms to have the same digest. CI builds
+`trustsc-ml-static` for `thumbv7em-none-eabi`. The time of the check has not been measured on a
+target.

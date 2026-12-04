@@ -1,7 +1,7 @@
 //! The borrowed form of `trustsc_ml_schema::ModelPackage`: every field `const`-constructible, so
 //! generated code declares a package as a `static`, weights included.
 
-use crate::{Dtype, ModelError, validate};
+use crate::{Dtype, ModelContent, ModelError, content_sha256, validate};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StaticTensor<'a> {
@@ -77,6 +77,25 @@ impl<'a> StaticModelPackage<'a> {
         Ok(ValidatedModelPackage {
             package: self,
             max_layer_units,
+        })
+    }
+
+    /// The digest of the content as it is now, in the form `package_sha256` records. Allocates
+    /// nothing.
+    pub fn content_sha256(&self) -> [u8; 32] {
+        content_sha256(ModelContent {
+            model_id: self.model_id,
+            dtype: self.dtype,
+            input_length: self.input_length,
+            input_channels: self.input_channels,
+            classes: self.classes,
+            labels: self.labels.iter().copied(),
+            layers: self.layers.iter().copied(),
+            tensors: self.tensors.iter().copied(),
+            golden_vectors: self.golden_vectors.iter().copied(),
+            toolchain_id: self.evidence.toolchain_id,
+            build_recipe_sha256: self.evidence.build_recipe_sha256,
+            weights_source_sha256: self.evidence.weights_source_sha256,
         })
     }
 

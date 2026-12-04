@@ -4,7 +4,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use trustsc::{MlLayer, MlTensor, ModelPackage};
+use trustsc::{MODEL_DIGEST_MISMATCH, MlLayer, MlTensor, ModelPackage};
 use trustsc_core::Validates;
 use trustsc_ml_runtime::Classifier1D;
 use trustsc_ml_static::{
@@ -128,17 +128,75 @@ fn both_paths_produce_bit_identical_outputs() {
     }
 }
 
-/// Flips one exponent bit of one weight. Not every single-bit flip changes an output (a low
-/// mantissa bit can round away), so the self-test is not an integrity check of the weights.
+/// Every single-bit flip of every weight and bias, on both paths. The static refusals are counted
+/// too: a refused package allocates nothing either.
 #[test]
-fn one_flipped_weight_bit_fails_the_self_test_on_both_paths() {
+fn every_flipped_weight_bit_is_refused_on_both_paths() {
+    let mut package = heap::model();
+    let mut flips = 0;
+    for (index, tensor) in MODEL.tensors.iter().enumerate() {
+        let mut data = tensor.data.to_vec();
+        for element in 0..data.len() {
+            for bit in 0..32 {
+                let mask = 1u32 << bit;
+                let original = data[element];
+                data[element] = f32::from_bits(original.to_bits() ^ mask);
+                package.tensors[index].data[element] = data[element];
+
+                let error = Classifier1D::<UNITS, CLASSES>::new(&package).expect_err("heap");
+                assert_eq!(error.code(), Some(MODEL_DIGEST_MISMATCH), "{error}");
+
+                let mut tensors = MODEL.tensors.to_vec();
+                tensors[index] = StaticTensor { data: &data, ..*tensor };
+                let swapped = StaticModelPackage {
+                    tensors: &tensors,
+                    ..MODEL
+                };
+                let (allocations, refusal) = allocations_during(|| {
+                    let validated = swapped.validate().expect("still structurally valid");
+                    StaticClassifier1D::<UNITS, CLASSES>::new(validated, f32::exp).err()
+                });
+                assert_eq!(refusal, Some(ModelError::DigestMismatch));
+                assert_eq!(allocations, 0);
+
+                data[element] = original;
+                package.tensors[index].data[element] = original;
+                flips += 1;
+            }
+        }
+    }
+    let parameters: usize = MODEL.tensors.iter().map(|tensor| tensor.data.len()).sum();
+    assert_eq!(flips, parameters * 32);
+    assert_eq!(flips, 6240);
+}
+
+#[test]
+fn the_heap_and_static_forms_record_and_have_the_same_digest() {
+    let package = heap::model();
+    assert_eq!(package.content_sha256(), MODEL.content_sha256());
+    package.verify_content().expect("committed package");
+    assert!(trustsc_ml_static::digest_matches(
+        &MODEL.content_sha256(),
+        MODEL.evidence.package_sha256
+    ));
+}
+
+/// The golden self-test stays behind the digest: a package whose evidence was recomputed after a
+/// weight changed, so that the digest agrees, is still refused when a golden output changes.
+#[test]
+fn a_resealed_weight_change_still_fails_the_self_test_on_both_paths() {
     const TENSOR: &str = "dense1.weight";
     const BIT: u32 = 1 << 30;
 
     let mut package = heap::model();
     let tensor = package.tensors.iter_mut().find(|t| t.id == TENSOR).unwrap();
     tensor.data[0] = f32::from_bits(tensor.data[0].to_bits() ^ BIT);
-    package.validate().expect("still structurally valid");
+    let hex: String = package
+        .content_sha256()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    package.evidence.package_sha256 = hex.clone();
     let error = Classifier1D::<UNITS, CLASSES>::new(&package).expect_err("heap self-test");
     assert!(error.to_string().contains("fail-closed"), "{error}");
 
@@ -152,8 +210,11 @@ fn one_flipped_weight_bit_fails_the_self_test_on_both_paths() {
             ..*t
         })
         .collect();
+    let mut evidence = MODEL.evidence;
+    evidence.package_sha256 = &hex;
     let swapped = StaticModelPackage {
         tensors: &tensors,
+        evidence,
         ..MODEL
     };
     let validated = swapped.validate().expect("still structurally valid");

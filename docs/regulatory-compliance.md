@@ -93,12 +93,12 @@ did not write and cannot fully audit. ADR-017 takes a different approach for Tru
   pooling/activation kernels as plain, strictly-ordered scalar loops, `#![forbid(unsafe_code)]`,
   no SIMD, no FMA — no ONNX Runtime, PyTorch, `tract`, or other native/foreign inference stack is
   ever linked into a device crate.
-- **`Classifier1D::new()` fails closed.** Every baked package carries host-computed golden
-  input/output vectors; construction re-runs every one of them and refuses to proceed if any
-  output diverges bit-for-bit. This is a genuine Class C safety control — it catches toolchain
-  miscompilation, target floating-point drift, or a corrupted/mismatched package *before* the
-  device classifies a real signal, the same way `TextRuntime::new()` validates a text package once
-  at startup.
+- **`Classifier1D::new()` fails closed.** Construction recomputes the package's content digest and
+  refuses a difference from the recorded one, then re-runs every host-computed golden vector and
+  refuses to proceed if any output diverges bit-for-bit. The digest catches corrupted content; the
+  vectors catch toolchain miscompilation and target floating-point drift on the sampled inputs.
+  Both run once, *before* the device classifies a real signal: corruption after construction and a
+  substituted self-consistent package are not detected.
 
 ## The SOUP register as a worked example
 

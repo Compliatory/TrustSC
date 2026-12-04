@@ -73,8 +73,9 @@ graphique finale.
 TrustSC sépare la préparation d'un modèle et son exécution. Les poids sont importés et compilés hors
 cible, puis livrés sous la forme d'un paquet immuable et vérifié. Le moteur embarqué de référence,
 `trustsc-ml-runtime`, est écrit en Rust sûr, sans ONNX Runtime ni PyTorch, sans allocation pendant
-l'inférence et avec un ordre de calcul fixé. À son initialisation, il rejoue des vecteurs de
-référence et refuse de démarrer si les résultats divergent bit à bit.
+l'inférence et avec un ordre de calcul fixé. À son initialisation, il recalcule l'empreinte du
+contenu du paquet et rejoue des vecteurs de référence ; il refuse de démarrer si l'empreinte diffère
+ou si les résultats divergent bit à bit. Ce contrôle n'a lieu qu'à l'initialisation.
 
 Cette organisation permet d'intégrer un moteur d'inférence dans une architecture de classe C sans
 confondre trois objets qui demandent des preuves différentes : le code du moteur, la structure du

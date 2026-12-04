@@ -237,7 +237,7 @@ static MODEL: LazyLock<trustsc::ModelPackage> = LazyLock::new(crate::medui_model
 
 // ... inside AppLogic::into_closures(), built once (not per frame):
 let classifier = Classifier1D::<CLASSIFIER_MAX_UNITS, CLASSIFIER_MAX_OUT>::new(&MODEL)
-    .expect("baked eeg-demo model should pass its golden self-test (ADR-017 §4)");
+    .expect("baked eeg-demo model should pass its digest check and golden self-test (ADR-017)");
 
 let realtime = move |frame: &mut FrameInputs| {
     let (row, raw) = simulator.tick();
