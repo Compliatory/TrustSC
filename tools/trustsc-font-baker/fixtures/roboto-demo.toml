@@ -1,12 +1,92 @@
 toolchain_id = "trustsc-font-baker-fixture-v1"
 unicode_version = "15.1.0"
-atlas_width = 128
+atlas_width = 256
 atlas_padding = 1
 
 [font]
 manifest = "../../../assets/fonts/roboto/font-manifest.toml"
 pixel_height = 16
-locales = ["en-US", "fr-FR"]
+locales = ["en-US", "fr-FR", "vi-VN", "ru-RU"]
+
+# REVIEW STATUS of vi-VN and ru-RU: every string of these two locales is a placeholder drafted for
+# engineering verification. None has been reviewed by a native reader or a domain expert, so they
+# are not approved for clinical use; a product replaces them with reviewed wording first.
+#
+# The character set, taken range for range from the reference's `dejavu-ui` recipe. Every code point
+# is rasterised into the atlas, and every approved string and glyph set must stay inside it; the bake
+# fails on a code point the font does not map. Latin-1 starts at U+00AB, as in the reference (U+00A0
+# to U+00AA hold the no-break space and signs that no approved locale's text needs). Text must be NFC
+# with no combining mark: identity shaping cannot position one, so Vietnamese is precomposed.
+
+[[charset]]
+name = "basic-latin-printable"
+first = 0x0020
+last = 0x007E
+
+[[charset]]
+name = "latin1-accented"
+first = 0x00AB
+last = 0x00FF
+
+[[charset]]
+name = "latin-extended-a"
+first = 0x0100
+last = 0x017F
+
+[[charset]]
+name = "latin-extended-b-o-horn"
+first = 0x01A0
+last = 0x01A1
+
+[[charset]]
+name = "latin-extended-b-u-horn"
+first = 0x01AF
+last = 0x01B0
+
+[[charset]]
+name = "latin-extended-b-comma-below"
+first = 0x0218
+last = 0x021B
+
+[[charset]]
+name = "latin-extended-additional"
+first = 0x1EA0
+last = 0x1EF9
+
+[[charset]]
+name = "greek-alpha-tonos"
+first = 0x0386
+last = 0x0386
+
+[[charset]]
+name = "greek-epsilon-to-iota-tonos"
+first = 0x0388
+last = 0x038A
+
+[[charset]]
+name = "greek-omicron-tonos"
+first = 0x038C
+last = 0x038C
+
+[[charset]]
+name = "greek-upsilon-tonos-to-rho"
+first = 0x038E
+last = 0x03A1
+
+[[charset]]
+name = "greek-sigma-to-omega-tonos"
+first = 0x03A3
+last = 0x03CE
+
+[[charset]]
+name = "cyrillic-core"
+first = 0x0400
+last = 0x045F
+
+[[charset]]
+name = "cyrillic-ghe-upturn"
+first = 0x0490
+last = 0x0491
 
 [[approved_strings]]
 id = "STR-HELLO-WORLD"
@@ -146,6 +226,133 @@ id = "STR-HELLO-NOTICE"
 run_id = "RUN-HELLO-NOTICE-FR"
 locale = "fr-FR"
 value = "Logiciel de démonstration uniquement. Ne pas utiliser pour un usage clinique ni pour la surveillance d'un patient."
+direction = "ltr"
+
+# Placeholders for engineering verification, NOT reviewed by a native reader (see above).
+[[approved_strings]]
+id = "STR-HELLO-WORLD"
+run_id = "RUN-HELLO-WORLD-VI"
+locale = "vi-VN"
+value = "Xin chào thế giới!"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-TITLE"
+run_id = "RUN-NS-TITLE-VI"
+locale = "vi-VN"
+value = "NeuroSense 500 - Độ sâu gây mê"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-NOMINAL"
+run_id = "RUN-NS-NOMINAL-VI"
+locale = "vi-VN"
+value = "BÌNH THƯỜNG"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-ALERT"
+run_id = "RUN-NS-ALERT-VI"
+locale = "vi-VN"
+value = "CẢNH BÁO"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-FAULT"
+run_id = "RUN-NS-FAULT-VI"
+locale = "vi-VN"
+value = "SỰ CỐ"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-ACK"
+run_id = "RUN-NS-ACK-VI"
+locale = "vi-VN"
+value = "XÁC NHẬN"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-PATIENT-ID"
+run_id = "RUN-NS-PATIENT-ID-VI"
+locale = "vi-VN"
+value = "MÃ BỆNH NHÂN"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-EEG-TRACE-CAPTION"
+run_id = "RUN-NS-EEG-TRACE-CAPTION-VI"
+locale = "vi-VN"
+value = "EEG THÔ"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-HELLO-NOTICE"
+run_id = "RUN-HELLO-NOTICE-VI"
+locale = "vi-VN"
+value = "Chỉ là phần mềm trình diễn. Không dùng cho mục đích lâm sàng hoặc theo dõi bệnh nhân."
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-HELLO-WORLD"
+run_id = "RUN-HELLO-WORLD-RU"
+locale = "ru-RU"
+value = "Привет, мир!"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-TITLE"
+run_id = "RUN-NS-TITLE-RU"
+locale = "ru-RU"
+value = "NeuroSense 500 - Глубина анестезии"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-NOMINAL"
+run_id = "RUN-NS-NOMINAL-RU"
+locale = "ru-RU"
+value = "НОРМА"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-ALERT"
+run_id = "RUN-NS-ALERT-RU"
+locale = "ru-RU"
+value = "ТРЕВОГА"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-FAULT"
+run_id = "RUN-NS-FAULT-RU"
+locale = "ru-RU"
+value = "ОТКАЗ"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-ACK"
+run_id = "RUN-NS-ACK-RU"
+locale = "ru-RU"
+value = "ПОДТВЕРДИТЬ"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-PATIENT-ID"
+run_id = "RUN-NS-PATIENT-ID-RU"
+locale = "ru-RU"
+value = "ИД ПАЦИЕНТА"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-NS-EEG-TRACE-CAPTION"
+run_id = "RUN-NS-EEG-TRACE-CAPTION-RU"
+locale = "ru-RU"
+value = "ИСХОДНАЯ ЭЭГ"
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-HELLO-NOTICE"
+run_id = "RUN-HELLO-NOTICE-RU"
+locale = "ru-RU"
+value = "Только демонстрационное ПО. Не использовать в клинических целях и для наблюдения за пациентами."
 direction = "ltr"
 
 [[numeric_glyph_sets]]

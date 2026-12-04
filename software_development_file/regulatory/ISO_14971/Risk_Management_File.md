@@ -102,6 +102,16 @@ leaves its rectangle. Where a node has content under or over it, pixel checks ar
 `not_claimed`, and an annotated container background with content has no rendered proof of its
 extent. See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
+### Hazardous situation: unreviewed wording is read by an operator
+
+The text packages carry `vi-VN` and `ru-RU` strings that **no native reader or domain expert has
+reviewed; they are engineering placeholders and are not approved for clinical use**. A wrong or
+ambiguous translation of a state or a control label could lead to a wrong action. The automated
+checks cannot detect this: they establish coverage, fit and rendering, not meaning. Nothing on the
+device refuses these locales, so the risk is **not controlled in software**. The only control is
+information for safety (this file, the recipe, ADR-004, the manual's introduction): a manufacturer
+must have the wording reviewed, replaced or removed before clinical use.
+
 ## 3. Risk evaluation
 
 > `ISO 14971:2019 §6 Risk evaluation`

@@ -8,7 +8,7 @@
   "input_packages": [
     {
       "id": "font/roboto-regular-16px",
-      "sha256": "ab7471a3a7bec2ea444dd4b3ea4d4e3353fbaae27b3b6e8acb8daedd9eab0e0a"
+      "sha256": "9ee64e885a013e7111f7631089e03a1a614d26467af738da4e62d1e0c7841e87"
     },
     {
       "id": "font/roboto-display-48px",
@@ -23,5 +23,5 @@
       "sha256": "0c7ee1114d41e0c1eeb451f78734ac73b56bf26a8caf706fdc39eef13ae37ea0"
     }
   ],
-  "package_sha256": "ccec926d387093d4c9b86e170796e0821e31f024e4f0e951e8d5e972df081ae3"
+  "package_sha256": "3274165a3c3433e8cd6d89ea662429eeb29415afc3b644e39ccff25f7facbda5"
 }

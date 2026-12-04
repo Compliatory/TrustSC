@@ -26,6 +26,46 @@ risk_controls = [
 ]
 
 [[entries]]
+component_id = "unicode-normalization-0.1.25"
+name = "unicode-normalization"
+version = "0.1.25"
+classification = "SOUP"
+supplier = "crates.io / unicode-normalization maintainers"
+repository = "https://github.com/unicode-rs/unicode-normalization"
+license = "MIT OR Apache-2.0"
+usage = "Bake-time refusal of approved text that holds a combining mark or is not in Normalization Form C (ADR-004)."
+integration_path = "tools/trustsc-font-baker"
+pinned_by = ["tools/trustsc-font-baker/Cargo.toml", "Cargo.lock"]
+runtime_deployment = false
+yocto_target_dependency = false
+support_model = "Community-maintained crate; no medical-device qualification or vendor support agreement."
+boundary_rationale = "Only accepts or refuses recipe text; it never rewrites it, and nothing of it reaches a device artifact."
+risk_controls = [
+    "Keep the crate version pinned in Cargo.lock and review updates through normal dependency governance.",
+    "Require deterministic rebuild verification against generated/fonts outputs.",
+]
+
+[[entries]]
+component_id = "tinyvec-1.13.3"
+name = "tinyvec"
+version = "1.13.3"
+classification = "SOUP"
+supplier = "crates.io / tinyvec maintainers"
+repository = "https://github.com/Lokathor/tinyvec"
+license = "Zlib OR Apache-2.0 OR MIT"
+usage = "Transitive dependency of unicode-normalization (its decomposition buffers)."
+integration_path = "tools/trustsc-font-baker"
+pinned_by = ["Cargo.lock"]
+runtime_deployment = false
+yocto_target_dependency = false
+support_model = "Community-maintained crate; no medical-device qualification or vendor support agreement."
+boundary_rationale = "Reachable only from the host font baker through unicode-normalization."
+risk_controls = [
+    "Keep the crate version pinned in Cargo.lock and review updates through normal dependency governance.",
+    "Require deterministic rebuild verification against generated/fonts outputs.",
+]
+
+[[entries]]
 component_id = "serde-1.0.228"
 name = "serde"
 version = "1.0.228"

@@ -6,6 +6,9 @@
 #   cargo run -p class_c_monitor -- --manual-capture=generated/manual-capture --locales=all
 #   cargo run -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml \
 #       generated/manual-capture/neurosense-ui generated/manual/class_c_monitor
+#
+# The vi-VN and ru-RU prose below, like the on-screen strings of those locales, is a placeholder for
+# engineering verification: NOT reviewed by a native reader, not approved for clinical use.
 image_scale_divisor = 2
 
 [locales.en-US]
@@ -17,6 +20,16 @@ states_heading = "Possible states:"
 title = "NeuroSense 500 — Manuel utilisateur (démonstration)"
 intro = "Ce manuel illustre l'application de démonstration NeuroSense 500. Il est généré à partir du rendu de l'application elle-même. NeuroSense 500 est une démonstration à signaux simulés : ce n'est pas un dispositif médical et il ne doit pas être utilisé sur des patients."
 states_heading = "États possibles :"
+
+[locales.vi-VN]
+title = "NeuroSense 500 — Hướng dẫn sử dụng (trình diễn)"
+intro = "BẢN DỊCH TẠM, CHƯA ĐƯỢC NGƯỜI BẢN NGỮ RÀ SOÁT, không dùng cho mục đích lâm sàng (unreviewed engineering placeholder, not approved for clinical use). Hướng dẫn này minh họa ứng dụng trình diễn NeuroSense 500 và được tạo từ chính hình ảnh do ứng dụng kết xuất. NeuroSense 500 là bản trình diễn với tín hiệu mô phỏng: đây không phải thiết bị y tế và không được dùng cho bệnh nhân."
+states_heading = "Các trạng thái có thể có:"
+
+[locales.ru-RU]
+title = "NeuroSense 500 — Руководство пользователя (демонстрация)"
+intro = "ЧЕРНОВОЙ ПЕРЕВОД, НЕ ПРОВЕРЕННЫЙ НОСИТЕЛЕМ ЯЗЫКА, не для клинического применения (unreviewed engineering placeholder, not approved for clinical use). Это руководство иллюстрирует демонстрационное приложение NeuroSense 500 и создаётся из изображений, формируемых самим приложением. NeuroSense 500 — демонстрация с имитированными сигналами: это не медицинское изделие, и его нельзя применять на пациентах."
+states_heading = "Возможные состояния:"
 
 [[section]]
 id = "overview"
@@ -45,6 +58,28 @@ eeg-dsa = "Matrice spectrale de densité de l'EEG, défilant dans le temps."
 eeg-trace = "Tracé EEG brut."
 wall-clock = "Date et heure."
 
+[section.text.vi-VN]
+heading = "Màn hình theo dõi"
+body = "Màn hình theo dõi khi khởi động, trước khi nhận được tín hiệu."
+
+[section.text.vi-VN.callouts]
+system-status = "Trạng thái hệ thống, luôn hiển thị."
+sedation-index = "Chỉ số an thần."
+eeg-dsa = "Ma trận phổ mật độ của EEG, cuộn theo thời gian."
+eeg-trace = "Dạng sóng EEG thô."
+wall-clock = "Ngày và giờ."
+
+[section.text.ru-RU]
+heading = "Экран мониторинга"
+body = "Экран мониторинга при запуске, до получения какого-либо сигнала."
+
+[section.text.ru-RU.callouts]
+system-status = "Состояние системы, отображается постоянно."
+sedation-index = "Индекс седации."
+eeg-dsa = "Матрица спектральной плотности ЭЭГ, прокручиваемая во времени."
+eeg-trace = "Исходная кривая ЭЭГ."
+wall-clock = "Дата и время."
+
 [[section]]
 id = "patient-identifier"
 capture = "ack-flow/typed"
@@ -63,6 +98,20 @@ body = "Cliquez sur le champ d'identifiant, ou appuyez sur Tab, puis saisissez. 
 
 [section.text.fr-FR.callouts]
 patient-id-input = "Champ d'identifiant du patient."
+
+[section.text.vi-VN]
+heading = "Nhập mã bệnh nhân"
+body = "Nhấp vào ô mã, hoặc nhấn Tab, rồi gõ. Ô này nhận tối đa 16 ký tự thuộc bộ ký tự đã phê duyệt."
+
+[section.text.vi-VN.callouts]
+patient-id-input = "Ô mã bệnh nhân."
+
+[section.text.ru-RU]
+heading = "Ввод идентификатора пациента"
+body = "Щёлкните по полю идентификатора или нажмите Tab и введите текст. Поле принимает не более 16 символов из утверждённого набора."
+
+[section.text.ru-RU.callouts]
+patient-id-input = "Поле идентификатора пациента."
 
 [[section]]
 id = "burst-suppression-alert"
@@ -85,6 +134,22 @@ body = "Lorsqu'une suppression de bouffées est détectée, l'état du système 
 system-status = "État d'alerte verrouillé."
 ack-button = "Appuyez pour acquitter l'alerte."
 
+[section.text.vi-VN]
+heading = "Cảnh báo ức chế bùng phát"
+body = "Khi phát hiện ức chế bùng phát, trạng thái hệ thống thay đổi và được giữ nguyên, kể cả sau khi đợt đó đã kết thúc, cho đến khi được xác nhận."
+
+[section.text.vi-VN.callouts]
+system-status = "Trạng thái cảnh báo được giữ."
+ack-button = "Nhấn để xác nhận cảnh báo."
+
+[section.text.ru-RU]
+heading = "Тревога подавления вспышек"
+body = "При обнаружении подавления вспышек состояние системы меняется и сохраняется, даже после окончания эпизода, пока оно не будет подтверждено."
+
+[section.text.ru-RU.callouts]
+system-status = "Удерживаемое состояние тревоги."
+ack-button = "Нажмите, чтобы подтвердить тревогу."
+
 [[section]]
 id = "after-acknowledgment"
 capture = "burst-suppression-alert/acknowledged"
@@ -103,3 +168,17 @@ body = "Une fois l'alerte acquittée et l'épisode terminé, l'état du système
 
 [section.text.fr-FR.callouts]
 system-status = "État du système revenu à la normale."
+
+[section.text.vi-VN]
+heading = "Sau khi xác nhận"
+body = "Khi cảnh báo đã được xác nhận và đợt đó đã kết thúc, trạng thái hệ thống trở lại bình thường."
+
+[section.text.vi-VN.callouts]
+system-status = "Trạng thái hệ thống trở lại bình thường."
+
+[section.text.ru-RU]
+heading = "После подтверждения"
+body = "Когда тревога подтверждена и эпизод окончен, состояние системы возвращается к норме."
+
+[section.text.ru-RU.callouts]
+system-status = "Состояние системы снова в норме."

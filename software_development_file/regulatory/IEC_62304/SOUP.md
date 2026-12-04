@@ -22,10 +22,11 @@ summary of it, not a second copy.
 
 ## 2. SOUP register summary
 
-10 entries at time of writing, split by whether they are ever deployed to a device (`runtime_deployment`):
+20 entries at time of writing, split by whether they are ever deployed to a device (`runtime_deployment`):
 
 **Host-only tooling and authoring (`runtime_deployment = false`)** — never present in a built
-device artifact: `fontdue` (glyph rasterization, `tools/trustsc-font-baker`), `serde` + `serde_json`
+device artifact: `fontdue` (glyph rasterization, `tools/trustsc-font-baker`), `unicode-normalization` with its dependency
+`tinyvec` (refusal of text that is not NFC or holds a combining mark, same baker), `serde` + `serde_json`
 (bake-recipe and evidence `package.json`/`report.json` I/O across `trustsc-font-baker`,
 `trustsc-build`, `trustsc-ml-baker`, `trustsc-shader-baker`), `toml` (manifest and
 recipe parsing), `shaderc` (GLSL→SPIR-V compilation in `tools/trustsc-shader-baker`).

@@ -8,7 +8,7 @@
   "input_packages": [
     {
       "id": "font/roboto-regular-16px",
-      "sha256": "ab7471a3a7bec2ea444dd4b3ea4d4e3353fbaae27b3b6e8acb8daedd9eab0e0a"
+      "sha256": "9ee64e885a013e7111f7631089e03a1a614d26467af738da4e62d1e0c7841e87"
     },
     {
       "id": "font/roboto-display-48px",

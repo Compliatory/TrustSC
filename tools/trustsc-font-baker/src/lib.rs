@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fontdue::{Font, FontSettings, Metrics};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark, is_nfc};
 use trustsc_core::{TrustScResult, ValidationError, validate_non_empty};
 use trustsc_text_authoring::{
     BreakError, RasterizedGlyph, TextCompilationInput, break_lines, compile_text_package,
@@ -52,6 +53,9 @@ pub struct BakeRecipe {
     #[serde(default = "default_atlas_padding")]
     pub atlas_padding: u16,
     pub font: FontRecipe,
+    /// The declared character set; empty when the recipe approves only what its strings use.
+    #[serde(default)]
+    pub charset: Vec<CharsetRangeRecipe>,
     pub approved_strings: Vec<ApprovedStringRecipe>,
     #[serde(default)]
     pub numeric_glyph_sets: Vec<NumericGlyphSetRecipe>,
@@ -62,6 +66,26 @@ pub struct BakeRecipe {
     #[serde(default)]
     pub wrap: Option<toml::Value>,
 }
+
+/// One inclusive range of code points of `[[charset]]`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CharsetRangeRecipe {
+    pub name: String,
+    pub first: u32,
+    pub last: u32,
+}
+
+/// [`ValidationError::code`] of a `[[charset]]` range that is not a range of scalar values.
+pub const CHARSET_MALFORMED: &str = "CharsetMalformed";
+/// [`ValidationError::code`] of a combining mark (general category M), which cannot be placed.
+pub const COMBINING_MARK: &str = "CombiningMark";
+/// [`ValidationError::code`] of text that is not in Unicode Normalization Form C.
+pub const NOT_NFC: &str = "NotNfc";
+/// [`ValidationError::code`] of a code point outside the declared charset.
+pub const OUTSIDE_CHARSET: &str = "OutsideCharset";
+/// [`ValidationError::code`] of a code point the font's `cmap` does not map.
+pub const NOT_IN_FONT: &str = "NotInFont";
 
 /// [`ValidationError::code`] of a `[wrap]` table that cannot be honoured.
 pub const WRAP_MALFORMED: &str = "WrapMalformed";
@@ -237,7 +261,9 @@ pub fn compile_recipe(recipe_path: impl AsRef<Path>) -> TrustScResult<BakeArtifa
     validate_locales(&loaded_recipe.recipe, &font_context)?;
 
     let glyph_index_by_character = glyph_index_by_character(&font_context.font);
-    let rasterized_glyphs = build_rasterized_glyphs(
+    let charset = parse_charset(&loaded_recipe.recipe, &glyph_index_by_character)?;
+    check_repertoire(&loaded_recipe.recipe, &charset, &glyph_index_by_character)?;
+    let rasterized_glyphs = build_rasterized_glyphs(&charset,
         &loaded_recipe.recipe,
         &font_context,
         &glyph_index_by_character,
@@ -628,12 +654,103 @@ fn glyph_index_by_character(font: &Font) -> BTreeMap<char, u16> {
         .collect()
 }
 
+/// The code points of `[[charset]]`, every one of them mapped by the font.
+fn parse_charset(
+    recipe: &BakeRecipe,
+    glyph_index_by_character: &BTreeMap<char, u16>,
+) -> TrustScResult<BTreeSet<char>> {
+    let mut charset = BTreeSet::new();
+    for range in &recipe.charset {
+        let malformed = || {
+            ValidationError::with_code(
+                CHARSET_MALFORMED,
+                format!("charset range {} is empty, overlapping or not scalar values", range.name),
+            )
+        };
+        if range.first > range.last || range.last > u32::from(char::MAX) {
+            return Err(malformed());
+        }
+        for code_point in range.first..=range.last {
+            let character = char::from_u32(code_point).ok_or_else(malformed)?;
+            if !charset.insert(character) {
+                return Err(malformed());
+            }
+            if !glyph_index_by_character.contains_key(&character) {
+                return Err(ValidationError::with_code(
+                    NOT_IN_FONT,
+                    format!("charset range {}: the font does not map U+{code_point:04X}", range.name),
+                ));
+            }
+        }
+    }
+    Ok(charset)
+}
+
+/// Refuses any approved string or glyph set that identity shaping cannot draw as written.
+fn check_repertoire(
+    recipe: &BakeRecipe,
+    charset: &BTreeSet<char>,
+    glyph_index_by_character: &BTreeMap<char, u16>,
+) -> TrustScResult<()> {
+    let strings = recipe
+        .approved_strings
+        .iter()
+        .map(|entry| (&entry.id, &entry.locale, &entry.value, true));
+    let glyph_sets = recipe
+        .numeric_glyph_sets
+        .iter()
+        .map(|entry| (&entry.id, &entry.locale, &entry.characters, false));
+    for (key, locale, value, is_text) in strings.chain(glyph_sets) {
+        let refuse = |code: &'static str, character: char, reason: &str| {
+            Err(ValidationError::with_code(
+                code,
+                format!(
+                    "{key} in locale {locale}: U+{:04X} {reason}",
+                    u32::from(character)
+                ),
+            ))
+        };
+        if let Some(mark) = value.chars().find(|&c| is_combining_mark(c)) {
+            return refuse(COMBINING_MARK, mark, "is a combining mark, which cannot be placed");
+        }
+        // Every character on its own first; then, for text only, the sequence. A glyph set is a
+        // repertoire, so characters that would compose when adjacent are not a fault there.
+        if let Some(character) = value
+            .chars()
+            .find(|&c| !std::iter::once(c).nfc().eq(std::iter::once(c)))
+        {
+            return refuse(NOT_NFC, character, "is not in Normalization Form C");
+        }
+        if is_text && !is_nfc(value) {
+            let character = value
+                .chars()
+                .zip(value.nfc())
+                .find(|(written, composed)| written != composed)
+                .map_or_else(|| value.chars().next().unwrap_or_default(), |(written, _)| written);
+            return refuse(NOT_NFC, character, "starts a sequence that is not in Normalization Form C");
+        }
+        for character in value.chars() {
+            if !charset.is_empty() && !charset.contains(&character) {
+                return refuse(OUTSIDE_CHARSET, character, "is outside the declared charset");
+            }
+            if !glyph_index_by_character.contains_key(&character) {
+                return refuse(NOT_IN_FONT, character, "is not mapped by the font");
+            }
+        }
+    }
+    Ok(())
+}
+
 fn build_rasterized_glyphs(
+    charset: &BTreeSet<char>,
     recipe: &BakeRecipe,
     font_context: &FontContext,
     glyph_index_by_character: &BTreeMap<char, u16>,
 ) -> TrustScResult<Vec<RasterizedGlyph>> {
     let mut glyph_ids = BTreeSet::new();
+    for &character in charset {
+        glyph_ids.insert(glyph_id_for_character(glyph_index_by_character, character)?);
+    }
     for approved_string in &recipe.approved_strings {
         for character in approved_string.value.chars() {
             glyph_ids.insert(glyph_id_for_character(glyph_index_by_character, character)?);
@@ -1320,6 +1437,7 @@ mod tests {
                 value: "A".to_string(),
                 direction: RecipeTextDirection::LeftToRight,
             }],
+            charset: Vec::new(),
             numeric_glyph_sets: Vec::new(),
             numeric_templates: Vec::new(),
             wrap: None,
@@ -1569,7 +1687,7 @@ mod tests {
     #[test]
     fn the_fixture_notice_wraps_differently_per_locale_within_its_width() {
         let package = compile_recipe(fixture_recipe_path()).expect("fixture").package;
-        for (locale, lines) in [("en-US", 2), ("fr-FR", 3)] {
+        for (locale, lines) in [("en-US", 2), ("fr-FR", 3), ("vi-VN", 2), ("ru-RU", 3)] {
             let run = package
                 .find_run_for_string("STR-HELLO-NOTICE", locale)
                 .expect("notice run");
@@ -1579,6 +1697,95 @@ mod tests {
             // (lines - 1) advances of 20px, plus one line of the 16px face.
             let line_height = measure.height - 20 * (lines - 1);
             assert!((12..=20).contains(&line_height), "{locale}: {line_height}");
+        }
+    }
+
+    /// The fixture recipe's charset and font, with `value` as its one approved string.
+    fn repertoire_error(value: &str) -> ValidationError {
+        let loaded = load_recipe(&fixture_recipe_path()).expect("fixture");
+        let context = load_font_context(&loaded).expect("font");
+        let index = glyph_index_by_character(&context.font);
+        let charset = parse_charset(&loaded.recipe, &index).expect("charset");
+        let mut recipe = minimal_recipe();
+        recipe.approved_strings[0].locale = "vi-VN".to_string();
+        recipe.approved_strings[0].value = value.to_string();
+        check_repertoire(&recipe, &charset, &index).expect_err("refused")
+    }
+
+    #[test]
+    fn refuses_text_it_cannot_draw_naming_key_locale_and_code_point() {
+        for (value, code, code_point) in [
+            // CJK: outside every declared range.
+            ("A\u{4E00}", OUTSIDE_CHARSET, "U+4E00"),
+            // No-break space: Latin-1 starts at U+00AB.
+            ("A\u{A0}B", OUTSIDE_CHARSET, "U+00A0"),
+            // Decomposed e-acute.
+            ("e\u{301}", COMBINING_MARK, "U+0301"),
+            // ANGSTROM SIGN composes to U+00C5.
+            ("\u{212B}", NOT_NFC, "U+212B"),
+        ] {
+            let error = repertoire_error(value);
+            assert_eq!(error.code(), Some(code), "{error}");
+            let message = error.to_string();
+            for part in ["STR-A", "vi-VN", code_point] {
+                assert!(message.contains(part), "{message}");
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_a_code_point_the_font_does_not_map_and_a_bad_range() {
+        let loaded = load_recipe(&fixture_recipe_path()).expect("fixture");
+        let context = load_font_context(&loaded).expect("font");
+        let index = glyph_index_by_character(&context.font);
+        let mut recipe = minimal_recipe();
+        for (first, last, code) in [
+            (0xE000_0, 0xE000_0, NOT_IN_FONT),
+            (0x42, 0x41, CHARSET_MALFORMED),
+            (0xD800, 0xD800, CHARSET_MALFORMED),
+        ] {
+            recipe.charset = vec![CharsetRangeRecipe { name: "r".to_string(), first, last }];
+            let error = parse_charset(&recipe, &index).expect_err("refused");
+            assert_eq!(error.code(), Some(code), "{error}");
+        }
+        recipe.charset.clear();
+        recipe.approved_strings[0].value = "\u{4E00}".to_string();
+        let error = check_repertoire(&recipe, &BTreeSet::new(), &index).expect_err("no glyph");
+        assert_eq!(error.code(), Some(NOT_IN_FONT), "{error}");
+    }
+
+    #[test]
+    fn only_text_is_checked_as_a_sequence() {
+        // HANGUL CHOSEONG KIYEOK and JUNGSEONG A are each NFC and compose when adjacent.
+        let jamo = "\u{1100}\u{1161}";
+        let index = jamo.chars().zip(1u16..).collect();
+        let mut recipe = minimal_recipe();
+        recipe.approved_strings[0].value = jamo.to_string();
+        let error = check_repertoire(&recipe, &BTreeSet::new(), &index).expect_err("not NFC");
+        assert_eq!(error.code(), Some(NOT_NFC), "{error}");
+
+        recipe.approved_strings.clear();
+        recipe.numeric_glyph_sets.push(NumericGlyphSetRecipe {
+            id: "SET".to_string(),
+            locale: "en-US".to_string(),
+            characters: jamo.to_string(),
+        });
+        check_repertoire(&recipe, &BTreeSet::new(), &index).expect("a repertoire");
+    }
+
+    #[test]
+    fn every_locale_of_the_fixture_has_every_example_string() {
+        let package = compile_recipe(fixture_recipe_path()).expect("fixture").package;
+        let keys = |locale: &str| -> BTreeSet<String> {
+            package
+                .approved_strings
+                .iter()
+                .filter(|entry| entry.locale == locale && !entry.id.starts_with("STR-DOSE-"))
+                .map(|entry| entry.id.clone())
+                .collect()
+        };
+        for locale in ["fr-FR", "vi-VN", "ru-RU"] {
+            assert_eq!(keys(locale), keys("en-US"), "{locale}");
         }
     }
 }
