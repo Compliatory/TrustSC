@@ -9,7 +9,7 @@ use std::{
 
 use trustsc_core::TrustScResult;
 use trustsc_image_schema::ImagePackage;
-use trustsc_text_schema::{CompiledTextRun, NumericGlyphSet, TextPackage};
+use trustsc_text_schema::{NumericGlyphSet, TextPackage};
 use trustsc_ui::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent, THEME_COLORS};
 
 /// Glyph set the `Clock` widget renders from (digits, `-`, `:`, space in the standard package).
@@ -1890,13 +1890,17 @@ fn validate_static_text_budget(
                     node.id
                 ))
             })?;
-        let run_bounds = measure_text_run_bounds(text_package, run)?;
-        if run_bounds.width() > bounds.width || run_bounds.height() > bounds.height {
+        let measure = text_package.measure_run(run)?;
+        if measure.width > bounds.width || measure.height > bounds.height {
+            let lines = match measure.lines {
+                1 => String::new(),
+                lines => format!(" (lines={lines})"),
+            };
             return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(
-                "text key {text_key} for component {} exceeds bounds in locale {locale}: required width={} height={}, available width={} height={}",
+                "text key {text_key} for component {} exceeds bounds in locale {locale}: required width={} height={}{lines}, available width={} height={}",
                 node.id,
-                run_bounds.width(),
-                run_bounds.height(),
+                measure.width,
+                measure.height,
                 bounds.width,
                 bounds.height
             )));
@@ -2097,13 +2101,6 @@ fn measure_glyph_run(
     }
 
     Ok((width, height))
-}
-
-fn measure_text_run_bounds(
-    text_package: &TextPackage,
-    run: &CompiledTextRun,
-) -> TrustScResult<trustsc_text_schema::TextRunBounds> {
-    text_package.measure_run_bounds(run)
 }
 
 fn emit_rust_module(compiled: &CompiledScreenSpec, crate_path: &str) -> String {
@@ -2353,7 +2350,7 @@ fn emit_cv_checks(checks: &[CvCheckKind], crate_path: &str) -> String {
 mod tests {
     use super::*;
     use trustsc_text_schema::{
-        ApprovedString, AtlasGlyph, CompiledGlyph, DeterminismEvidence, FontAsset, TextDirection,
+        ApprovedString, AtlasGlyph, CompiledGlyph, CompiledTextRun, DeterminismEvidence, FontAsset, TextDirection,
         TextPackage, TextureAtlas,
     };
 
@@ -2489,6 +2486,42 @@ Screen HelloWorld {
             error.to_string(),
             "text key STR-HELLO-WORLD for component hello-world-label exceeds bounds in locale fr-FR: required width=96 height=16, available width=80 height=80"
         );
+    }
+
+    /// The sample package with its en-US run broken into `lines` baselines, 20px apart.
+    fn wrapped_text_package(lines: i32) -> TextPackage {
+        let mut package = sample_text_package();
+        let run = &mut package.runs[0];
+        let first = run.glyphs[0];
+        run.glyphs = (0..lines)
+            .map(|line| CompiledGlyph {
+                x: 0,
+                y: first.y + 20 * line,
+                ..first
+            })
+            .collect();
+        sealed(package)
+    }
+
+    #[test]
+    fn a_three_line_run_in_a_two_line_box_is_over_budget() {
+        let compile = |height: &str| {
+            let source = format!(
+                "Screen Probe {{\n    layout: Vertical {{ spacing: 0px; padding: 0px; }}\n    Label {{\n        id: notice;\n        width: Fill;\n        height: {height};\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }}\n}}\n"
+            );
+            compile_medui_source_to_rust(
+                &source,
+                CompileOptions::new(800, 480),
+                TextPackages::standard_only(&wrapped_text_package(3)),
+                ImagePackages::none(),
+            )
+        };
+
+        // Two lines are 20 + 16 px high, three are 40 + 16 px.
+        let error = compile("36px").expect_err("three lines in a two-line box");
+        assert_eq!(error.code(), Some("MEDUI-E050"));
+        assert!(error.to_string().contains("height=56 (lines=3)"), "{error}");
+        compile("56px").expect("three lines fit");
     }
 
     const MONITOR_MEDUI: &str = r#"

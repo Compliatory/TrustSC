@@ -134,6 +134,20 @@ locale = "fr-FR"
 value = "EEG BRUT"
 direction = "ltr"
 
+[[approved_strings]]
+id = "STR-HELLO-NOTICE"
+run_id = "RUN-HELLO-NOTICE-EN"
+locale = "en-US"
+value = "Demonstration software only. Not for clinical use or patient monitoring."
+direction = "ltr"
+
+[[approved_strings]]
+id = "STR-HELLO-NOTICE"
+run_id = "RUN-HELLO-NOTICE-FR"
+locale = "fr-FR"
+value = "Logiciel de démonstration uniquement. Ne pas utiliser pour un usage clinique ni pour la surveillance d'un patient."
+direction = "ltr"
+
 [[numeric_glyph_sets]]
 id = "SET-ASCII-DIGITS"
 locale = "en-US"
@@ -154,3 +168,9 @@ suffix_run_id = "RUN-DOSE-SUFFIX"
 glyph_set_id = "SET-ASCII-DIGITS"
 max_chars = 5
 allow_negative = true
+
+# Strings broken into lines at bake time, per locale (ADR-010): nothing wraps on the device.
+[wrap]
+lineAdvance = 20
+keys = ["STR-HELLO-NOTICE"]
+maxWidths = [320]

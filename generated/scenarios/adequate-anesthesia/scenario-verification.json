@@ -4,10 +4,10 @@
   "kind": "scenario",
   "inputs": [
     {"id": "adequate-anesthesia", "role": "scenarioPackage", "sha256": "76d92896b74ec21fd0ff73a036a7d3490d132c76ff1608caeb42f7644c71901e"},
-    {"id": "NeuroSense500", "role": "screenPackage", "sha256": "031353c93ff82fdfce06d6ec299dd93efdcf82384729a6464f4cce7537714f61"},
+    {"id": "NeuroSense500", "role": "screenPackage", "sha256": "ccec926d387093d4c9b86e170796e0821e31f024e4f0e951e8d5e972df081ae3"},
     {"id": "Roboto-160px", "role": "fontPackage", "sha256": "c171cef1bf3fe6c575b0e51b450aab6fd48bbe573a78ecc7cac56e628174875d"},
-    {"id": "Roboto-16px", "role": "textPackage", "sha256": "6b43d1192ba525ab67988e7046da82ec462dd128e2f00c74e1ddb7fc741bdbc1", "locale": "en-US"},
-    {"id": "Roboto-16px", "role": "textPackage", "sha256": "6b43d1192ba525ab67988e7046da82ec462dd128e2f00c74e1ddb7fc741bdbc1", "locale": "fr-FR"},
+    {"id": "Roboto-16px", "role": "textPackage", "sha256": "f08b24e804eed0a2a01eb440294b826c6b1d072eb05cde61f31077f269b12f4a", "locale": "en-US"},
+    {"id": "Roboto-16px", "role": "textPackage", "sha256": "f08b24e804eed0a2a01eb440294b826c6b1d072eb05cde61f31077f269b12f4a", "locale": "fr-FR"},
     {"id": "LOGO-ACME", "role": "imagePackage", "sha256": "b0882347fe8fbb0aca613cb312b45fc3d0b8949ba9b0f283f745fc5146fe0d70"},
     {"id": "shader/flat.frag.spv", "role": "shaderPackage", "sha256": "4d4c1f3c32610219fd7aab87893aaf40fcf9928f3d7efc8d581786a37df15ec1"},
     {"id": "shader/flat.vert.spv", "role": "shaderPackage", "sha256": "75a6d59523c8e981c4377925edb2385911d9e29743910f02f57dc29f170c2a8b"},

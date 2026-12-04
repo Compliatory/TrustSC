@@ -3,12 +3,12 @@
   "toolchain_id": "trustsc-screen-baker-0.1.0",
   "screen_id": "HelloWorld",
   "source_path": "examples/hello_world/hello_world.medui",
-  "source_sha256": "799649d0f699504b6a06f6de01d5bf7affc1a7ef13623577247787e9a1bca9cf",
+  "source_sha256": "163e52de6ee3143e73710193bfd5f4c98f8e360be79018dd5f59af3ae9bef507",
   "recipe_sha256": "aa6020eb40c6041c47cdefea3123e94fc534859ac098a2d9141894b28c529da3",
   "input_packages": [
     {
       "id": "font/roboto-regular-16px",
-      "sha256": "7e8d029b94a69865def0b5c01ced63674489f02afe7b1da1221e6a47dbe7d5c3"
+      "sha256": "ab7471a3a7bec2ea444dd4b3ea4d4e3353fbaae27b3b6e8acb8daedd9eab0e0a"
     },
     {
       "id": "font/roboto-display-48px",
@@ -23,5 +23,5 @@
       "sha256": "0c7ee1114d41e0c1eeb451f78734ac73b56bf26a8caf706fdc39eef13ae37ea0"
     }
   ],
-  "package_sha256": "e138ae6169ec16dadd47eabcc74951169bba4f775d37f7f87f088a9e2243b3ec"
+  "package_sha256": "17dd369bddbc75bd0207364a23e41d8b192b631b69d9a047316b7278bd71c5cd"
 }
