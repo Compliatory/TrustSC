@@ -242,7 +242,8 @@ export class CanvasEditor {
                 el.classList.add("node-overlay--panel");
                 el.addEventListener("click", (event) => {
                     event.stopPropagation();
-                    this.selectContainer(containerIdFromPanelId(compiledNode.id));
+                    // A nested container without a background has no panel of its own above this one.
+                    this.selectContainer(this.containerAtClient(event) ?? containerIdFromPanelId(compiledNode.id));
                 });
                 return;
             }
@@ -308,10 +309,14 @@ export class CanvasEditor {
             Object.assign(el.style, boundsToStyle(container.bounds, surfaceWidth, surfaceHeight));
             el.addEventListener("click", (event) => {
                 event.stopPropagation();
-                this.selectContainer(container.id);
+                this.selectContainer(this.containerAtClient(event) ?? container.id);
             });
             this.stage.insertBefore(el, before);
         }
+    }
+    containerAtClient(event) {
+        const [x, y] = this.clientPointToSurface(event.clientX, event.clientY);
+        return containerAt(this.screen, this.compiled, x, y);
     }
     renderOffenderRect(surfaceWidth, surfaceHeight) {
         this.stage.querySelectorAll(".node-overlay--offender").forEach((el) => el.remove());
@@ -502,8 +507,8 @@ export class CanvasEditor {
      * that does not fit is reported by the compile loop, never silently relocated. */
     insertNodeFromPalette(kindName, clientX, clientY) {
         const [rawX, rawY] = this.clientPointToSurface(clientX, clientY);
-        const parent = containerAt(this.compiled.containers, rawX, rawY);
-        const refusal = parent ? cannotNestReason(this.screen, parent.id, kindName) : null;
+        const parent = containerAt(this.screen, this.compiled, rawX, rawY);
+        const refusal = parent ? cannotNestReason(this.screen, parent, kindName) : null;
         if (refusal) {
             this.callbacks.onCompileError(refusal);
             return;
@@ -511,7 +516,7 @@ export class CanvasEditor {
         const id = generateNodeId(this.screen, kindName);
         const container = defaultContainer(kindName, id);
         if (container) {
-            this.commit(appendItem(this.screen, container, parent?.id ?? null), null, true);
+            this.commit(appendItem(this.screen, container, parent), null, true);
             this.selectContainer(id);
             return;
         }
@@ -524,7 +529,7 @@ export class CanvasEditor {
             return;
         }
         const placed = parent ? { ...node, position: null } : node;
-        this.commit(appendItem(this.screen, placed, parent?.id ?? null), id, true);
+        this.commit(appendItem(this.screen, placed, parent), id, true);
         this.select(id);
     }
     /** Wave S12: removes the selected widget, or the selected container once it is empty

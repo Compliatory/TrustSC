@@ -12,7 +12,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use trustsc_ui_dsl_authoring::{
     CompileOptions, CompiledScreenSpec, Diagnostic, ImagePackages, ScreenDefinition,
-    TextPackages, ScreenItem, code, compile_screen_definition, enumerate_images, enumerate_numeric_templates,
+    TextPackages, ContainerKind, ScreenItem, code, compile_screen_definition, enumerate_images, enumerate_numeric_templates,
     enumerate_text_keys, parse_medui_bytes, parse_medui_source, serialize_screen, widget_catalog,
 };
 
@@ -124,24 +124,40 @@ fn compile_screen_with_defaults(state: &AppState, screen: ScreenDefinition) -> C
 }
 
 /// The container rectangles of a screen that compiled to `spec`: solved again with a background on
-/// every container, which changes no rectangle. Should that second compile be refused (an added
-/// background can cover an earlier node), only the containers that have a background are listed.
+/// every container, which changes no rectangle. Positioned leaves and annotations are left out of
+/// that second compile, for they place no container and an added background covering one of them
+/// would be refused. Should it still be refused, only the containers that have a background are
+/// listed.
 fn solved_containers(
     state: &AppState,
     screen: ScreenDefinition,
     spec: &CompiledScreenSpec,
 ) -> Vec<dto::ContainerSummaryDto> {
+    fn positioned(item: &ScreenItem) -> bool {
+        matches!(item, ScreenItem::Component(node) if node.position.is_some())
+    }
     fn fill(items: &mut [ScreenItem]) {
         for item in items {
-            if let ScreenItem::Container(container) = item {
-                container
-                    .background
-                    .get_or_insert_with(|| trustsc::THEME_COLORS[0].0.to_string());
-                fill(&mut container.children);
+            match item {
+                ScreenItem::Component(node) => node.safety_critical = None,
+                ScreenItem::Container(container) => {
+                    container.safety_critical = None;
+                    container
+                        .background
+                        .get_or_insert_with(|| trustsc::THEME_COLORS[0].0.to_string());
+                    // A `Row` may not be empty, and one holding only leaves covers nothing.
+                    if !matches!(container.kind, ContainerKind::Row { .. })
+                        || !container.children.iter().all(positioned)
+                    {
+                        container.children.retain(|child| !positioned(child));
+                    }
+                    fill(&mut container.children);
+                }
             }
         }
     }
     let mut filled = screen.clone();
+    filled.items.retain(|item| !positioned(item));
     fill(&mut filled.items);
     match compile_for_render(state, filled) {
         Ok(solved) => dto::container_summaries(&screen, &solved),
@@ -1091,6 +1107,31 @@ mod tests {
         let body = post_compile(json!({ "source": bare })).await;
         assert_eq!(body["compiled"]["nodes"].as_array().unwrap().len(), 5);
         assert_eq!(listed(&body), expected);
+    }
+
+    /// An added background over the earlier positioned node would be refused.
+    #[tokio::test]
+    async fn containers_are_listed_when_a_positioned_node_lies_under_one() {
+        let source = "Screen S {
+    layout: Vertical { spacing: 0px; padding: 0px; }
+    surface: 400px, 200px;
+    VulkanViewport {
+        id: under;
+        width: 50px;
+        height: 50px;
+        position: 10px, 10px;
+        stream_source: \"A\";
+    }
+    Column {
+        id: bare;
+        width: Fill;
+        height: Fill;
+    }
+}
+";
+        let body = post_compile(json!({ "source": source })).await;
+        assert_eq!(body["ok"], json!(true), "{body}");
+        assert_eq!(body["compiled"]["containers"][0]["id"], json!("bare"), "{body}");
     }
 
     /// The shape the palette drop sends: no optional field, a leaf child without a `type` tag.

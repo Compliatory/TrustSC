@@ -7,7 +7,7 @@ import type {
   Bounds,
   ChildDto,
   ContainerItemDto,
-  ContainerSummary,
+  CompiledSummary,
   ContainerType,
   DimensionDto,
   NodeDefinitionDto,
@@ -197,18 +197,33 @@ export function cannotNestReason(screen: ScreenDefinitionDto, parentId: string, 
   return null;
 }
 
-/** The innermost container whose solved rectangle holds the point, if any. */
-export function containerAt(containers: ContainerSummary[], x: number, y: number): ContainerSummary | null {
-  let found: ContainerSummary | null = null;
-  for (const candidate of containers) {
-    const { bounds } = candidate;
-    const holds = x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.w && y < bounds.y + bounds.h;
-    // Later and deeper win, as later siblings of an Overlay are painted on top.
-    if (holds && (found === null || candidate.depth >= found.depth)) {
-      found = candidate;
-    }
+/** The container a point falls in, following paint order: at each level the last child holding the
+ * point wins, since it is painted over its earlier siblings, and only then is its inside searched.
+ * A leaf painted there ends the search at its parent. */
+export function containerAt(
+  screen: ScreenDefinitionDto,
+  compiled: CompiledSummary,
+  x: number,
+  y: number,
+): string | null {
+  const bounds = new Map<string, Bounds>();
+  for (const entry of [...compiled.nodes, ...compiled.containers]) {
+    bounds.set(entry.id, entry.bounds);
   }
-  return found;
+  const holds = (id: string): boolean => {
+    const rect = bounds.get(id);
+    return !!rect && x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
+  };
+  const search = (items: (ChildDto | ScreenItemDto)[]): string | null => {
+    for (let index = items.length - 1; index >= 0; index--) {
+      const item = items[index];
+      if (item && holds(item.id)) {
+        return isContainer(item) ? (search(item.children) ?? item.id) : null;
+      }
+    }
+    return null;
+  };
+  return search(screen.items);
 }
 
 /** Appends `item` as the last child of the container `parentId`, or to the screen when `null`. A
