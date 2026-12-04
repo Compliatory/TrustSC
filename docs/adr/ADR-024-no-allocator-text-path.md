@@ -55,3 +55,12 @@ build script, on the host.
 - A change to a package rule must be made in both validators.
 - A change to a layout rule is made once and reaches both paths.
 - `TextError` messages are what the heap path now reports for the layout failures it shares.
+
+## Amendment 2026-12-04: `sha2` and package approvals (#89)
+
+`trustsc-text-static` now also depends on `sha2` without default features (`no_std`, no
+allocation), to recompute a package's content digest at bind time
+([ADR-010](ADR-010-medui-i18n-and-text-budget-policy.md), amendment on package approvals). It
+holds the one definition of the canonical text form, which `trustsc-text-authoring` and the heap
+`TextPackage` use too. `ValidatedTextPackage::require_approval` is the bind-time check; its cost is
+linear in the package size and has not been timed on target hardware.

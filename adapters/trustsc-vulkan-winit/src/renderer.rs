@@ -4551,6 +4551,7 @@ fn extension_property_matches(
 
 #[cfg(test)]
 mod tests {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/trustsc/test-support/approved.rs"));
     use super::*;
     use trustsc::{
         default_standard_text_package, CompiledNode, CompiledNodeKind, CompiledScreenPackage,
@@ -4582,11 +4583,14 @@ mod tests {
             }),
         }],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     fn test_layout() -> ScreenTextLayout {
         let package = default_standard_text_package().expect("standard package should load");
-        ScreenTextLayout::from_screen(&SCREEN, package, "en-US").expect("layout should build")
+        ScreenTextLayout::from_screen(approved(&SCREEN), package, "en-US").expect("layout should build")
     }
 
     #[test]
@@ -5072,6 +5076,9 @@ mod tests {
             }),
         }],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     /// Renders [`OFFSCREEN_TEST_SCREEN`] offscreen and asserts, byte-exactly, that a pixel
@@ -5093,10 +5100,10 @@ mod tests {
         let displays = trustsc::default_display_text_packages()
             .expect("display packages should load alongside the standard package");
         let text_layout =
-            ScreenTextLayout::from_screen(&OFFSCREEN_TEST_SCREEN, standard.clone(), "en-US")
+            ScreenTextLayout::from_screen(approved(&OFFSCREEN_TEST_SCREEN), standard.clone(), "en-US")
                 .expect("layout should build");
         let bindings =
-            ScreenBindings::from_screen(&OFFSCREEN_TEST_SCREEN, standard, displays, &[], "en-US")
+            ScreenBindings::from_screen(approved(&OFFSCREEN_TEST_SCREEN), standard, displays, &[], "en-US")
                 .expect("bindings should resolve");
 
         let mut renderer =
@@ -5110,7 +5117,7 @@ mod tests {
 
         let inputs = FrameInputs::from_bindings(
             &ScreenBindings::from_screen(
-                &OFFSCREEN_TEST_SCREEN,
+                approved(&OFFSCREEN_TEST_SCREEN),
                 trustsc::default_standard_text_package().expect("standard package"),
                 trustsc::default_display_text_packages().expect("display packages"),
                 &[],
@@ -5193,6 +5200,9 @@ mod tests {
             }),
         }],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     #[test]
@@ -5207,10 +5217,10 @@ mod tests {
         let displays = trustsc::default_display_text_packages()
             .expect("display packages should load alongside the standard package");
         let text_layout =
-            ScreenTextLayout::from_screen(&OFFSCREEN_TRACE_SCREEN, standard.clone(), "en-US")
+            ScreenTextLayout::from_screen(approved(&OFFSCREEN_TRACE_SCREEN), standard.clone(), "en-US")
                 .expect("layout should build");
         let bindings = ScreenBindings::from_screen(
-            &OFFSCREEN_TRACE_SCREEN,
+            approved(&OFFSCREEN_TRACE_SCREEN),
             standard,
             displays,
             &[],
@@ -5231,7 +5241,7 @@ mod tests {
 
         let mut inputs = FrameInputs::from_bindings(
             &ScreenBindings::from_screen(
-                &OFFSCREEN_TRACE_SCREEN,
+                approved(&OFFSCREEN_TRACE_SCREEN),
                 trustsc::default_standard_text_package().expect("standard package"),
                 trustsc::default_display_text_packages().expect("display packages"),
                 &[],
@@ -5334,6 +5344,9 @@ mod tests {
             }),
         }],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     #[test]
@@ -5348,10 +5361,10 @@ mod tests {
         let displays = trustsc::default_display_text_packages()
             .expect("display packages should load alongside the standard package");
         let text_layout =
-            ScreenTextLayout::from_screen(&OFFSCREEN_STATUS_SCREEN, standard.clone(), "en-US")
+            ScreenTextLayout::from_screen(approved(&OFFSCREEN_STATUS_SCREEN), standard.clone(), "en-US")
                 .expect("layout should build");
         let bindings = ScreenBindings::from_screen(
-            &OFFSCREEN_STATUS_SCREEN,
+            approved(&OFFSCREEN_STATUS_SCREEN),
             standard,
             displays,
             &[],
@@ -5402,7 +5415,7 @@ mod tests {
         );
 
         let bindings_for_inputs = ScreenBindings::from_screen(
-            &OFFSCREEN_STATUS_SCREEN,
+            approved(&OFFSCREEN_STATUS_SCREEN),
             trustsc::default_standard_text_package().expect("standard package"),
             trustsc::default_display_text_packages().expect("display packages"),
             &[],

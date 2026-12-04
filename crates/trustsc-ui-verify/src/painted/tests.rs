@@ -203,6 +203,9 @@ const SCREEN: CompiledScreenPackage = CompiledScreenPackage {
     layout: LayoutSpec { kind: LayoutKind::Vertical, spacing: 0, padding: 0 },
     nodes: NODES,
     golden_references: &[golden(0), golden(1), golden(2)],
+    approved_text_packages: &[],
+    approved_font_packages: &[],
+    approved_image_packages: &[],
 };
 
 fn emitted(expectations: &FrameExpectations) -> Vec<String> {

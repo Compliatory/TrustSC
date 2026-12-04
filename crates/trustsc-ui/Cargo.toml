@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+trustsc-text-static = { path = "../trustsc-text-static" }
 trustsc-core = { path = "../trustsc-core" }
 trustsc-governance = { path = "../trustsc-governance" }

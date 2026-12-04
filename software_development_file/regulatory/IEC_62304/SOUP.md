@@ -27,8 +27,11 @@ summary of it, not a second copy.
 **Host-only tooling and authoring (`runtime_deployment = false`)** — never present in a built
 device artifact: `fontdue` (glyph rasterization, `tools/trustsc-font-baker`), `serde` + `serde_json`
 (bake-recipe and evidence `package.json`/`report.json` I/O across `trustsc-font-baker`,
-`trustsc-build`, `trustsc-ml-baker`, `trustsc-shader-baker`), `sha2` (evidence digests), `toml` (manifest and
+`trustsc-build`, `trustsc-ml-baker`, `trustsc-shader-baker`), `toml` (manifest and
 recipe parsing), `shaderc` (GLSL→SPIR-V compilation in `tools/trustsc-shader-baker`).
+
+**Governed runtime (`runtime_deployment = true`)**: `sha2`, which produces the evidence digests on
+the host and recomputes package content digests at bind time on the device path (ADR-010).
 
 **Presentation adapter (`runtime_deployment = true`)** — deployed as part of
 `adapters/trustsc-vulkan-winit` only: `ash` + `ash-window` (Vulkan bindings), `raw-window-handle`

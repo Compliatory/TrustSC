@@ -176,6 +176,10 @@ impl ScreenBindings {
         image_packages: &[ImagePackage],
         locale: &str,
     ) -> TrustScResult<Self> {
+        screen.validate_approvals()?;
+        if screen.draws_text() {
+            standard.require_approval(screen.approved_text_packages, locale)?;
+        }
         let mut clocks = Vec::new();
         let mut numbers = Vec::new();
         let mut statuses = Vec::new();
@@ -249,6 +253,8 @@ impl ScreenBindings {
                             )));
                         }
                     };
+                    // The budget of this node was proven against this very package.
+                    display.require_approval(screen.approved_font_packages, "")?;
                     let template = display
                         .find_template(spec.template_id)
                         .expect("template presence just checked");
@@ -381,6 +387,7 @@ impl ScreenBindings {
                             package.height
                         )));
                     }
+                    require_image_approval(screen, package, node.id)?;
                     images.push(ImageBinding {
                         node_id: node.id,
                         bounds: node.bounds,
@@ -764,8 +771,31 @@ impl FrameInputs {
     }
 }
 
+/// The image must be exactly the one the screen was compiled against: same id and same content.
+fn require_image_approval(
+    screen: &CompiledScreenPackage,
+    image: &ImagePackage,
+    node_id: &str,
+) -> TrustScResult<()> {
+    let approved = image.verified_sha256().is_some_and(|digest| {
+        screen.approved_image_packages.iter().any(|approval| {
+            approval.locale.is_empty()
+                && approval.package_id == image.id
+                && approval.sha256 == digest
+        })
+    });
+    if approved {
+        return Ok(());
+    }
+    Err(ValidationError::with_code(
+        crate::PACKAGE_NOT_APPROVED,
+        format!("image {node_id}: image package {} is not approved for this screen", image.id),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/test-support/approved.rs"));
     use super::*;
     use crate::{
         CompiledNode, CompiledScreenPackage, LayoutKind, LayoutSpec, NumericDisplaySpec,
@@ -826,11 +856,14 @@ mod tests {
             },
         ],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     fn bindings() -> ScreenBindings {
         ScreenBindings::from_screen(
-            &MONITOR_SCREEN,
+            approved(&MONITOR_SCREEN),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -956,10 +989,13 @@ mod tests {
                 },
             ],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let bindings = ScreenBindings::from_screen(
-            &TWO_TRACES_SAME_SOURCE,
+            approved(&TWO_TRACES_SAME_SOURCE),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1014,10 +1050,13 @@ mod tests {
                 }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &BROKEN_TRACE,
+            approved(&BROKEN_TRACE),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1061,10 +1100,13 @@ mod tests {
                 },
             ],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let bindings = ScreenBindings::from_screen(
-            &TWO_SIZE_SCREEN,
+            approved(&TWO_SIZE_SCREEN),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1083,7 +1125,7 @@ mod tests {
 
         // An unknown template names the search width in its error.
         let error = ScreenBindings::from_screen(
-            &TWO_SIZE_SCREEN,
+            approved(&TWO_SIZE_SCREEN),
             default_standard_text_package().expect("standard package"),
             vec![],
             &[],
@@ -1113,10 +1155,13 @@ mod tests {
                 }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &BROKEN_SCREEN,
+            approved(&BROKEN_SCREEN),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1159,10 +1204,13 @@ mod tests {
                 }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &BROKEN_PANEL,
+            approved(&BROKEN_PANEL),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1187,10 +1235,13 @@ mod tests {
                 kind: CompiledNodeKind::Image(trustsc_ui::ImageSpec { image_id: "LOGO-NOPE" }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &BROKEN_IMAGE,
+            approved(&BROKEN_IMAGE),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[sample_image_package()],
@@ -1231,11 +1282,14 @@ mod tests {
             },
         ],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     fn interactive_bindings() -> ScreenBindings {
         ScreenBindings::from_screen(
-            &INTERACTIVE_SCREEN,
+            approved(&INTERACTIVE_SCREEN),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1296,10 +1350,13 @@ mod tests {
                 }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &UNBAKED_CHARSET,
+            approved(&UNBAKED_CHARSET),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1385,10 +1442,13 @@ mod tests {
                 }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &ZERO_CAPACITY_INPUT,
+            approved(&ZERO_CAPACITY_INPUT),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1418,10 +1478,13 @@ mod tests {
                 }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &EMPTY_SOURCE_BUTTON,
+            approved(&EMPTY_SOURCE_BUTTON),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[],
@@ -1447,10 +1510,13 @@ mod tests {
                 kind: CompiledNodeKind::Image(trustsc_ui::ImageSpec { image_id: "LOGO-TEST" }),
             }],
             golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
         };
 
         let error = ScreenBindings::from_screen(
-            &MISSIZED_IMAGE,
+            approved(&MISSIZED_IMAGE),
             default_standard_text_package().expect("standard package"),
             default_display_text_packages().expect("display packages"),
             &[sample_image_package()],

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
     fs,
     path::Path,
@@ -127,7 +127,7 @@ mod span;
 
 pub use ast::{
     CompiledNodeSpec, CompiledScreenSpec, Dimension, GoldenReferenceSpec, LayoutDefinition,
-    NodeDefinition, NodeKind, RectSpec, RowDefinition, SafetyCriticalDefinition, ScreenDefinition,
+    NodeDefinition, NodeKind, PackageApprovalSpec, RectSpec, RowDefinition, SafetyCriticalDefinition, ScreenDefinition,
     ScreenItem,
 };
 pub use canonical::{emit_screen_package_json, screen_digest};
@@ -1380,6 +1380,85 @@ fn anchored<T>(result: TrustScResult<T>, span: Option<Span>) -> TrustScResult<T>
     })
 }
 
+/// Records what the content checks ran against, so that a later bind to anything else is refused.
+/// Text: the standard package, once per approved locale. Font: each display package a
+/// `NumericDisplay` resolved in. Image: each image package an `Image` node resolved to.
+fn record_approvals(
+    compiled: &mut CompiledScreenSpec,
+    text_packages: TextPackages<'_>,
+    image_packages: ImagePackages<'_>,
+) -> TrustScResult<()> {
+    // `verified`: the digest of the content the checks read, only if the evidence records it.
+    // Anything else would approve a package other than the one that was checked.
+    let approval = |locale: &str, package_id: String, verified: Option<[u8; 32]>| {
+        let sha256 = verified.ok_or_else(|| {
+            coded(
+                code::UNKNOWN_RESOURCE_ID,
+                format!("package {package_id} content does not match its package_sha256"),
+            )
+        })?;
+        Ok::<_, trustsc_core::ValidationError>(PackageApprovalSpec {
+            locale: locale.to_string(),
+            package_id,
+            sha256,
+        })
+    };
+    let font_approval = |locale: &str, package: &TextPackage| {
+        let package_id = package.package_id().ok_or_else(|| {
+            coded(code::UNKNOWN_RESOURCE_ID, "text package declares no font")
+        })?;
+        approval(locale, package_id, package.verified_sha256())
+    };
+
+    let mut draws_text = false;
+    let mut fonts = BTreeMap::new();
+    let mut images = BTreeMap::new();
+    for node in &compiled.nodes {
+        match &node.kind {
+            NodeKind::NumericDisplay { template_id, .. } => {
+                draws_text = true;
+                let package =
+                    resolve_display_template(&node.id, template_id, text_packages.displays)?;
+                let entry = font_approval("", package)?;
+                fonts.insert((entry.package_id.clone(), entry.sha256), entry);
+            }
+            NodeKind::Image { image_id } => {
+                if let Some(package) = image_packages.find(image_id) {
+                    let entry = approval("", package.id.clone(), package.verified_sha256())?;
+                    images.insert(entry.package_id.clone(), entry);
+                }
+            }
+            NodeKind::CriticalButton { .. }
+            | NodeKind::Label { .. }
+            | NodeKind::Clock { .. }
+            | NodeKind::StatusIndicator { .. }
+            | NodeKind::Button { .. }
+            | NodeKind::TextInput { .. } => draws_text = true,
+            NodeKind::VulkanViewport { .. }
+            | NodeKind::SignalTrace { .. }
+            | NodeKind::Panel { .. } => {}
+        }
+    }
+    if draws_text {
+        compiled.approved_text_packages = text_packages
+            .standard
+            .locales()
+            .iter()
+            .map(|locale| font_approval(locale, text_packages.standard))
+            .collect::<TrustScResult<_>>()?;
+    }
+    // Two different packages under one id would be a screen no bind can accept.
+    if fonts.keys().zip(fonts.keys().skip(1)).any(|(a, b)| a.0 == b.0) {
+        return Err(coded(
+            code::UNKNOWN_RESOURCE_ID,
+            "two different display packages share one package id",
+        ));
+    }
+    compiled.approved_font_packages = fonts.into_values().collect();
+    compiled.approved_image_packages = images.into_values().collect();
+    Ok(())
+}
+
 /// The composition of the phases: configuration, [`analyze`], [`validate_safety`], then layout
 /// with the content checks that need the baked packages. It stops at the first that reports.
 fn compile_screen(
@@ -1429,7 +1508,9 @@ fn compile_screen(
         .collect::<Vec<_>>();
     content.into_iter().for_each(|error| placement.report(error));
     stop_on(sort_diagnostics(placement.errors))?;
-    Ok(layout::compiled(&screen, surface, &placement.nodes))
+    let mut compiled = layout::compiled(&screen, surface, &placement.nodes);
+    record_approvals(&mut compiled, text_packages, image_packages).map_err(configuration)?;
+    Ok(compiled)
 }
 
 /// What the baked packages offer the semantics phase, and nothing else.
@@ -1918,6 +1999,25 @@ fn emit_rust_module(compiled: &CompiledScreenSpec, crate_path: &str) -> String {
         let _ = writeln!(output, "        }},");
     }
     let _ = writeln!(output, "    ],");
+    for (field, approvals) in [
+        ("approved_text_packages", &compiled.approved_text_packages),
+        ("approved_font_packages", &compiled.approved_font_packages),
+        ("approved_image_packages", &compiled.approved_image_packages),
+    ] {
+        if approvals.is_empty() {
+            let _ = writeln!(output, "    {field}: &[],");
+            continue;
+        }
+        let _ = writeln!(output, "    {field}: &[");
+        for approval in approvals {
+            let _ = writeln!(
+                output,
+                "        {crate_path}::PackageApproval {{ locale: {:?}, package_id: {:?}, sha256: {:?} }},",
+                approval.locale, approval.package_id, approval.sha256
+            );
+        }
+        let _ = writeln!(output, "    ],");
+    }
     let _ = writeln!(output, "}};");
     let _ = writeln!(
         output,
@@ -2687,7 +2787,7 @@ Screen PositionedMonitor {
     }
 
     fn sample_image_package() -> ImagePackage {
-        ImagePackage {
+        let mut package = ImagePackage {
             id: "LOGO-TEST".to_string(),
             width: 144,
             height: 48,
@@ -2698,7 +2798,9 @@ Screen PositionedMonitor {
                 toolchain_id: "test".to_string(),
                 build_recipe_sha256: "2".repeat(64),
             },
-        }
+        };
+        package.evidence.package_sha256 = hex(package.content_sha256());
+        package
     }
 
     /// POSITIONED_MEDUI with the numeric display swapped for a positioned Image, compiled with
@@ -2964,7 +3066,7 @@ Screen InteractivePanel {
                 .collect(),
         };
 
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3017,7 +3119,7 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
     }
 
     /// Standard-package fixture for monitor screens: title and status strings in en-US and a
@@ -3101,7 +3203,7 @@ Screen InteractivePanel {
             advance_x: 8,
         });
 
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3153,7 +3255,7 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
     }
 
     /// Display-package fixture: 48px digits (26px advances) and the affixless sedation template.
@@ -3181,7 +3283,7 @@ Screen InteractivePanel {
             });
         }
 
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3240,11 +3342,36 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
+    }
+
+    fn hex(digest: [u8; 32]) -> String {
+        digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// A fixture package whose evidence records its content, as a baker's does.
+    fn sealed(mut package: TextPackage) -> TextPackage {
+        let digest = package.content_sha256().expect("unambiguous fixture");
+        package.evidence.package_sha256 = hex(digest);
+        package
+    }
+
+    #[test]
+    fn refuses_to_approve_a_package_whose_content_is_not_what_its_evidence_records() {
+        let mut stale = sample_text_package();
+        stale.atlas_glyphs[0].advance_x += 1;
+        let error = compile_medui_source_to_rust(
+            "Screen Probe {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Label {\n        id: title;\n        width: Fill;\n        height: 80px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n",
+            CompileOptions::new(800, 480),
+            TextPackages::standard_only(&stale),
+            ImagePackages::none(),
+        )
+        .expect_err("stale evidence");
+        assert!(error.to_string().contains("does not match its package_sha256"), "{error}");
     }
 
     fn sample_text_package() -> TextPackage {
-        TextPackage {
+        sealed(TextPackage {
             fonts: vec![FontAsset {
                 family: "Approved Sans".to_string(),
                 source_path: "fonts/approved.ttf".to_string(),
@@ -3337,7 +3464,7 @@ Screen InteractivePanel {
                     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                         .to_string(),
             },
-        }
+        })
     }
 
     const HELLO_WORLD_MEDUI: &str =

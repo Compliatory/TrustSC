@@ -5,6 +5,8 @@ use trustsc::{
     UiComponent, UiSdkConfig, VerificationCase, VerificationMethod,
 };
 
+include!(concat!(env!("CARGO_MANIFEST_DIR"), "/test-support/approved.rs"));
+
 const SCREEN: CompiledScreenPackage = CompiledScreenPackage {
     screen_id: "HelloWorld",
     layout: LayoutSpec {
@@ -28,6 +30,9 @@ const SCREEN: CompiledScreenPackage = CompiledScreenPackage {
         }),
     }],
     golden_references: &[],
+    approved_text_packages: &[],
+    approved_font_packages: &[],
+    approved_image_packages: &[],
 };
 
 #[test]
@@ -66,7 +71,7 @@ fn builds_framework_from_screen_through_public_api() {
         .with_device(device)
         .with_compliance(compliance)
         .with_ui(UiSdkConfig::vulkan_class_b(800, 480, 16))
-        .with_screen(&SCREEN)
+        .with_screen(approved(&SCREEN))
         .build()
         .expect("framework should build from a compiled screen package");
 
@@ -132,7 +137,7 @@ fn hello_world_builder() -> FrameworkBuilder {
 #[test]
 fn with_screen_locale_rejects_empty_locale() {
     let error = hello_world_builder()
-        .with_screen(&SCREEN)
+        .with_screen(approved(&SCREEN))
         .with_screen_locale("   ")
         .build()
         .err()
@@ -152,7 +157,7 @@ fn build_rejects_duplicate_ui_component_ids() {
             )
             .expect("component should validate"),
         )
-        .with_screen(&SCREEN)
+        .with_screen(approved(&SCREEN))
         .build()
         .err()
         .expect("duplicate component ids across add_component and with_screen should be rejected");
@@ -195,6 +200,9 @@ fn build_derives_components_for_dynamic_requirement_bearing_kinds() {
             },
         ],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     let device = DeviceContext::new(
@@ -231,7 +239,7 @@ fn build_derives_components_for_dynamic_requirement_bearing_kinds() {
         .with_device(device)
         .with_compliance(compliance)
         .with_ui(UiSdkConfig::vulkan_class_b(800, 480, 16))
-        .with_screen(&MONITOR_SCREEN)
+        .with_screen(approved(&MONITOR_SCREEN))
         .build()
         .expect("framework should derive components for dynamic kinds");
 
@@ -296,6 +304,9 @@ fn build_traces_requirement_bearing_button_and_text_input() {
             },
         ],
         golden_references: &[],
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     };
 
     let device = DeviceContext::new(
@@ -332,7 +343,7 @@ fn build_traces_requirement_bearing_button_and_text_input() {
         .with_device(device)
         .with_compliance(compliance)
         .with_ui(UiSdkConfig::vulkan_class_b(800, 480, 16))
-        .with_screen(&INTERACTIVE_SCREEN)
+        .with_screen(approved(&INTERACTIVE_SCREEN))
         .build()
         .expect("framework should trace requirement-bearing interactive kinds");
 
@@ -391,7 +402,7 @@ fn record_runtime_event_lands_in_the_audit_export() {
         .with_device(device)
         .with_compliance(compliance)
         .with_ui(UiSdkConfig::vulkan_class_b(800, 480, 16))
-        .with_screen(&SCREEN)
+        .with_screen(approved(&SCREEN))
         .build()
         .expect("framework should build");
 

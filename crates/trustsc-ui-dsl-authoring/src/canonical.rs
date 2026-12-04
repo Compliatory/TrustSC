@@ -5,9 +5,12 @@ use trustsc_ui::{ClockFormat, CvCheckKind, LayoutKind, SystemEvent};
 use trustsc_ui_verify::json::{field, int_value, render_array, render_object, str_value};
 use trustsc_ui_verify::sha256_hex;
 
-use crate::{CompiledNodeSpec, CompiledScreenSpec, GoldenReferenceSpec, NodeKind, RectSpec};
+use crate::{
+    CompiledNodeSpec, CompiledScreenSpec, GoldenReferenceSpec, NodeKind, PackageApprovalSpec,
+    RectSpec,
+};
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 
 /// The canonical JSON of a compiled screen, with a trailing line feed.
 pub fn emit_screen_package_json(screen: &CompiledScreenSpec) -> String {
@@ -45,6 +48,9 @@ pub fn emit_screen_package_json(screen: &CompiledScreenSpec) -> String {
             field(1, "layout", layout),
             field(1, "nodes", render_array(1, nodes)),
             field(1, "goldenReferences", render_array(1, golden_references)),
+            field(1, "approvedTextPackages", approvals_value(1, &screen.approved_text_packages)),
+            field(1, "approvedFontPackages", approvals_value(1, &screen.approved_font_packages)),
+            field(1, "approvedImagePackages", approvals_value(1, &screen.approved_image_packages)),
         ],
     );
     json.push('\n');
@@ -54,6 +60,25 @@ pub fn emit_screen_package_json(screen: &CompiledScreenSpec) -> String {
 /// SHA-256 of [`emit_screen_package_json`]'s bytes, as 64 lowercase hexadecimal digits.
 pub fn screen_digest(screen: &CompiledScreenSpec) -> String {
     sha256_hex(emit_screen_package_json(screen).as_bytes())
+}
+
+fn approvals_value(level: usize, approvals: &[PackageApprovalSpec]) -> String {
+    let inner = level + 2;
+    let values = approvals
+        .iter()
+        .map(|approval| {
+            let sha256: String = approval.sha256.iter().map(|byte| format!("{byte:02x}")).collect();
+            render_object(
+                level + 1,
+                vec![
+                    field(inner, "locale", str_value(&approval.locale)),
+                    field(inner, "packageId", str_value(&approval.package_id)),
+                    field(inner, "sha256", str_value(&sha256)),
+                ],
+            )
+        })
+        .collect();
+    render_array(level, values)
 }
 
 fn bounds_value(level: usize, bounds: RectSpec) -> String {
@@ -261,7 +286,7 @@ mod tests {
     #[test]
     fn the_encoding_is_the_documented_one() {
         let expected = r#"{
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "Probe",
   "surface": {
     "width": 800,
@@ -304,7 +329,21 @@ mod tests {
         "ColorHash"
       ]
     }
-  ]
+  ],
+  "approvedTextPackages": [
+    {
+      "locale": "en-US",
+      "packageId": "Roboto-16px",
+      "sha256": "6b43d1192ba525ab67988e7046da82ec462dd128e2f00c74e1ddb7fc741bdbc1"
+    },
+    {
+      "locale": "fr-FR",
+      "packageId": "Roboto-16px",
+      "sha256": "6b43d1192ba525ab67988e7046da82ec462dd128e2f00c74e1ddb7fc741bdbc1"
+    }
+  ],
+  "approvedFontPackages": [],
+  "approvedImagePackages": []
 }
 "#;
         assert_eq!(emit_screen_package_json(&compile(SOURCE)), expected);

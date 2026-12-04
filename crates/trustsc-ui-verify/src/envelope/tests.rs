@@ -20,6 +20,9 @@ const fn screen(golden_references: &'static [GoldenReferenceEntry]) -> CompiledS
             }),
         }],
         golden_references,
+        approved_text_packages: &[],
+        approved_font_packages: &[],
+        approved_image_packages: &[],
     }
 }
 

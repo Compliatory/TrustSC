@@ -12,10 +12,10 @@ use trustsc::screen_text::ScreenTextLayout;
 use trustsc::{
     ButtonSpec, ClockSpec, CompiledNode, CompiledNodeKind, CompiledScreenPackage,
     CriticalButtonSpec, GoldenReferenceEntry, ImagePackage, ImageSpec, LabelSpec, LayoutSpec,
-    NumericDisplaySpec, PanelSpec, Rect, SignalTraceSpec, StatusIndicatorSpec, TextInputSpec,
+    NumericDisplaySpec, PackageApproval, PanelSpec, Rect, SignalTraceSpec, StatusIndicatorSpec, TextInputSpec,
     TextPackage, ViewportReservation,
 };
-use trustsc_ui_dsl_authoring::{CompiledScreenSpec, NodeKind};
+use trustsc_ui_dsl_authoring::{CompiledScreenSpec, NodeKind, PackageApprovalSpec};
 use trustsc_vulkan_winit::{CapturedFrame, InteractionSnapshot, OffscreenRenderer, WallClock};
 
 pub type BridgeError = Box<dyn Error>;
@@ -147,6 +147,19 @@ fn leak_node_kind(kind: NodeKind) -> CompiledNodeKind {
     }
 }
 
+fn leak_approvals(approvals: Vec<PackageApprovalSpec>) -> &'static [PackageApproval] {
+    leak_slice(
+        approvals
+            .into_iter()
+            .map(|approval| PackageApproval {
+                locale: leak_str(approval.locale),
+                package_id: leak_str(approval.package_id),
+                sha256: approval.sha256,
+            })
+            .collect(),
+    )
+}
+
 /// Mechanically maps an authoring-side [`CompiledScreenSpec`] (owned `String`s) onto the runtime
 /// [`CompiledScreenPackage`] shape (`&'static str`, ADR-009) via `Box`/`String::leak`, so it can
 /// be handed to the exact same rendering path a device build uses. Each call leaks a few KB —
@@ -185,6 +198,9 @@ pub fn leak_package(spec: &CompiledScreenSpec) -> &'static CompiledScreenPackage
         },
         nodes: leak_slice(nodes),
         golden_references: leak_slice(golden_references),
+        approved_text_packages: leak_approvals(spec.approved_text_packages),
+        approved_font_packages: leak_approvals(spec.approved_font_packages),
+        approved_image_packages: leak_approvals(spec.approved_image_packages),
     };
     Box::leak(Box::new(package))
 }

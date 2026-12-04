@@ -70,6 +70,18 @@ mod tests {
     }
 
     #[test]
+    fn every_embedded_package_matches_its_recorded_digest() {
+        for image in default_image_packages().expect("image packages should load") {
+            assert!(image.verified_sha256().is_some(), "{}", image.id);
+        }
+        let mut texts = crate::default_display_text_packages().expect("display packages");
+        texts.push(crate::default_standard_text_package().expect("standard package"));
+        for text in texts {
+            assert!(text.verified_sha256().is_some(), "{:?}", text.package_id());
+        }
+    }
+
+    #[test]
     fn rejects_duplicate_image_package_ids() {
         let unique = [stub_package("A"), stub_package("B")];
         reject_duplicate_ids(&unique).expect("unique ids should pass");

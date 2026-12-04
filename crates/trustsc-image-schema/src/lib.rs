@@ -5,7 +5,11 @@
 
 #![forbid(unsafe_code)]
 
+use core::fmt::{self, Write as _};
+
+use sha2::{Digest, Sha256};
 use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty};
+use trustsc_text_static::parse_sha256;
 
 /// A governed raster image: straight-alpha RGBA8, row-major, top-left origin. Rendered at its
 /// intrinsic size only — consumers verify declared bounds equal `width`×`height` exactly, so
@@ -46,6 +50,71 @@ impl Validates for ImageEvidence {
         }
         Ok(())
     }
+}
+
+impl ImagePackage {
+    /// The SHA-256 `evidence.package_sha256` records, recomputed from the content: that of the
+    /// baker's `package.json` bytes with an empty `package_sha256`. Allocates nothing.
+    pub fn content_sha256(&self) -> [u8; 32] {
+        let mut sink = Sink(Sha256::new());
+        // `Sink` never fails.
+        let _ = self.write_canonical(&mut sink);
+        sink.0.finalize().into()
+    }
+
+    /// The content digest, provided the determinism evidence records exactly it.
+    pub fn verified_sha256(&self) -> Option<[u8; 32]> {
+        let digest = self.content_sha256();
+        (parse_sha256(&self.evidence.package_sha256) == Some(digest)).then_some(digest)
+    }
+
+    fn write_canonical(&self, out: &mut Sink) -> fmt::Result {
+        out.write_str("{\n  \"id\": ")?;
+        json_string(out, &self.id)?;
+        write!(
+            out,
+            ",\n  \"width\": {},\n  \"height\": {},\n  \"pixels_hex\": \"",
+            self.width, self.height
+        )?;
+        for byte in &self.pixels {
+            write!(out, "{byte:02x}")?;
+        }
+        out.write_str("\",\n  \"evidence\": {\n    \"package_sha256\": \"\",\n    \"source_sha256\": ")?;
+        json_string(out, &self.evidence.source_sha256)?;
+        out.write_str(",\n    \"toolchain_id\": ")?;
+        json_string(out, &self.evidence.toolchain_id)?;
+        out.write_str(",\n    \"build_recipe_sha256\": ")?;
+        json_string(out, &self.evidence.build_recipe_sha256)?;
+        out.write_str("\n  }\n}\n")
+    }
+}
+
+struct Sink(Sha256);
+
+impl fmt::Write for Sink {
+    fn write_str(&mut self, part: &str) -> fmt::Result {
+        self.0.update(part.as_bytes());
+        Ok(())
+    }
+}
+
+/// A JSON string as the baker's serializer writes it.
+fn json_string(out: &mut Sink, value: &str) -> fmt::Result {
+    out.write_char('"')?;
+    for character in value.chars() {
+        match character {
+            '"' => out.write_str("\\\"")?,
+            '\\' => out.write_str("\\\\")?,
+            '\u{8}' => out.write_str("\\b")?,
+            '\u{c}' => out.write_str("\\f")?,
+            '\n' => out.write_str("\\n")?,
+            '\r' => out.write_str("\\r")?,
+            '\t' => out.write_str("\\t")?,
+            control if control < '\u{20}' => write!(out, "\\u{:04x}", u32::from(control))?,
+            other => out.write_char(other)?,
+        }
+    }
+    out.write_char('"')
 }
 
 impl Validates for ImagePackage {

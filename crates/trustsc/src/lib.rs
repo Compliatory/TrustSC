@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
 
+// The test support shared with the integration tests names this crate `trustsc`.
+#[cfg(test)]
+extern crate self as trustsc;
+
 pub mod input;
 pub mod realtime;
 pub mod screen_text;
@@ -29,6 +33,7 @@ pub use trustsc_text_schema::{
     ApprovedString, AtlasGlyph, CompiledGlyph, CompiledTextRun, DeterminismEvidence, FontAsset,
     NumericGlyphEntry, NumericGlyphSet, NumericTemplate, TextDirection, TextPackage, TextureAtlas,
     MALFORMED_LOCALE_TAG, MAX_LOCALE_TAG_LENGTH, is_locale_tag, validate_locale_tag,
+    PACKAGE_NOT_APPROVED, PackageApproval, parse_sha256,
 };
 pub use trustsc_image_schema::{ImageEvidence, ImagePackage};
 pub use trustsc_ml_authoring::{
@@ -192,6 +197,7 @@ impl FrameworkBuilder {
         }
 
         if let Some(screen) = self.screen {
+            screen.validate_approvals()?;
             if self.screen_locale.trim().is_empty() {
                 return Err(ValidationError::new(
                     "screen locale must not be empty or whitespace",
@@ -199,6 +205,12 @@ impl FrameworkBuilder {
             }
 
             let text_package = default_standard_text_package()?;
+            // The labels below are the strings the screen will draw: take them only from the
+            // package its budgets were proven against.
+            if screen.draws_text() {
+                text_package
+                    .require_approval(screen.approved_text_packages, &self.screen_locale)?;
+            }
             for node in screen.nodes {
                 // Static requirement-bearing nodes (currently CriticalButton): label resolved
                 // from the approved string the node renders.

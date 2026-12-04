@@ -72,7 +72,8 @@ U+0020 as `\u00xx`, and nothing else. Object keys appear in exactly this order:
 
 | Object | Keys |
 |---|---|
-| root | `schemaVersion` (1), `id`, `surface`, `layout`, `nodes`, `goldenReferences` |
+| root | `schemaVersion` (2), `id`, `surface`, `layout`, `nodes`, `goldenReferences`, `approvedTextPackages`, `approvedFontPackages`, `approvedImagePackages` |
+| package approval | `locale`, `packageId`, `sha256` (64 lowercase hexadecimal digits) |
 | `surface` | `width`, `height` |
 | `layout` | `kind` (`Vertical`, `Horizontal`), `spacing`, `padding` |
 | `bounds` | `x`, `y`, `width`, `height` |
@@ -95,8 +96,17 @@ U+0020 as `\u00xx`, and nothing else. Object keys appear in exactly this order:
 
 An absent optional value (`textKey`, `colorToken`, `requirementId`) is `null`, never omitted.
 `nodes`, `goldenReferences`, `stateTextKeys` and `colorTokens` keep the compiled order; `cvChecks`
-(`Bounds`, `ColorHash`) is sorted ascending by name. A change to this encoding raises
+(`Bounds`, `ColorHash`) is sorted ascending by name. `approvedTextPackages` is sorted by locale, the
+other two approval lists by package id; a locale-free entry has `"locale": ""`. A change to this encoding raises
 `schemaVersion`. The emitter is `trustsc_ui_dsl_authoring::emit_screen_package_json`.
+
+### Package approvals
+
+The screen records the packages it was compiled against, and every bind to a package refuses any
+other with `PackageNotApproved`
+([ADR-010](../adr/ADR-010-medui-i18n-and-text-budget-policy.md), amendment on package approvals).
+Re-baking a font or image package therefore requires re-baking the screens that use it. A screen
+written by hand rather than compiled needs the same entries, or it does not bind.
 
 ## ML model build step (ADR-017)
 
@@ -157,6 +167,7 @@ unavailable to a caller who wires the lower-level API up by hand.
 - resolved bounds
 - compile-time text-budget validation against the approved text package
 - golden-reference entries for `@safety_critical` nodes
+- package approvals, as `&'static` data
 
 ## Current demo proof
 

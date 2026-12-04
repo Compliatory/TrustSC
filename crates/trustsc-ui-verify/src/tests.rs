@@ -637,6 +637,9 @@ const INTEGRATION_SCREEN: CompiledScreenPackage = CompiledScreenPackage {
         color_token: Some("Theme.Colors.PrimaryAction"),
         cv_checks: &[CvCheckKind::Bounds, CvCheckKind::ColorHash],
     }],
+    approved_text_packages: &[],
+    approved_font_packages: &[],
+    approved_image_packages: &[],
 };
 
 #[test]

@@ -253,20 +253,7 @@ pub fn compile_text_package(input: TextCompilationInput) -> TrustScResult<TextPa
     let (atlas, atlas_glyphs) = atlas_builder.build(&rasterized_glyphs)?;
 
     let recipe_hash = sha256_text(&build_recipe);
-    let package_hash = canonical_package_hash(
-        &fonts,
-        &approved_strings,
-        &atlas,
-        &atlas_glyphs,
-        &runs,
-        &numeric_glyph_sets,
-        &numeric_templates,
-        &toolchain_id,
-        &unicode_version,
-        &recipe_hash,
-    );
-
-    let package = TextPackage {
+    let mut package = TextPackage {
         fonts,
         approved_strings,
         atlases: vec![atlas],
@@ -275,12 +262,16 @@ pub fn compile_text_package(input: TextCompilationInput) -> TrustScResult<TextPa
         numeric_glyph_sets,
         numeric_templates,
         evidence: DeterminismEvidence {
-            package_sha256: package_hash,
+            package_sha256: String::new(),
             toolchain_id,
             unicode_version,
             build_recipe_sha256: recipe_hash,
         },
     };
+    let digest = package.content_sha256().ok_or_else(|| {
+        ValidationError::new("text package fields must not contain '|' or line breaks")
+    })?;
+    package.evidence.package_sha256 = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     package.validate()?;
     Ok(package)
 }
@@ -303,113 +294,6 @@ fn blit_glyph(
         atlas_pixels[destination_start..destination_end]
             .copy_from_slice(&glyph.pixels[source_start..source_end]);
     }
-}
-
-fn canonical_package_hash(
-    fonts: &[FontAsset],
-    approved_strings: &[ApprovedString],
-    atlas: &TextureAtlas,
-    atlas_glyphs: &[AtlasGlyph],
-    runs: &[CompiledTextRun],
-    numeric_glyph_sets: &[NumericGlyphSet],
-    numeric_templates: &[NumericTemplate],
-    toolchain_id: &str,
-    unicode_version: &str,
-    recipe_hash: &str,
-) -> String {
-    let mut canonical = String::new();
-
-    for font in fonts {
-        canonical.push_str(&format!(
-            "font|{}|{}|{}|{}|{}|{}\n",
-            font.family,
-            font.source_path,
-            font.sha256,
-            font.face_index,
-            font.pixel_height,
-            font.locales.join(",")
-        ));
-    }
-    for approved_string in approved_strings {
-        canonical.push_str(&format!(
-            "string|{}|{}|{:?}|{}\n",
-            approved_string.id,
-            approved_string.locale,
-            approved_string.direction,
-            approved_string.value
-        ));
-    }
-
-    canonical.push_str(&format!(
-        "atlas|{}|{}|{}\n",
-        atlas.width,
-        atlas.height,
-        sha256_bytes(&atlas.pixels)
-    ));
-
-    for glyph in atlas_glyphs {
-        canonical.push_str(&format!(
-            "glyph|{}|{}|{}|{}|{}|{}|{}|{}|{}\n",
-            glyph.atlas_index,
-            glyph.glyph_id,
-            glyph.x,
-            glyph.y,
-            glyph.width,
-            glyph.height,
-            glyph.bearing_x,
-            glyph.bearing_y,
-            glyph.advance_x
-        ));
-    }
-
-    for run in runs {
-        canonical.push_str(&format!(
-            "run|{}|{}|{}|{}\n",
-            run.id, run.source_string_id, run.locale, run.bidi_level
-        ));
-        for glyph in &run.glyphs {
-            canonical.push_str(&format!(
-                "run-glyph|{}|{}|{}|{}|{}\n",
-                glyph.atlas_index, glyph.glyph_id, glyph.x, glyph.y, glyph.advance_x
-            ));
-        }
-    }
-
-    for glyph_set in numeric_glyph_sets {
-        canonical.push_str(&format!(
-            "glyph-set|{}|{}\n",
-            glyph_set.id, glyph_set.locale
-        ));
-        for entry in &glyph_set.entries {
-            canonical.push_str(&format!(
-                "glyph-entry|{}|{}|{}|{}\n",
-                entry.character, entry.glyph_id, entry.atlas_index, entry.advance_x
-            ));
-        }
-    }
-
-    for template in numeric_templates {
-        // Absent affixes hash as the empty string: run ids cannot be empty when present, so the
-        // encoding is unambiguous, and templates that always had affixes keep their canonical
-        // form (and therefore their package digest) byte-identical.
-        canonical.push_str(&format!(
-            "template|{}|{}|{}|{}|{}|{}|{}\n",
-            template.id,
-            template.locale,
-            template.prefix_run_id.as_deref().unwrap_or(""),
-            template.suffix_run_id.as_deref().unwrap_or(""),
-            template.glyph_set_id,
-            template.max_chars,
-            template.allow_negative
-        ));
-    }
-
-    canonical.push_str(&format!(
-        "evidence|{}|{}|{}\n",
-        toolchain_id, unicode_version, recipe_hash
-    ));
-
-    sha256_text(&canonical)
 }
 
 fn sha256_text(value: &str) -> String {

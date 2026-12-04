@@ -7,6 +7,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod approval;
 pub mod layout;
 mod locale;
 mod package;
@@ -14,6 +15,7 @@ mod validate;
 
 use core::fmt;
 
+pub use approval::{PackageApproval, TextPackageHasher, is_font_package_id, parse_sha256};
 pub use arrayvec::ArrayVec;
 pub use locale::{MAX_LOCALE_TAG_LENGTH, is_locale_tag};
 pub use package::{
@@ -91,6 +93,9 @@ pub enum TextError {
     InvalidPackage(&'static str),
     /// A package carries a locale outside the grammar of [`is_locale_tag`].
     MalformedLocaleTag,
+    /// The package is not one the compiled screen approves for this locale, or its content does
+    /// not match its determinism evidence.
+    PackageNotApproved,
     UnknownRun,
     UnknownTemplate,
     UnknownGlyphSet,
@@ -114,6 +119,7 @@ impl fmt::Display for TextError {
         let message = match self {
             Self::InvalidPackage(rule) => rule,
             Self::MalformedLocaleTag => "malformed locale tag",
+            Self::PackageNotApproved => "text package is not approved for this screen and locale",
             Self::UnknownRun => "unknown text run id",
             Self::UnknownTemplate => "unknown numeric template id",
             Self::UnknownGlyphSet => "unknown numeric glyph set",

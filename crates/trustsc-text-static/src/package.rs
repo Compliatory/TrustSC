@@ -1,8 +1,8 @@
 use arrayvec::ArrayVec;
 
 use crate::{
-    AtlasGlyph, CompiledGlyph, GlyphDrawCommand, NumericGlyphEntry, TextError, TextRunBounds,
-    layout, validate,
+    AtlasGlyph, CompiledGlyph, GlyphDrawCommand, NumericGlyphEntry, PackageApproval, TextError,
+    TextPackageHasher, TextRunBounds, is_font_package_id, layout, parse_sha256, validate,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -82,6 +82,72 @@ impl<'a> StaticTextPackage<'a> {
         Ok(ValidatedTextPackage { package: self })
     }
 
+    /// The SHA-256 of the content as it is now, in the form `package_sha256` records. `None` when
+    /// a field holds a delimiter of that form. Allocates nothing.
+    pub fn content_sha256(&self) -> Option<[u8; 32]> {
+        let mut hasher = TextPackageHasher::new();
+        for font in self.fonts {
+            hasher.font(
+                font.family,
+                font.source_path,
+                font.sha256,
+                font.face_index,
+                font.pixel_height,
+                font.locales.iter().copied(),
+            );
+        }
+        for string in self.approved_strings {
+            hasher.approved_string(string.id, string.locale, string.right_to_left, string.value);
+        }
+        for atlas in self.atlases {
+            hasher.atlas(atlas.width, atlas.height, atlas.pixels);
+        }
+        for glyph in self.atlas_glyphs {
+            hasher.atlas_glyph(glyph);
+        }
+        for run in self.runs {
+            hasher.run(run.id, run.source_string_id, run.locale, run.bidi_level, run.glyphs);
+        }
+        for set in self.numeric_glyph_sets {
+            hasher.glyph_set(set.id, set.locale, set.entries);
+        }
+        for template in self.numeric_templates {
+            hasher.template(
+                template.id,
+                template.locale,
+                template.prefix_run_id,
+                template.suffix_run_id,
+                template.glyph_set_id,
+                template.max_chars,
+                template.allow_negative,
+            );
+        }
+        hasher.finish(self.toolchain_id, self.unicode_version, self.build_recipe_sha256)
+    }
+
+    /// Succeeds only when the content still hashes to `package_sha256` and `approvals` holds
+    /// exactly this locale, package id and digest. Allocates nothing.
+    pub fn require_approval(
+        &self,
+        approvals: &[PackageApproval],
+        locale: &str,
+    ) -> Result<(), TextError> {
+        let digest = self
+            .content_sha256()
+            .filter(|digest| parse_sha256(self.package_sha256) == Some(*digest))
+            .ok_or(TextError::PackageNotApproved)?;
+        let font = self.fonts.first().ok_or(TextError::PackageNotApproved)?;
+        approvals
+            .iter()
+            .any(|approval| {
+                approval.locale == locale
+                    && approval.sha256 == digest
+                    && is_font_package_id(approval.package_id, font.family, font.pixel_height)
+            })
+            .then_some(())
+            .ok_or(TextError::PackageNotApproved)
+    }
+
     pub fn find_run(&self, run_id: &str) -> Option<&StaticRun<'a>> {
         self.runs.iter().find(|run| run.id == run_id)
     }
@@ -108,6 +174,16 @@ pub struct ValidatedTextPackage<'a> {
 impl<'a> ValidatedTextPackage<'a> {
     pub fn package(&self) -> &'a StaticTextPackage<'a> {
         self.package
+    }
+
+    /// [`StaticTextPackage::require_approval`]: the bind-time check of a screen's
+    /// `approved_text_packages`. Call it before drawing the screen's text from this package.
+    pub fn require_approval(
+        &self,
+        approvals: &[PackageApproval],
+        locale: &str,
+    ) -> Result<(), TextError> {
+        self.package.require_approval(approvals, locale)
     }
 
     pub fn measure_run_bounds(&self, run_id: &str) -> Result<TextRunBounds, TextError> {

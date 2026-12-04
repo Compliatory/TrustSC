@@ -12,3 +12,4 @@ trustsc-build = { path = "../../crates/trustsc-build" }
 
 [dev-dependencies]
 trustsc-ui-verify = { path = "../../crates/trustsc-ui-verify" }
+trustsc-text-static = { path = "../../crates/trustsc-text-static" }

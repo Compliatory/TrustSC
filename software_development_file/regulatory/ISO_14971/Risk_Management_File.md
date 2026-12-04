@@ -35,6 +35,20 @@ hazardous-contribution scenario, controlled by requirements around `Classifier1D
 deterministic, allocation-free inference latency and the fail-closed self-test at startup
 ([ADR-017](../../../docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md)).
 
+### Hazardous situation: text drawn against a budget it was not checked for
+
+- **Situation:** a screen is joined at run time to a text, font or image package other than the one
+  its bounds were checked against (for instance a re-baked package with a longer translation), so
+  content is drawn outside its allocated area, over other information or truncated.
+- **Risk control:** the compiled screen records the packages by locale, id and content digest, and
+  every bind recomputes the digest and refuses a difference with `PackageNotApproved`
+  ([ADR-010](../../../docs/adr/ADR-010-medui-i18n-and-text-budget-policy.md)).
+- **Verification:** `examples/class_c_monitor/tests/package_approval.rs`,
+  `tools/trustsc-alloc-check`, and the screen verify step in CI.
+- **Remaining:** a no-allocator application must make the check itself; the check does not cover
+  content echoed at run time, which the glyph-set and capacity bounds address. Severity,
+  probability and acceptability are the device manufacturer's to estimate.
+
 ## 3. Risk evaluation
 
 > `ISO 14971:2019 §6 Risk evaluation`
@@ -79,6 +93,20 @@ governance model — this project provides the record type, not the intake proce
 [`docs/iec62304/08-problem-resolution-process.md`](../../../docs/iec62304/08-problem-resolution-process.md).
 
 ## Justification records
+
+```json
+{
+  "justification_id": "JUS-009",
+  "standard": "ISO 14971",
+  "clause_ref": "ISO 14971:2019 §7.3 Implementation of risk control measures",
+  "rationale": "Binding a compiled screen only to the packages its text budgets were checked against is the implemented control for text drawn against a budget it was not checked for, and the listed tests verify that a changed package is refused.",
+  "evidence_refs": [
+    "crates/trustsc-text-static/src/approval.rs",
+    "crates/trustsc/src/screen_text.rs",
+    "examples/class_c_monitor/tests/package_approval.rs"
+  ]
+}
+```
 
 ```json
 {

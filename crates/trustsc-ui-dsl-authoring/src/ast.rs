@@ -172,4 +172,16 @@ pub struct CompiledScreenSpec {
     pub surface: (u32, u32),
     pub nodes: Vec<CompiledNodeSpec>,
     pub golden_references: Vec<GoldenReferenceSpec>,
+    /// The packages the content checks ran against ([`trustsc_ui::PackageApproval`]).
+    pub approved_text_packages: Vec<PackageApprovalSpec>,
+    pub approved_font_packages: Vec<PackageApprovalSpec>,
+    pub approved_image_packages: Vec<PackageApprovalSpec>,
+}
+
+/// The owned form of [`trustsc_ui::PackageApproval`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PackageApprovalSpec {
+    pub locale: String,
+    pub package_id: String,
+    pub sha256: [u8; 32],
 }
