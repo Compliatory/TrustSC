@@ -185,6 +185,12 @@ The `trustsc_governance::AuditEvent` trail (`Lifecycle`/`Verification` categorie
 reviewer a chronological record of when each hazard, requirement, and verification was added,
 usable as supporting evidence that the plan in §1 was actually executed in the order claimed.
 
+`Runtime` events, critical activations among them, are in the same trail. It lives in memory and is
+bounded, with loss counted and reported
+([ADR-031](../../../docs/adr/ADR-031-audit-trail-ownership-and-bounds.md)). It is a record of the
+device only if the integrator registers an audit sink and persists what it receives: durability,
+integrity, retention and timestamps are the integrator's, and TrustSC claims no control for them.
+
 ## 7. Production and post-production activities
 
 > `ISO 14971:2019 §10 Production and post-production activities`

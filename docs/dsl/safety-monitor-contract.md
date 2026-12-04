@@ -45,7 +45,8 @@ Activating a `CriticalButton` hands the application `WidgetEvent::CriticalAction
 node id, its requirement (never empty), its event (`NoOp` or `TriggerHalt`) and a sequence number
 that increases by one per critical activation of the run
 ([ADR-027](../adr/ADR-027-bounded-input-and-critical-action.md) §8). The adapter records a `Runtime`
-audit event and executes nothing. An activation suppressed by a queue overflow yields none of this.
+audit event, hands it to the sink registered with `App::with_audit_sink`
+([ADR-031](../adr/ADR-031-audit-trail-ownership-and-bounds.md)) and executes nothing. An activation suppressed by a queue overflow yields none of this.
 
 - **`TriggerHalt` does not stop anything by itself.** The input closure registered with
   `App::with_input` returns `AppDirective::RequestStop` to end the presentation loop after the

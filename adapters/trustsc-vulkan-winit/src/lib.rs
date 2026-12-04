@@ -39,7 +39,7 @@ use trustsc::input::{
 use trustsc::realtime::{ButtonBinding, FrameInputs, ScreenBindings, TextInputBinding};
 use trustsc::verify_scenario::ScenarioScript;
 use trustsc::{
-    screen_text::ScreenTextLayout, CompiledScreenPackage, Framework, GraphicsProfile,
+    screen_text::ScreenTextLayout, AuditEvent, CompiledScreenPackage, Framework, GraphicsProfile,
 };
 use renderer::{civil_from_unix, BoxError, VulkanRenderer};
 
@@ -53,6 +53,69 @@ use winit::{
     keyboard::{Key, NamedKey},
     window::WindowBuilder,
 };
+
+/// The closure type [`App::with_audit_sink`] stores.
+type AuditSink = Box<dyn FnMut(&AuditEvent)>;
+
+/// The audit side of a run (ADR-031): the host's sink, which receives every event as it is
+/// recorded on the framework's bounded trail. Dropping it reports what no sink received, so
+/// every way out of a run reports it.
+struct AuditRecorder {
+    sink: Option<AuditSink>,
+    /// Events recorded that neither a sink received nor the startup printout showed.
+    not_exported: u64,
+}
+
+impl AuditRecorder {
+    fn new(sink: Option<AuditSink>) -> Self {
+        Self {
+            sink,
+            not_exported: 0,
+        }
+    }
+
+    /// Hands the sink the events recorded before the run, and reports those the trail had
+    /// already dropped by then.
+    fn replay(&mut self, framework: &Framework) {
+        let dropped = framework.dropped_audit_events();
+        if dropped > 0 {
+            eprintln!("audit_events_dropped_before_run={dropped}");
+        }
+        if let Some(sink) = self.sink.as_mut() {
+            framework.audit_events().iter().for_each(sink);
+        }
+    }
+
+    /// The startup printout has shown the trail as it stands.
+    fn trail_printed(&mut self) {
+        self.not_exported = 0;
+    }
+
+    fn record(&mut self, framework: &mut Framework, message: impl Into<String>) {
+        let dropped = framework.dropped_audit_events();
+        let event = framework.record_and_return_runtime_event(message);
+        match self.sink.as_mut() {
+            Some(sink) => sink(&event),
+            None => {
+                self.not_exported = self.not_exported.saturating_add(1);
+                if framework.dropped_audit_events() != dropped {
+                    eprintln!("audit_event_lost sequence={}", event.sequence);
+                }
+            }
+        }
+    }
+}
+
+impl Drop for AuditRecorder {
+    fn drop(&mut self) {
+        if self.not_exported > 0 {
+            eprintln!(
+                "audit_events_not_exported={}: no App::with_audit_sink is registered",
+                self.not_exported
+            );
+        }
+    }
+}
 
 /// Flags controlling how [`App::run`] behaves; [`App::run_from_env`] derives this from
 /// `std::env::args()` so applications get a consistent CLI without wiring it up themselves.
@@ -87,6 +150,7 @@ pub struct RunOptions {
 /// window.
 pub struct App {
     framework: Framework,
+    audit_sink: Option<AuditSink>,
     screen: &'static CompiledScreenPackage,
     screen_digest: Option<&'static str>,
     verification_file: Option<PathBuf>,
@@ -102,6 +166,7 @@ impl App {
     pub fn new(framework: Framework, screen: &'static CompiledScreenPackage) -> Self {
         Self {
             framework,
+            audit_sink: None,
             screen,
             screen_digest: None,
             verification_file: None,
@@ -144,6 +209,34 @@ impl App {
     /// Without a closure, dynamic widgets render their initial values (zeros / first state).
     pub fn with_realtime(mut self, closure: impl FnMut(&mut FrameInputs) + 'static) -> Self {
         self.realtime = Some(Box::new(closure));
+        self
+    }
+
+    /// Registers the host's audit sink (ADR-031): [`run`](Self::run) calls it once for each
+    /// audit event, in sequence order, first for those recorded before the run and then for
+    /// each one as it is recorded. A critical activation reaches the sink before the input
+    /// closure sees it, so nothing remains to export when the window closes or after
+    /// [`AppDirective::RequestStop`]. The sink also receives events the full in-memory trail
+    /// does not retain.
+    ///
+    /// The toolkit persists nothing: storing the events durably, and detecting and handling a
+    /// failure to do so, are the host's. The sink runs on the event loop thread, so a slow one
+    /// delays frames. Without a sink, the run reports on stderr how many events it recorded
+    /// that nothing received.
+    ///
+    /// ```no_run
+    /// # fn app() -> trustsc_vulkan_winit::App { unimplemented!() }
+    /// let (records, persisted) = std::sync::mpsc::channel();
+    /// app().with_audit_sink(move |event| {
+    ///     // A writer thread owns `persisted` and the device's storage policy.
+    ///     if records.send(event.clone()).is_err() {
+    ///         eprintln!("audit event {} not persisted", event.sequence);
+    ///     }
+    /// });
+    /// # drop(persisted);
+    /// ```
+    pub fn with_audit_sink(mut self, sink: impl FnMut(&AuditEvent) + 'static) -> Self {
+        self.audit_sink = Some(Box::new(sink));
         self
     }
 
@@ -338,8 +431,11 @@ impl App {
 
         let is_sc_preview =
             self.framework.ui_runtime().config().graphics_profile == GraphicsProfile::VulkanSc;
+        let mut audit = AuditRecorder::new(self.audit_sink.take());
+        audit.replay(&self.framework);
         if is_sc_preview {
-            self.framework.record_runtime_event(
+            audit.record(
+                &mut self.framework,
                 "vulkan sc host preview: rendering on standard Vulkan for development only",
             );
         }
@@ -363,6 +459,7 @@ impl App {
         );
         println!("trace_matrix\n{}", self.framework.trace_matrix_export());
         println!("audit_log\n{}", self.framework.audit_export());
+        audit.trail_printed();
 
         if options.headless_smoke {
             println!("headless_smoke=ok");
@@ -417,6 +514,7 @@ impl App {
             self.input,
             self.screen,
             self.framework,
+            audit,
             options.auto_close_after,
         )
     }
@@ -601,6 +699,7 @@ fn run_windowed(
     mut input: Option<InputClosure>,
     screen: &'static CompiledScreenPackage,
     mut framework: Framework,
+    mut audit: AuditRecorder,
     auto_close_after: Option<Duration>,
 ) -> Result<(), BoxError> {
     let title = format!("{app_name} - Vulkan");
@@ -706,7 +805,7 @@ fn run_windowed(
                             |resolution| match resolution {
                                 Resolution::Widget(event) => {
                                     if let Some(trace) =
-                                        deliver(event, &mut framework, &mut events)
+                                        deliver(event, &mut framework, &mut audit, &mut events)
                                     {
                                         halt = Some(trace);
                                     }
@@ -799,6 +898,7 @@ fn run_windowed(
 fn deliver(
     event: WidgetEvent,
     framework: &mut Framework,
+    audit: &mut AuditRecorder,
     events: &mut FrameEvents,
 ) -> Option<ActionTrace<'static>> {
     let WidgetEvent::CriticalAction(trace) = event else {
@@ -809,7 +909,7 @@ fn deliver(
         "critical action sequence={} node={} requirement={} event={:?}",
         trace.sequence, trace.node_id, trace.requirement, trace.event
     );
-    framework.record_runtime_event(description.clone());
+    audit.record(framework, description.clone());
     println!("{description} (runtime audit event recorded)");
     if !events.push(event) {
         // Only an application that leaves events undrained gets here.
@@ -818,7 +918,7 @@ fn deliver(
             trace.sequence
         );
         eprintln!("{lost}");
-        framework.record_runtime_event(lost);
+        audit.record(framework, lost);
     }
     (trace.event == trustsc::SystemEvent::TriggerHalt).then_some(trace)
 }
@@ -1056,6 +1156,7 @@ mod tests {
     fn every_critical_activation_is_audited_then_queued_and_never_executed() {
         let mut framework = framework();
         let mut events = FrameEvents::with_capacity(2);
+        let mut audit = AuditRecorder::new(None);
         for (sequence, event) in [
             (1, trustsc::SystemEvent::NoOp),
             (2, trustsc::SystemEvent::TriggerHalt),
@@ -1067,7 +1168,7 @@ mod tests {
                 event,
                 sequence,
             });
-            let halt = deliver(activation, &mut framework, &mut events);
+            let halt = deliver(activation, &mut framework, &mut audit, &mut events);
             assert_eq!(halt.is_some(), event == trustsc::SystemEvent::TriggerHalt);
         }
         assert_eq!(events.drain().count(), 2);
@@ -1079,6 +1180,74 @@ mod tests {
             );
         }
         assert!(audit.contains("sequence=3 not delivered"), "{audit}");
+    }
+
+    /// A sink and the messages it received.
+    fn collecting_sink() -> (Rc<RefCell<Vec<AuditEvent>>>, impl FnMut(&AuditEvent)) {
+        let received = Rc::new(RefCell::new(Vec::new()));
+        let sink = Rc::clone(&received);
+        (received, move |event: &AuditEvent| {
+            sink.borrow_mut().push(event.clone())
+        })
+    }
+
+    #[test]
+    fn the_sink_receives_every_event_even_when_the_trail_is_full() {
+        let mut framework = framework();
+        let before = framework.audit_events().to_vec();
+        let (received, sink) = collecting_sink();
+        let mut recorder = AuditRecorder::new(Some(Box::new(sink)));
+        recorder.replay(&framework);
+        assert_eq!(*received.borrow(), before);
+
+        // More activations than the default trail retains.
+        let mut events = FrameEvents::with_capacity(1);
+        let total = trustsc::DEFAULT_AUDIT_CAPACITY as u64;
+        for sequence in 1..=total {
+            let activation = WidgetEvent::CriticalAction(ActionTrace {
+                node_id: "halt",
+                requirement: "REQ-1",
+                event: trustsc::SystemEvent::TriggerHalt,
+                sequence,
+            });
+            deliver(activation, &mut framework, &mut recorder, &mut events);
+            events.drain().for_each(drop);
+            // Received at once, so any way out of the run leaves nothing to export.
+            assert!(received
+                .borrow()
+                .last()
+                .is_some_and(|event| event.message.contains(&format!("sequence={sequence} "))));
+        }
+
+        assert_eq!(framework.dropped_audit_events(), before.len() as u64);
+        let received = received.borrow();
+        assert_eq!(received.len() as u64, before.len() as u64 + total);
+        assert!(received.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+        assert_eq!(recorder.not_exported, 0);
+    }
+
+    #[test]
+    fn without_a_sink_the_events_nothing_received_are_counted() {
+        let mut framework = framework();
+        let mut recorder = AuditRecorder::new(None);
+        recorder.replay(&framework);
+        recorder.record(&mut framework, "first");
+        recorder.record(&mut framework, "second");
+        assert_eq!(recorder.not_exported, 2);
+    }
+
+    #[test]
+    fn a_run_hands_the_sink_the_events_recorded_before_it() {
+        let (received, sink) = collecting_sink();
+        let app = App::new(framework(), &NOTE_SCREEN).with_audit_sink(sink);
+        let before = app.framework.audit_events().to_vec();
+        app.run(RunOptions {
+            headless_smoke: true,
+            ..RunOptions::default()
+        })
+        .expect("headless run");
+        assert!(!before.is_empty());
+        assert_eq!(*received.borrow(), before);
     }
 }
 

@@ -26,7 +26,9 @@ architectural interfaces described in [`SAD.md`](SAD.md).
 ### Unit: `trustsc-governance`
 - **Responsibility:** `Requirement`/`Hazard`/`VerificationCase`/`ProblemReport`, the `AuditEvent`
   trail, and `ComplianceProgram`, which ties requirements to verifications and exports a trace
-  matrix (`trace_rows()`/`trace_matrix_export()`).
+  matrix (`trace_rows()`/`trace_matrix_export()`). The trail is held in memory and bounded: when
+  full it drops the newest event and counts it
+  ([ADR-031](../../../docs/adr/ADR-031-audit-trail-ownership-and-bounds.md)).
 
 ### Unit: `trustsc-ui`
 - **Responsibility:** Vulkan/Vulkan SC UI policy — `UiSdkConfig`, `GraphicsProfile`,
@@ -123,8 +125,12 @@ verification evidence exists for the unimplemented ones, and none is an entry of
 
 The policy for executing a critical action, auditing it and stopping the device in an orderly way
 belongs to the integrating manufacturer and is **open for domain review**. TrustSC records a
-`Runtime` audit event in memory and returns the action; it does not persist that trail, stop the
-device or claim any clinical behaviour. A screen declaring `TriggerHalt` with no input closure is
+`Runtime` audit event, hands it to the host's sink if one is registered
+(`App::with_audit_sink`, [ADR-031](../../../docs/adr/ADR-031-audit-trail-ownership-and-bounds.md))
+and returns the action; it does not persist that trail, stop the device or claim any clinical
+behaviour. The integrator registers the sink and owns durable storage, detection and handling of a
+failed write, integrity, access control, retention and timestamps (an event carries none); an
+abrupt stop before the sink returns loses the event. A screen declaring `TriggerHalt` with no input closure is
 refused at startup, which does not establish that a registered closure handles the halt: the
 integrator verifies that.
 

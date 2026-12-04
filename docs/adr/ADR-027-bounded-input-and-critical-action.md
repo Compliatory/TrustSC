@@ -304,6 +304,9 @@ The refusal cannot tell whether a registered closure handles the action: one tha
 compiles once it returns a directive. And the audit trail is held in memory: the windowed adapter
 neither persists it nor exports it after startup.
 
+> 2026-12-04: [ADR-031](ADR-031-audit-trail-ownership-and-bounds.md) (Proposed, #171) bounds the
+> trail and hands each event to a host sink as it is recorded; persisting it remains the host's.
+
 What the examples do instead: no committed `.medui` screen declares `TriggerHalt` (`hello_world`
 declares `NoOp` and registers no input closure; `class_c_monitor` has no `CriticalButton`), and
 `class_b_device` and `class_c_vulkansc_device` open no window. The closure of `class_c_monitor`
