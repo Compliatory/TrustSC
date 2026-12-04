@@ -41,8 +41,9 @@ pub const FIELD_DOMAINS: &[(&str, &str)] = &[
     ),
     ("Size", "Npx with N from 1 to 65535, or Fill"),
     ("Pixels", "Npx with N from 0 to 65535"),
-    ("Point", "Xpx, Ypx"),
-    ("Number", "a positive integer"),
+    ("Point", "Xpx, Ypx with X and Y from 0 to 65535"),
+    ("Number", "an integer from 1 to 9223372036854775807"),
+    ("CharacterCount", "an integer from 1 to 65535"),
     ("String", "a non-empty quoted string"),
     ("TextKey", "t(\"STR-KEY\")"),
     ("TextKeyList", "a non-empty list [t(\"STR-KEY\"), ...]"),
@@ -135,7 +136,7 @@ pub const PRODUCTIONS: &[Production] = &[
     Production {
         name: "surface",
         rule: "surface = \"surface\" \":\" pixels \",\" pixels \";\" newline ;",
-        note: "Optional, immediately after the layout line. Pins the surface the screen is compiled for.",
+        note: "Optional, immediately after the layout line. Pins the surface the screen is compiled for. Width and height are from 1 to 65535.",
         accepts: &[concat!(
             "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    surface: 800px, 480px;\n",
             label!(),
@@ -291,7 +292,7 @@ mod tests {
             "Identifier" => "sample".into(),
             "Size" | "Pixels" => "10px".into(),
             "Point" => "0px, 0px".into(),
-            "Number" => "2".into(),
+            "Number" | "CharacterCount" => "2".into(),
             "String" => "\"SAMPLE\"".into(),
             "TextKey" => "t(\"STR-A\")".into(),
             "TextKeyList" => "[t(\"STR-A\")]".into(),
@@ -348,6 +349,50 @@ mod tests {
             }
             parse_medui_source(&source(schema, |_| true))
                 .unwrap_or_else(|errors| panic!("{}: {errors:?}", schema.kind_name));
+        }
+    }
+
+    /// The limits `FIELD_DOMAINS` states are the parser's.
+    #[test]
+    fn numeric_bounds_are_the_parser_behaviour() {
+        let accepts = |kind: &str, key: &str, value: &str| {
+            let schema = schemas().find(|schema| schema.kind_name == kind).unwrap();
+            let text = source(schema, |_| true);
+            let domain = schema
+                .properties
+                .iter()
+                .find(|property| property.key == key)
+                .unwrap()
+                .domain;
+            let line = format!("{key}: {};", sample(domain));
+            assert!(text.contains(&line), "{text}");
+            parse_medui_source(&text.replacen(&line, &format!("{key}: {value};"), 1)).is_ok()
+        };
+        for (kind, key, within, beyond) in [
+            ("Clock", "width", ["1px", "65535px"], ["0px", "65536px"]),
+            ("Row", "spacing", ["0px", "65535px"], ["-1px", "65536px"]),
+            (
+                "Clock",
+                "position",
+                ["0px, 0px", "65535px, 65535px"],
+                ["65536px, 0px", "0px, 65536px"],
+            ),
+            ("TextInput", "max_length", ["1", "65535"], ["0", "65536"]),
+            (
+                "Grid",
+                "columns",
+                ["1", "9223372036854775807"],
+                ["0", "9223372036854775808"],
+            ),
+        ] {
+            assert!(
+                within.iter().all(|value| accepts(kind, key, value)),
+                "{kind}.{key}"
+            );
+            assert!(
+                !beyond.iter().any(|value| accepts(kind, key, value)),
+                "{kind}.{key}"
+            );
         }
     }
 

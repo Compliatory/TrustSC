@@ -488,7 +488,7 @@
           "summary": "The name of the data or event source."
         },
         {
-          "domain": "Number",
+          "domain": "CharacterCount",
           "name": "max_length",
           "required": true,
           "summary": "The longest entry, in characters."
@@ -871,12 +871,16 @@
       "name": "Pixels"
     },
     {
-      "form": "Xpx, Ypx",
+      "form": "Xpx, Ypx with X and Y from 0 to 65535",
       "name": "Point"
     },
     {
-      "form": "a positive integer",
+      "form": "an integer from 1 to 9223372036854775807",
       "name": "Number"
+    },
+    {
+      "form": "an integer from 1 to 65535",
+      "name": "CharacterCount"
     },
     {
       "form": "a non-empty quoted string",
@@ -1006,7 +1010,7 @@
         "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    surface: 800px, 480px;\n    Label {\n        id: title;\n        width: 120px;\n        height: 20px;\n        text: t(\"STR-HELLO-WORLD\");\n        color: Theme.Colors.Title;\n    }\n}\n"
       ],
       "name": "surface",
-      "note": "Optional, immediately after the layout line. Pins the surface the screen is compiled for.",
+      "note": "Optional, immediately after the layout line. Pins the surface the screen is compiled for. Width and height are from 1 to 65535.",
       "rejects": [
         {
           "code": "MEDUI-E033",
