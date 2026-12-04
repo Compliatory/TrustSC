@@ -1,4 +1,5 @@
-//! Filling a draw list (ADR-028 §9) must not touch the heap, refusals included.
+//! Filling a draw list (ADR-028 §9), tessellated shapes and refusals included, must not touch the
+//! heap.
 
 use trustsc_draw::{DrawCommand, DrawError, DrawList, RectI, Vertex};
 
@@ -16,6 +17,9 @@ fn filling_a_draw_list_allocates_nothing() {
         w: 8,
         h: 8,
     };
+    let mut shape_vertices = [Vertex::default(); 109];
+    let mut shape_indices = [0; 324];
+    let mut shape_commands = [DrawCommand::default(); 1];
 
     let (allocations, ()) = allocations_during(|| {
         let mut list = DrawList::new(&mut vertices, &mut indices, &mut commands);
@@ -37,6 +41,19 @@ fn filling_a_draw_list_allocates_nothing() {
             assert_eq!(list.used().commands, 3);
             list.clear();
         }
+
+        let mut shapes =
+            DrawList::new(&mut shape_vertices, &mut shape_indices, &mut shape_commands);
+        shapes.add_rounded_rect(rect, 3, [1; 4]).unwrap();
+        shapes.add_border(rect, 3, 1, [1; 4]).unwrap();
+        assert_eq!(
+            shapes.add_border(rect, 3, 1, [1; 4]),
+            Err(DrawError::VertexBudgetExceeded)
+        );
+        assert_eq!(
+            shapes.add_rounded_rect(rect, 5, [1; 4]),
+            Err(DrawError::DegenerateShape)
+        );
     });
     assert_eq!(allocations, 0);
 }

@@ -56,8 +56,11 @@ registers them: part of a screen dropped by a draw budget overflow
 (HAZ-DRAW-001), a vertex that differs between targets (HAZ-DRAW-002), a clip that fails open
 (HAZ-DRAW-003) and an aliased thin stroke that is hard to read (HAZ-DRAW-004). For HAZ-DRAW-001 one
 control exists: `crates/trustsc-draw` records a primitive whole or not at all (verified by its tests);
-the budget check at bind and the failing of the frame are not implemented. The controls of
-HAZ-DRAW-002 and HAZ-DRAW-003 are not yet implemented or verified, and HAZ-DRAW-004 is open. The
+the budget check at bind and the failing of the frame are not implemented. For HAZ-DRAW-002 the
+rounded rectangle and border are computed with the crate's own arithmetic and their vertex bits are
+pinned by tests run in debug and release on the CI host; no other target is exercised, and the arc
+and line do not exist yet. The control of HAZ-DRAW-003 is not yet implemented or verified, and
+HAZ-DRAW-004 is open. The
 renderer does not consume the list yet. See
 `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
