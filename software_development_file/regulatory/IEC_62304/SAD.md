@@ -29,7 +29,7 @@ Three trust zones, formalized by [ADR-005](../../../docs/adr/ADR-005-pure-rust-p
 
 - **`crates/` — governed** (`trustsc-core`, `trustsc-governance`, `trustsc-ui`, `trustsc`, `trustsc-text-schema`,
   `trustsc-text-authoring`, `trustsc-text-runtime`, `trustsc-ml-schema`, `trustsc-ml-authoring`,
-  `trustsc-ml-runtime`, `trustsc-ml-static`, `trustsc-ui-dsl-authoring`) — pure Rust, `#![forbid(unsafe_code)]`, no FFI/native
+  `trustsc-ml-runtime`, `trustsc-ml-static`, `trustsc-ui-dsl-authoring`, `trustsc-draw`) — pure Rust, `#![forbid(unsafe_code)]`, no FFI/native
   handles in their public API.
 - **`adapters/` — edge adapters** (`trustsc-vulkan-winit`) — the only crate using `unsafe`/native SDK
   bindings (`ash`, `ash-window`, `raw-window-handle`, `winit`), per

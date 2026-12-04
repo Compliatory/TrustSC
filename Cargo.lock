@@ -1810,6 +1810,7 @@ dependencies = [
  "trustsc",
  "trustsc-build",
  "trustsc-core",
+ "trustsc-draw",
  "trustsc-ml-runtime",
  "trustsc-ml-static",
  "trustsc-text-static",
@@ -1842,6 +1843,10 @@ dependencies = [
  "serde_json",
  "trustsc-ui-dsl-authoring",
 ]
+
+[[package]]
+name = "trustsc-draw"
+version = "0.1.0"
 
 [[package]]
 name = "trustsc-font-baker"

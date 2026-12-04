@@ -37,6 +37,7 @@ whether the dependency is even permissible without a new ADR.
 | `trustsc-core` | governed | Device metadata (`DeviceContext`), `SafetyClass` (B/C), `DeterminismPolicy`, `ValidationError`/`TrustScResult`. |
 | `trustsc-governance` | governed | `Requirement`/`Hazard`/`VerificationCase`/`ProblemReport`, `AuditEvent` trail, `ComplianceProgram` tying requirements to verifications and exporting a trace matrix. |
 | `trustsc-ui` | governed | Vulkan/Vulkan SC UI policy: `UiSdkConfig`, `GraphicsProfile`, `MedicalUiRuntime`, deterministic `FrameStatistics`, `CompiledScreenPackage`/`CompiledNode` types. |
+| `trustsc-draw` | governed | `no_std`, dependency-free draw list over caller-owned storage, with typed refusals and declared primitive costs ([ADR-028](adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)); not yet consumed by the renderer. |
 | `trustsc-ui-verify` | governed | Offscreen rendering / rendered-truth verification engine behind `--verify-ui` ([ADR-016](adr/ADR-016-automated-ui-verification-and-manual-generation.md)). |
 | `trustsc-ui-dsl-authoring` | host-side, feeds governed | Host-side compiler for the `.medui` DSL, used from `build.rs`. |
 | `trustsc-text-schema` / `trustsc-text-authoring` / `trustsc-text-runtime` | governed | Text pipeline: shared manifest/compiled-package schema, host-side font intake and atlas compilation, no-allocation runtime consumer. |
@@ -107,6 +108,8 @@ part of `cargo test`:
 - accepted `FrameInputs` writes, full stream and trace rings included;
 - `replay_scenario` over every Class C monitor scenario, with the monitor's own closures
   (inference included);
+- filling a `trustsc-draw` list with quads, merged commands and refusals included
+  ([ADR-028](adr/ADR-028-governed-draw-list-and-tessellated-primitives.md));
 - the static text and model paths and `BoundedScreenTextLayout`
   ([ADR-024](adr/ADR-024-no-allocator-text-path.md), [ADR-017](adr/ADR-017-zero-soup-ml-inference-pipeline.md)).
 
