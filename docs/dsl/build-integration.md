@@ -108,6 +108,19 @@ other with `PackageNotApproved`
 Re-baking a font or image package therefore requires re-baking the screens that use it. A screen
 written by hand rather than compiled needs the same entries, or it does not bind.
 
+## Locales and review status
+
+A screen's text is checked and approved in every locale the standard font package declares:
+`en-US`, `fr-FR`, `vi-VN` and `ru-RU`.
+
+**`vi-VN` and `ru-RU` are unreviewed engineering placeholders.** No native reader or domain expert
+has reviewed their on-screen strings or their manual prose, and they are not approved for clinical
+use. A package approval for them records which bytes are drawn, not that the wording is right.
+Replace them with reviewed wording, or remove the locales, before an operator can see them.
+
+Approved text must lie inside the recipe's `[[charset]]`, be in Normalization Form C and hold no
+combining mark; see [ADR-004](../adr/ADR-004-unicode-localization-and-fallback-policy.md).
+
 ## ML model build step (ADR-017)
 
 `trustsc-build` also exposes a `ModelPackage` builder alongside `MeduiScreen`, for any application

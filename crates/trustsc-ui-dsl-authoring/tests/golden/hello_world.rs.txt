@@ -1,5 +1,5 @@
 pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = "hello-world-label";
-pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "17dd369bddbc75bd0207364a23e41d8b192b631b69d9a047316b7278bd71c5cd";
+pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "6ae1f9cfde24a2c0d6fc40ca1f445691ea3f57798c4dec6272596dbcbeba700e";
 pub const GENERATED_MEDUI_SURFACE: (u32, u32) = (800, 480);
 pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc::CompiledScreenPackage {
     screen_id: "HelloWorld",
@@ -31,8 +31,10 @@ pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc:
         },
     ],
     approved_text_packages: &[
-        ::trustsc::PackageApproval { locale: "en-US", package_id: "Roboto-16px", sha256: [240, 139, 36, 232, 4, 238, 208, 162, 160, 30, 180, 64, 41, 75, 130, 108, 107, 29, 7, 46, 176, 92, 222, 97, 243, 16, 119, 242, 105, 177, 47, 74] },
-        ::trustsc::PackageApproval { locale: "fr-FR", package_id: "Roboto-16px", sha256: [240, 139, 36, 232, 4, 238, 208, 162, 160, 30, 180, 64, 41, 75, 130, 108, 107, 29, 7, 46, 176, 92, 222, 97, 243, 16, 119, 242, 105, 177, 47, 74] },
+        ::trustsc::PackageApproval { locale: "en-US", package_id: "Roboto-16px", sha256: [18, 79, 45, 159, 103, 158, 218, 234, 201, 112, 38, 229, 144, 141, 243, 244, 164, 195, 98, 209, 57, 60, 162, 71, 144, 133, 37, 161, 165, 153, 112, 114] },
+        ::trustsc::PackageApproval { locale: "fr-FR", package_id: "Roboto-16px", sha256: [18, 79, 45, 159, 103, 158, 218, 234, 201, 112, 38, 229, 144, 141, 243, 244, 164, 195, 98, 209, 57, 60, 162, 71, 144, 133, 37, 161, 165, 153, 112, 114] },
+        ::trustsc::PackageApproval { locale: "ru-RU", package_id: "Roboto-16px", sha256: [18, 79, 45, 159, 103, 158, 218, 234, 201, 112, 38, 229, 144, 141, 243, 244, 164, 195, 98, 209, 57, 60, 162, 71, 144, 133, 37, 161, 165, 153, 112, 114] },
+        ::trustsc::PackageApproval { locale: "vi-VN", package_id: "Roboto-16px", sha256: [18, 79, 45, 159, 103, 158, 218, 234, 201, 112, 38, 229, 144, 141, 243, 244, 164, 195, 98, 209, 57, 60, 162, 71, 144, 133, 37, 161, 165, 153, 112, 114] },
     ],
     approved_font_packages: &[],
     approved_image_packages: &[],

@@ -70,12 +70,22 @@
     {
       "locale": "en-US",
       "packageId": "Roboto-16px",
-      "sha256": "f08b24e804eed0a2a01eb440294b826c6b1d072eb05cde61f31077f269b12f4a"
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
     },
     {
       "locale": "fr-FR",
       "packageId": "Roboto-16px",
-      "sha256": "f08b24e804eed0a2a01eb440294b826c6b1d072eb05cde61f31077f269b12f4a"
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
+    },
+    {
+      "locale": "ru-RU",
+      "packageId": "Roboto-16px",
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
+    },
+    {
+      "locale": "vi-VN",
+      "packageId": "Roboto-16px",
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
     }
   ],
   "approvedFontPackages": [],

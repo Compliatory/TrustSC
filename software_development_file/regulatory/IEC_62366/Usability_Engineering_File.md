@@ -88,6 +88,11 @@ file is checked at compile time against all approved locales' text widths
 would overflow its allocated bounds in any approved locale fails the build, rather than truncating
 or overlapping at runtime in a way that could confuse or mislead an operator.
 
+The demonstrators carry `en-US`, `fr-FR`, `vi-VN` and `ru-RU`. **The `vi-VN` and `ru-RU` wording is
+an unreviewed engineering placeholder: no native reader or domain expert has reviewed it and it is
+not approved for clinical use.** It exists to exercise glyph coverage, text budgets and rendered
+verification. No usability evaluation, formative or summative, covers it.
+
 ## Justification records
 
 ```json
