@@ -38,9 +38,9 @@ a fixed check suite against the captured pixels:
   expected byte value.
 - **`TextPresence`** — ink coverage inside a text node's bounds falls within a band consistent
   with the active locale's compiled glyph run, catching blank, clipped, or garbled text.
-- **`InkContainment`** — no node's rendered ink appears outside its own bounds, checked per node
-  per locale; because compiled bounds are statically disjoint (ADR-014), this simultaneously
-  proves no rendered overflow and no rendered overlap in every supported translation.
+- **`InkContainment`** — no ink appears on a panel or the clear colour within 8 pixels outside a
+  node's bounds, checked per node per locale. It does not see ink inside another content node's
+  rectangle or beyond that margin (ADR-026).
 - **`ColorHash`** — an exact, backend-scoped SHA-256 of a golden region's rendered bytes, pinned
   against committed lavapipe baselines in CI as byte-exact regression evidence.
 

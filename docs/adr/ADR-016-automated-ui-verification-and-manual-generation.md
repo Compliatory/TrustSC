@@ -286,3 +286,13 @@ feeds the scenario is not among the recorded inputs.
 - ADR-015 (input plane) — the injectable event vocabulary scenarios replay
 - docs/dsl/safety-monitor-contract.md — the promise this ADR fulfils
 - Epic #91
+
+## Amendment 2026-12-04: what InkContainment proves (#170)
+
+Status of this amendment: **Proposed** until reviewed.
+
+The §2 statement that simultaneous containment proves no rendered overflow and no rendered overlap is
+too strong. `ink-containment` version 2
+([ADR-026](ADR-026-locally-versioned-observation-profiles.md), amendment for #170) sees a spill onto
+a panel or onto the clear colour within 8 pixels of the node. It does not see ink inside another
+content node's rectangle, or beyond that window.
