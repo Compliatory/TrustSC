@@ -87,7 +87,10 @@ const HEX_DIGITS: [u8; 16] = *b"0123456789abcdef";
 /// assembling evidence (e.g. the adapter's offscreen `--verify-ui` capture, hashing the written
 /// `screenshot.ppm` bytes) reuse this implementation rather than duplicating it.
 pub fn sha256_hex(data: &[u8]) -> String {
-    let digest = sha256(data);
+    to_hex(sha256(data))
+}
+
+pub(crate) fn to_hex(digest: [u8; 32]) -> String {
     let mut hex = String::with_capacity(64);
     for byte in digest {
         hex.push(HEX_DIGITS[usize::from(byte >> 4)] as char);
@@ -96,29 +99,55 @@ pub fn sha256_hex(data: &[u8]) -> String {
     hex
 }
 
-fn sha256(data: &[u8]) -> [u8; 32] {
-    let mut state = INITIAL_HASH;
-    let bit_length = (data.len() as u64).wrapping_mul(8);
+pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hasher.finish()
+}
 
-    // Padding: a single 1-bit, zero bits until the length is 56 mod 64, then the original
-    // bit length as a big-endian u64 (FIPS 180-4 §5.1.1).
-    let mut message = Vec::with_capacity(data.len() + 72);
-    message.extend_from_slice(data);
-    message.push(0x80);
-    while message.len() % 64 != 56 {
-        message.push(0);
-    }
-    message.extend_from_slice(&bit_length.to_be_bytes());
+/// Incremental SHA-256 over a fixed 64-byte block buffer, so hashing never allocates.
+pub(crate) struct Sha256 {
+    state: [u32; 8],
+    block: [u8; 64],
+    length: u64,
+}
 
-    for block in message.chunks_exact(64) {
-        process_block(&mut state, block);
+impl Sha256 {
+    pub(crate) fn new() -> Self {
+        Self {
+            state: INITIAL_HASH,
+            block: [0; 64],
+            length: 0,
+        }
     }
 
-    let mut digest = [0u8; 32];
-    for (word_index, word) in state.iter().enumerate() {
-        digest[word_index * 4..word_index * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    pub(crate) fn update(&mut self, data: &[u8]) {
+        for &byte in data {
+            self.block[(self.length % 64) as usize] = byte;
+            self.length = self.length.wrapping_add(1);
+            if self.length.is_multiple_of(64) {
+                process_block(&mut self.state, &self.block);
+            }
+        }
     }
-    digest
+
+    pub(crate) fn finish(mut self) -> [u8; 32] {
+        let bit_length = self.length.wrapping_mul(8);
+
+        // Padding: a single 1-bit, zero bits until the length is 56 mod 64, then the original
+        // bit length as a big-endian u64 (FIPS 180-4 §5.1.1).
+        self.update(&[0x80]);
+        while self.length % 64 != 56 {
+            self.update(&[0]);
+        }
+        self.update(&bit_length.to_be_bytes());
+
+        let mut digest = [0u8; 32];
+        for (word_index, word) in self.state.iter().enumerate() {
+            digest[word_index * 4..word_index * 4 + 4].copy_from_slice(&word.to_be_bytes());
+        }
+        digest
+    }
 }
 
 fn process_block(state: &mut [u32; 8], block: &[u8]) {

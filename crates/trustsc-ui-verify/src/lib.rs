@@ -12,6 +12,7 @@
 //! applicable check against a captured frame; [`emit_report_json`] renders a
 //! [`VerificationReport`] as byte-reproducible JSON with no serde in governed code.
 
+pub mod arithmetic;
 mod capture_index;
 mod checks;
 mod contrast;
@@ -248,19 +249,27 @@ pub fn coverage_band_for_glyphs(glyph_count: u32, bounds: Rect) -> (u32, u32) {
 }
 
 /// `sha256(RGBA8 bytes of the rect `bounds`, row-major, top-to-bottom, tightly packed)` per
-/// ADR-016 §3, rendered as 64 lowercase hex characters. Pixels of `bounds` that fall outside
-/// `frame` (which should not happen for a golden reference compiled against this frame's own
-/// surface extent) contribute four zero bytes each, keeping the function total and deterministic
-/// rather than panicking.
+/// ADR-016 §3, rendered as 64 lowercase hex characters. A rectangle the frame wholly contains is
+/// hashed by [`arithmetic::roi_digest`]. Where `roi_digest` refuses one (which should not happen
+/// for a golden reference compiled against this frame's own surface extent), each absent pixel
+/// contributes four zero bytes, keeping the function total and deterministic rather than
+/// panicking (ADR-026 §2.4).
 pub fn color_hash(frame: FramePixels, bounds: Rect) -> String {
-    let mut buffer = Vec::with_capacity((bounds.width as usize) * (bounds.height as usize) * 4);
+    let roi = i32::try_from(bounds.width)
+        .ok()
+        .zip(i32::try_from(bounds.height).ok())
+        .map(|(w, h)| arithmetic::RectI { x: bounds.x, y: bounds.y, w, h });
+    if let Some(Ok(digest)) = roi.map(|roi| arithmetic::roi_digest(&frame, roi)) {
+        return sha256::to_hex(digest);
+    }
+
+    let mut hasher = sha256::Sha256::new();
     for y in bounds.y..(bounds.y + bounds.height as i32) {
         for x in bounds.x..(bounds.x + bounds.width as i32) {
-            let pixel = frame.pixel(x, y).unwrap_or([0, 0, 0, 0]);
-            buffer.extend_from_slice(&pixel);
+            hasher.update(&frame.pixel(x, y).unwrap_or([0, 0, 0, 0]));
         }
     }
-    sha256::sha256_hex(&buffer)
+    sha256::to_hex(hasher.finish())
 }
 
 /// Runs every applicable check from ADR-016 §2 against `frame`: `ChromeColor` and
