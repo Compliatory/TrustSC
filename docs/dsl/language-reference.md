@@ -212,6 +212,10 @@ Label {
 ## Rules
 
 - ids use ASCII alphanumeric characters, `_`, or `-`
+- nothing is ignored: every field, the `surface:` pin and each `layout:` entry end with exactly one
+  `;`; the layout block holds `spacing` and `padding` once each, and one `;` may follow its `}`; an
+  annotation is `@safety_critical(cv_check: [...])` and nothing else on its line; a list has no
+  empty element, though one `,` may follow its last; the screen's closing `}` is required
 - sizes use `Npx` or `Fill`
 - text uses `t("key")`
 - safety annotations apply to the next component block only

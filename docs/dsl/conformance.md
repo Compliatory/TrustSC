@@ -169,6 +169,14 @@ value, whatever a newer contract release says about it.
 `TimeSeconds`, `DateTimeSeconds`). The former `SystemEvent.` spelling is `MEDUI-E034`.
 A text key must have an approved string in every locale of the standard text package.
 
+Input the compiler would not use is refused rather than dropped: an unknown `layout:` entry or
+annotation argument (`MEDUI-E013`), and a missing or repeated `;`, a repeated layout entry, content
+after the layout block or the annotation, an empty list element or a missing closing brace of the
+screen (`MEDUI-E010`). The pinned contract has no case for these. The reference parser at its pinned
+revision also requires the `;`, but it ignores unknown layout entries and annotation arguments,
+accepts `cv_check: Bounds` without brackets and an annotation on its component's line (both refused
+here), so those differ between the two.
+
 Duplicate-ID checking uses only each node's final `id:` value, preserving the parser's existing
 last-value-wins behavior for repeated fields. Effective declarations are compared in source order,
 including a Row whose final ID appears after its children. Overwritten values reserve no names.

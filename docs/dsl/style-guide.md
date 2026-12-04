@@ -29,7 +29,8 @@ and the parser's constraints (`docs/dsl/language-reference.md`).
 
 The parser is strictly line-oriented:
 
-- Each property is on its own line and ends with a semicolon (`;`).
+- Each property is on its own line and ends with exactly one semicolon (`;`); leaving it out or
+  repeating it is refused (`MEDUI-E010`).
 - The opening brace stays on the component line (`CriticalButton {`); the closing brace `}`
   is alone on its own line.
 - The only inline-block exception is the one-line `layout:` header (see below).

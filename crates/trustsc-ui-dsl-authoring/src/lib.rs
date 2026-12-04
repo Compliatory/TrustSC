@@ -358,12 +358,39 @@ fn trailing_token_offset(value: &str) -> Option<usize> {
     None
 }
 
+/// The offset of the first `;` outside quotes, brackets and calls, and whether the quotes and
+/// brackets left open before it (or before the end of `text`) are all closed.
+fn field_terminator(text: &str) -> (Option<usize>, bool) {
+    let mut depth = 0usize;
+    let mut quoted = false;
+    for (offset, character) in text.char_indices() {
+        match character {
+            '"' => quoted = !quoted,
+            '(' | '[' if !quoted => depth += 1,
+            ')' | ']' if !quoted => depth = depth.saturating_sub(1),
+            ';' if !quoted && depth == 0 => return (Some(offset), true),
+            _ => {}
+        }
+    }
+    (None, !quoted && depth == 0)
+}
+
 /// Splits a `key: value;` line, recording where the key, the value and any list element start.
+/// Exactly one `;` ends it. `next` is where the following token starts, which is where a missing
+/// `;` is reported, as in the reference.
 fn split_field<'a>(
     line: &SourceLine<'a>,
     description: &str,
+    next: Span,
 ) -> TrustScResult<(&'a str, &'a str, FieldSpan)> {
-    let property_line = line.text.trim_end_matches(';');
+    let (terminator, balanced) = field_terminator(line.text);
+    // A value with an unclosed quote or bracket hides its `;`: leave it to the value's parser.
+    let hidden = terminator.is_none() && !balanced && line.text.ends_with(';');
+    let property_line = match terminator {
+        Some(offset) => &line.text[..offset],
+        None if hidden => &line.text[..line.text.len() - 1],
+        None => line.text,
+    };
     let (key, value) = property_line.split_once(':').ok_or_else(|| {
         coded_at(line.span(), code::UNEXPECTED_TOKEN, format!(
             "invalid {description} `{property_line}` at line {}",
@@ -372,12 +399,30 @@ fn split_field<'a>(
     })?;
     let key = key.trim();
     let value = value.trim();
+    let missing_terminator = || {
+        format!("expected `;` after the value of `{key}` at line {}", line.number)
+    };
     if let Some(offset) = trailing_token_offset(value) {
         return Err(coded_at(
             line.span_of(&value[offset..]),
             code::UNEXPECTED_TOKEN,
-            format!("expected `;` after the value of `{key}` at line {}", line.number),
+            missing_terminator(),
         ));
+    }
+    match terminator {
+        Some(offset) => {
+            let rest = line.text[offset + 1..].trim_start();
+            if !rest.is_empty() {
+                return Err(coded_at(line.span_of(rest), code::UNEXPECTED_TOKEN, format!(
+                    "unexpected `{rest}` after the `;` of `{key}` at line {}",
+                    line.number
+                )));
+            }
+        }
+        None if hidden => {}
+        // An incomplete value is reported by its own parser, as before.
+        None if !balanced || value.is_empty() => {}
+        None => return Err(coded_at(next, code::UNEXPECTED_TOKEN, missing_terminator())),
     }
     let elements = value
         .strip_prefix('[')
@@ -474,11 +519,18 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
     let mut node_ids = Vec::new();
     let mut pending_safety: Option<PendingSafety> = None;
     let mut cursor = 2usize;
+    // Where the source ends: the position of whatever a truncated source is missing.
+    let end = Span {
+        line: saturate(source.matches('\n').count() + 1),
+        column: saturate(source.len() - source.rfind('\n').map_or(0, |at| at + 1) + 1),
+    };
+    let mut closed = false;
 
     // Optional `surface: <W>px, <H>px;` pin immediately after the layout line (ADR-014).
     let mut declared_surface = None;
     if cursor < lines.len() && lines[cursor].text.starts_with("surface:") {
-        let (_, value, field) = split_field(&lines[cursor], "surface declaration")?;
+        let next = lines.get(cursor + 1).map_or(end, SourceLine::span);
+        let (_, value, field) = split_field(&lines[cursor], "surface declaration", next)?;
         declared_surface = Some(parse_surface(field.value, value)?);
         spans.fields.push(field);
         cursor += 1;
@@ -494,6 +546,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
                     line.number
                 )));
             }
+            closed = true;
             break;
         }
 
@@ -510,6 +563,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
                 keyword,
                 pending_safety.take(),
                 Nesting::default(),
+                end,
                 &mut node_ids,
             )?;
             items.push(ScreenItem::Container(container));
@@ -525,6 +579,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
             cursor += 1;
         }
         let properties = &lines[properties_start..cursor];
+        let closing = lines.get(cursor).map_or(end, SourceLine::span);
         cursor += usize::from(cursor < lines.len());
 
         let node = parse_component_properties(
@@ -532,6 +587,7 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
             component_kind,
             pending_safety.take(),
             properties,
+            closing,
             &mut node_ids,
         )?;
         items.push(ScreenItem::Component(node));
@@ -544,6 +600,12 @@ fn parse_screen(source: &str) -> TrustScResult<ScreenDefinition> {
             code::MISSING_FIELD,
             "MedUI screen must declare at least one component",
         ));
+    }
+
+    if !closed {
+        return Err(coded_at(end, code::UNEXPECTED_TOKEN, format!(
+            "screen {screen_id} is missing its closing brace"
+        )));
     }
 
     validate_authored_node_ids(&mut node_ids)?;
@@ -584,6 +646,7 @@ fn parse_container(
     keyword: &'static str,
     pending_safety: Option<PendingSafety>,
     nesting: Nesting,
+    end: Span,
     node_ids: &mut Vec<(Span, String)>,
 ) -> TrustScResult<(ContainerDefinition, usize)> {
     let line_number = lines[start].number;
@@ -663,6 +726,7 @@ fn parse_container(
                 child_keyword,
                 pending_child_safety.take(),
                 inner,
+                end,
                 node_ids,
             )?;
             children.push(ScreenItem::Container(child));
@@ -679,6 +743,7 @@ fn parse_container(
                 cursor += 1;
             }
             let properties = &lines[properties_start..cursor];
+            let closing = lines.get(cursor).map_or(end, SourceLine::span);
             cursor += usize::from(cursor < lines.len());
 
             let node = parse_component_properties(
@@ -686,6 +751,7 @@ fn parse_container(
                 component_kind,
                 pending_child_safety.take(),
                 properties,
+                closing,
                 node_ids,
             )?;
             children.push(ScreenItem::Component(node));
@@ -694,7 +760,8 @@ fn parse_container(
 
         // Scalar container property. An annotation does not reach past one to a later child.
         nothing_to_annotate(&pending_child_safety)?;
-        let (key, value, field) = split_field(line, &format!("{keyword} property"))?;
+        let next = lines.get(cursor + 1).map_or(end, SourceLine::span);
+        let (key, value, field) = split_field(line, &format!("{keyword} property"), next)?;
         let at = field.value;
         if !schema.properties.iter().any(|property| property.key == key) {
             return Err(coded_at(field.key, code::UNKNOWN_FIELD, format!(
@@ -819,9 +886,7 @@ fn parse_layout(line: &SourceLine<'_>) -> TrustScResult<LayoutDefinition> {
             "unsupported layout `{kind_name}` at line {line_number}"
         )));
     };
-    let block = block.trim().trim_end_matches('}').trim();
-    let spacing = parse_inline_px_property(line, block, "spacing")?;
-    let padding = parse_inline_px_property(line, block, "padding")?;
+    let (spacing, padding) = parse_layout_block(line, block)?;
 
     Ok(LayoutDefinition {
         kind: layout_kind,
@@ -830,47 +895,134 @@ fn parse_layout(line: &SourceLine<'_>) -> TrustScResult<LayoutDefinition> {
     })
 }
 
-fn parse_inline_px_property(
-    line: &SourceLine<'_>,
-    block: &str,
-    key: &str,
-) -> TrustScResult<u16> {
+/// Parses what follows the `{` of the layout line: `spacing` and `padding`, each once and ended
+/// by `;`, then `}` and at most one `;`. Returns `(spacing, padding)`.
+fn parse_layout_block(line: &SourceLine<'_>, block: &str) -> TrustScResult<(u16, u16)> {
     let line_number = line.number;
-    let at = line.span();
-    block
-        .split(';')
-        .map(str::trim)
-        .find(|entry| entry.starts_with(&format!("{key}:")))
-        .ok_or_else(|| {
-            coded_at(at, code::MISSING_FIELD, format!(
+    let unexpected = |part: &str, message: &str| {
+        coded_at(
+            line.span_of(part),
+            code::UNEXPECTED_TOKEN,
+            format!("{message} at line {line_number}"),
+        )
+    };
+    let Some(close) = block.find('}') else {
+        return Err(unexpected(&block[block.len()..], "layout block is missing its `}`"));
+    };
+    let (mut entries, after) = block.split_at(close);
+    let after = after[1..].trim_start();
+    let after = after.strip_prefix(';').unwrap_or(after).trim_start();
+    if !after.is_empty() {
+        return Err(unexpected(after, "unexpected content after the layout block"));
+    }
+
+    let mut spacing = None;
+    let mut padding = None;
+    while !entries.trim().is_empty() {
+        let semicolon = entries.find(';');
+        let entry = entries[..semicolon.unwrap_or(entries.len())].trim();
+        if entry.is_empty() {
+            return Err(unexpected(
+                &entries[semicolon.unwrap_or(0)..],
+                "expected a layout property, found `;`",
+            ));
+        }
+        let (key, value) = entry
+            .split_once(':')
+            .ok_or_else(|| unexpected(entry, "invalid layout property"))?;
+        let (key, value) = (key.trim(), value.trim());
+        let slot = match key {
+            "spacing" => &mut spacing,
+            "padding" => &mut padding,
+            _ => {
+                return Err(coded_at(line.span_of(entry), code::UNKNOWN_FIELD, format!(
+                    "unsupported layout property `{key}` at line {line_number}"
+                )));
+            }
+        };
+        if slot.is_some() {
+            return Err(unexpected(entry, "repeated layout property"));
+        }
+        if let Some(offset) = trailing_token_offset(value) {
+            return Err(unexpected(&value[offset..], "expected `;` in the layout block"));
+        }
+        *slot = Some(parse_px_allowing_zero(line.span_of(value), key, value)?);
+        let Some(semicolon) = semicolon else {
+            return Err(unexpected(
+                &block[close..],
+                "expected `;` after the last layout property",
+            ));
+        };
+        entries = &entries[semicolon + 1..];
+    }
+
+    let require = |value: Option<u16>, key: &str| {
+        value.ok_or_else(|| {
+            coded_at(line.span(), code::MISSING_FIELD, format!(
                 "layout block at line {line_number} must declare `{key}`"
             ))
         })
-        .and_then(|entry| {
-            let (_, value) = entry.split_once(':').ok_or_else(|| {
-                coded_at(
-                    at,
-                    code::UNEXPECTED_TOKEN,
-                    format!("invalid layout property `{entry}` at line {line_number}"),
-                )
-            })?;
-            parse_px_allowing_zero(line.span_of(value.trim()), key, value.trim())
-        })
+    };
+    Ok((require(spacing, "spacing")?, require(padding, "padding")?))
+}
+
+/// The text between the brackets of `@safety_critical(cv_check: [...])`, after checking that the
+/// whole line is that and nothing else. A `,` may follow the list, as in the reference.
+fn annotation_checks<'a>(line: &SourceLine<'a>) -> TrustScResult<&'a str> {
+    let line_number = line.number;
+    let refused = |part: &str, code: &'static str, message: &str| {
+        coded_at(line.span_of(part), code, format!(
+            "{message} at line {line_number}; expected `@safety_critical(cv_check: [...])`"
+        ))
+    };
+    let malformed = |part: &str| refused(part, code::UNEXPECTED_TOKEN, "malformed annotation");
+    let is_name_part =
+        |character: char| character.is_ascii_alphanumeric() || matches!(character, '_' | '-');
+    let unknown_argument = |part: &str| {
+        let name = &part[..part.find(|c| !is_name_part(c)).unwrap_or(part.len())];
+        if name.is_empty() || name == "cv_check" {
+            malformed(part)
+        } else {
+            refused(part, code::UNKNOWN_FIELD, &format!("unsupported argument `{name}`"))
+        }
+    };
+
+    let text: &'a str = line.text;
+    let arguments = text
+        .strip_prefix("@safety_critical(")
+        .ok_or_else(|| malformed(text))?
+        .trim_start();
+    let Some(rest) = arguments
+        .strip_prefix("cv_check")
+        .filter(|rest| !rest.starts_with(is_name_part))
+    else {
+        return Err(unknown_argument(arguments));
+    };
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix(':').ok_or_else(|| malformed(rest))?.trim_start();
+    let rest = rest.strip_prefix('[').ok_or_else(|| malformed(rest))?;
+    let (checks, rest) = rest.split_once(']').ok_or_else(|| malformed(rest))?;
+    let rest = rest.trim_start();
+    let (comma, rest) = match rest.strip_prefix(',') {
+        Some(rest) => (true, rest.trim_start()),
+        None => (false, rest),
+    };
+    match rest.strip_prefix(')') {
+        Some(after) if after.trim().is_empty() => Ok(checks),
+        Some(after) => Err(refused(
+            after.trim_start(),
+            code::UNEXPECTED_TOKEN,
+            "unexpected content after the annotation",
+        )),
+        None if comma => Err(unknown_argument(rest)),
+        None => Err(malformed(rest)),
+    }
 }
 
 fn parse_safety_critical(line: &SourceLine<'_>) -> TrustScResult<PendingSafety> {
     let line_number = line.number;
     let annotation = line.span();
-    let checks_block = line
-        .text
-        .split_once('[')
-        .and_then(|(_, rest)| rest.split_once(']'))
-        .map(|(checks, _)| checks)
-        .ok_or_else(|| {
-            coded_at(annotation, code::UNEXPECTED_TOKEN, format!(
-                "expected `@safety_critical(cv_check: [...])` at line {line_number}"
-            ))
-        })?;
+    let checks_block = annotation_checks(line)?;
     let mut spans = Vec::new();
     let cv_checks = checks_block
         .split(',')
@@ -978,6 +1130,7 @@ fn parse_component_properties(
     component_kind: ComponentKind,
     pending_safety: Option<PendingSafety>,
     properties: &[SourceLine<'_>],
+    closing: Span,
     node_ids: &mut Vec<(Span, String)>,
 ) -> TrustScResult<NodeDefinition> {
     let line_number = keyword.line;
@@ -1015,8 +1168,9 @@ fn parse_component_properties(
         .find(|schema| schema.kind_name == component_kind.name())
         .expect("every component kind has a catalog entry");
 
-    for line in properties {
-        let (key, value, field) = split_field(line, "property")?;
+    for (index, line) in properties.iter().enumerate() {
+        let next = properties.get(index + 1).map_or(closing, SourceLine::span);
+        let (key, value, field) = split_field(line, "property", next)?;
         let at = field.value;
         let interactive = matches!(
             component_kind,
@@ -1451,11 +1605,21 @@ fn parse_bracket_list(at: Span, field_name: &str, raw: &str) -> TrustScResult<Ve
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'))
         .ok_or_else(|| wrong_value(at, raw, &format!("{field_name} must be a [..] list")))?;
-    let entries = inner
-        .split(',')
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .map(str::to_string)
+    let mut elements = inner.split(',').collect::<Vec<_>>();
+    // One `,` may follow the last element, as in the reference; any other empty element is refused.
+    if elements.last().is_some_and(|element| element.trim().is_empty()) {
+        elements.pop();
+    }
+    if let Some(empty) = elements.iter().find(|element| element.trim().is_empty()) {
+        // Its end is where the `,` that closes it stands.
+        return Err(coded_at(span_within(at, raw, &empty[empty.len()..]), code::UNEXPECTED_TOKEN, format!(
+            "{field_name} has an empty list element at line {}",
+            at.line
+        )));
+    }
+    let entries = elements
+        .into_iter()
+        .map(|element| element.trim().to_string())
         .collect::<Vec<_>>();
     if entries.is_empty() {
         return Err(wrong_value(at, raw, &format!("{field_name} must declare at least one entry")));
