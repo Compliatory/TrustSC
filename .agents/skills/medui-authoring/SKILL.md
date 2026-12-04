@@ -52,7 +52,7 @@ comments included), or the build or CI fails:
 cargo run --locked -q -p trustsc-screen-baker -- bake tools/trustsc-screen-baker/fixtures/<name>.toml generated/screens/<screen-id>/package.json generated/screens/<screen-id>/report.json
 cargo build --locked -p <app>          # recompiles the .medui; DSL errors surface here
 cargo run --locked -q -p <app> -- --headless-smoke
-cargo run --locked -q -p <app> -- --verify-ui=generated/verification --locales=all
+cargo run --locked -q -p <app> -- --verify-ui=generated/verification --locales=all --bake-verification  # then review the verification.json diff
 ```
 
 If a new widget kind or DSL construct is needed, that's an ADR-level change (see ADR-015 widget

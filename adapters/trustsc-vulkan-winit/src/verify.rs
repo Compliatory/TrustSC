@@ -4,11 +4,13 @@
 //! screen's static truth offscreen, run every `trustsc-ui-verify` check against it, replay every
 //! registered scenario (capturing and re-checking each named step), and write the schema v1
 //! evidence report (§5) plus PPM captures under the given directory. The outcomes are reconciled
-//! with the obligations derived from the compiled screen and the request. Returns a
-//! [`VerifyUiError`] if any check or scenario step failed or the reconciliation did — only after
-//! every report has been written, so CI can still upload the evidence on failure.
+//! with the obligations derived from the compiled screen and the request, and the base-capture
+//! ones are baked into, or compared with, the screen's committed `verification.json`. Returns a
+//! [`VerifyUiError`] if any check or scenario step failed, or the reconciliation or that
+//! comparison did — only after every report has been written, so CI can still upload the evidence
+//! on failure.
 
-use std::{fmt, fs, path::Path};
+use std::{fmt, fs, path::{Path, PathBuf}};
 
 use trustsc::input::FrameEvents;
 use trustsc::{CompiledNode, CompiledNodeKind};
@@ -20,8 +22,9 @@ use trustsc_ui_verify::{
     CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels,
     ObligationKey, Observation, PlannedCapture, ReconciliationSummary, RequestedScenario,
     RunIdentity, ScenarioTraceRow, Scope, TOOL_NAME, TOOL_VERSION, VerificationReport,
-    derive_evidence, emit_evidence_json, emit_report_json, enumerate_obligations, needs_ground,
-    reconcile, sha256_hex, unrequested_locales, verify_frame,
+    derive_evidence, emit_evidence_json, emit_report_json, emit_screen_verification,
+    enumerate_obligations, needs_ground, reconcile, render_scopes, sha256_hex,
+    unrequested_locales, verification_differences, verify_frame,
 };
 
 use crate::offscreen::OffscreenRenderer;
@@ -189,11 +192,13 @@ pub(crate) fn run_verify(
     locales: &LocaleSelection,
     scenario_filter: Option<&str>,
     medui_evidence_out: Option<&Path>,
+    bake_verification: bool,
 ) -> Result<(), BoxError> {
     let App {
         framework,
         screen,
         screen_digest,
+        verification_file,
         locale: default_locale,
         scenarios,
         scenario_logic,
@@ -244,6 +249,15 @@ pub(crate) fn run_verify(
         resolved_locales.truncate(1);
     }
     let requested: Vec<&str> = resolved_locales.iter().map(String::as_str).collect();
+
+    // Decided before anything renders, so that a request that cannot be honoured stops early.
+    let verification = plan_verification_file(
+        screen,
+        screen_digest,
+        verification_file,
+        &requested,
+        bake_verification,
+    )?;
 
     let device = framework.device().clone();
     let trace_rows_gov = framework.trace_rows();
@@ -532,6 +546,49 @@ pub(crate) fn run_verify(
     );
     any_failure |= !problems.is_empty();
 
+    match verification {
+        VerificationFile::Skip(reason) => {
+            println!("verification-file screen={} not compared: {reason}", screen.screen_id);
+        }
+        VerificationFile::Bake { path, digest } => {
+            if any_failure {
+                eprintln!("verify-ui: {} not baked: the run failed", path.display());
+            } else {
+                let current = emit_screen_verification(screen, digest, &shader_digests(), &rows);
+                fs::write(&path, current)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                println!(
+                    "verification-file screen={} baked file={}",
+                    screen.screen_id,
+                    path.display()
+                );
+            }
+        }
+        VerificationFile::Compare { path, digest, committed } => {
+            let current = emit_screen_verification(screen, digest, &shader_digests(), &rows);
+            let differences = match &committed {
+                Some(committed) => verification_differences(committed, &current),
+                None => vec!["no committed file".to_string()],
+            };
+            for difference in &differences {
+                eprintln!("verify-ui: {}: {difference}", path.display());
+            }
+            if differences.is_empty() {
+                println!(
+                    "verification-file screen={} matches file={}",
+                    screen.screen_id,
+                    path.display()
+                );
+            } else {
+                eprintln!(
+                    "verify-ui: {} differs from this run; if intended, re-bake it with --bake-verification and review the diff",
+                    path.display()
+                );
+                any_failure = true;
+            }
+        }
+    }
+
     // Reported, never part of the exit code: the checks above are the verdict of the run.
     if let (Some(path), Some(backend)) = (&evidence_path, evidence_backend) {
         // Without a digest the identity is malformed, and the derivation refuses.
@@ -572,6 +629,66 @@ pub(crate) fn run_verify(
     }
 
     Ok(())
+}
+
+/// What a run is to do with the screen's committed `verification.json`.
+#[derive(Debug)]
+enum VerificationFile<'a> {
+    Bake { path: PathBuf, digest: &'a str },
+    /// `committed` is `None` when the declared file does not exist, which fails the run.
+    Compare { path: PathBuf, digest: &'a str, committed: Option<String> },
+    Skip(String),
+}
+
+/// The file covers every approved locale of the screen, so a run over fewer can neither bake nor
+/// compare it. `path` is what [`App::with_verification_file`] declared.
+fn plan_verification_file<'a>(
+    screen: &trustsc::CompiledScreenPackage,
+    digest: Option<&'a str>,
+    path: Option<PathBuf>,
+    requested: &[&str],
+    bake: bool,
+) -> Result<VerificationFile<'a>, BoxError> {
+    let Some(path) = path else {
+        if bake {
+            return Err(usage("--bake-verification needs App::with_verification_file"));
+        }
+        return Ok(VerificationFile::Skip("the application declares no file".to_string()));
+    };
+    let left_out: Vec<&str> = render_scopes(screen)
+        .into_iter()
+        .filter_map(|scope| match scope {
+            Scope::Locale(locale) if !requested.contains(&locale) => Some(locale),
+            _ => None,
+        })
+        .collect();
+    if !left_out.is_empty() {
+        let reason = format!("approved locales not requested: {}", left_out.join(","));
+        if bake {
+            return Err(usage(format!("--bake-verification needs --locales=all; {reason}")));
+        }
+        return Ok(VerificationFile::Skip(reason));
+    }
+    let Some(digest) = digest else {
+        return Err(format!(
+            "{} needs the screen digest: call App::with_screen_digest",
+            path.display()
+        )
+        .into());
+    };
+    if bake {
+        return Ok(VerificationFile::Bake { path, digest });
+    }
+    let committed = match fs::read_to_string(&path) {
+        Ok(committed) => Some(committed),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("{}: {error}", path.display()).into()),
+    };
+    Ok(VerificationFile::Compare { path, digest, committed })
+}
+
+fn shader_digests() -> Vec<(&'static str, String)> {
+    SHADER_ARTIFACTS.iter().map(|(id, bytes)| (*id, sha256_hex(bytes))).collect()
 }
 
 fn base_capture(locale: &str) -> PlannedCapture {
@@ -978,6 +1095,55 @@ mod tests {
         assert_eq!(ids.len(), run.assets.len());
         assert!(ids.contains(&"image/acme-logo"));
         assert_ne!(run.configuration, run_identity("", "lavapipe", 801, 480).configuration);
+    }
+
+    #[test]
+    fn a_partial_or_digestless_request_cannot_bake_the_verification_file() {
+        static APPROVED: [trustsc::PackageApproval; 2] = [
+            trustsc::PackageApproval { locale: "en-US", package_id: "font", sha256: [0; 32] },
+            trustsc::PackageApproval { locale: "fr-FR", package_id: "font", sha256: [0; 32] },
+        ];
+        static NODES: [CompiledNode; 1] = [CompiledNode {
+            id: "caption",
+            bounds: trustsc::Rect { x: 0, y: 0, width: 1, height: 1 },
+            kind: CompiledNodeKind::Label(trustsc::LabelSpec {
+                text_key: "STR",
+                color_token: "Theme.Colors.Title",
+            }),
+        }];
+        static SCREEN: trustsc::CompiledScreenPackage = trustsc::CompiledScreenPackage {
+            screen_id: "NoSuchScreen",
+            layout: trustsc::LayoutSpec {
+                kind: trustsc::LayoutKind::Vertical,
+                spacing: 0,
+                padding: 0,
+            },
+            nodes: &NODES,
+            golden_references: &[],
+            approved_text_packages: &APPROVED,
+            approved_font_packages: &[],
+            approved_image_packages: &[],
+        };
+        let file = || Some(PathBuf::from("/nonexistent/verification.json"));
+        let plan = |digest, locales: &[&str], bake| {
+            plan_verification_file(&SCREEN, digest, file(), locales, bake)
+                .map_err(|error| VerifyUiError::classify(error).exit_code())
+        };
+        let all = ["en-US", "fr-FR"];
+        assert!(matches!(
+            plan(Some("ab"), &all, false),
+            Ok(VerificationFile::Compare { committed: None, .. })
+        ));
+        assert!(matches!(plan(Some("ab"), &all[..1], false), Ok(VerificationFile::Skip(_))));
+        let undeclared = |bake| {
+            plan_verification_file(&SCREEN, Some("ab"), None, &all, bake)
+                .map_err(|error| VerifyUiError::classify(error).exit_code())
+        };
+        assert!(matches!(undeclared(false), Ok(VerificationFile::Skip(_))));
+        assert!(matches!(undeclared(true), Err(2)));
+        assert!(matches!(plan(Some("ab"), &all, true), Ok(VerificationFile::Bake { .. })));
+        assert!(matches!(plan(Some("ab"), &all[..1], true), Err(2)));
+        assert!(matches!(plan(None, &all, true), Err(3)));
     }
 
     #[test]

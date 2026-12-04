@@ -39,5 +39,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     trustsc_vulkan_winit::App::new(framework, screen)
         .with_screen_digest(medui_screen::GENERATED_MEDUI_SCREEN_DIGEST)
+        .with_verification_file(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../generated/screens/HelloWorld/verification.json"
+        ))
         .run_from_env()
 }

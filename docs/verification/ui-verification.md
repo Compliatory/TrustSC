@@ -35,6 +35,10 @@ cargo run -p class_c_monitor -- --verify-ui=generated/verification --locales=en-
 cargo run -p class_c_monitor -- --verify-ui=generated/verification --scenario=ack-flow
 ```
 
+`--verify-ui` also compares each screen with its committed
+[`verification.json`](#committed-verification-file-verificationjson); `--bake-verification` writes
+it instead.
+
 `--verify-ui` and `--headless-smoke` are mutually exclusive run modes on the same `App`.
 A run that fails does so only *after* writing every report — a CI failure still leaves the full
 evidence set to download and inspect.
@@ -44,8 +48,8 @@ evidence set to download and inspect.
 | Code | Meaning |
 |---|---|
 | 0 | every check and scenario step passed and the [reconciliation](#obligations-and-reconciliation) found nothing |
-| 1 | a check, a scenario step or the reconciliation failed |
-| 2 | usage error: a malformed, repeated or unapproved locale, an unknown `--scenario`, a malformed argument, two run modes |
+| 1 | a check, a scenario step, the reconciliation or the comparison with the committed `verification.json` failed |
+| 2 | usage error: a malformed, repeated or unapproved locale, an unknown `--scenario`, a malformed argument, two run modes, `--bake-verification` without every approved locale |
 | 3 | the run could not be carried out: no Vulkan device, an unreadable or refused package, a node with no single ground, a file that cannot be written |
 
 `App::run_from_env` ends the process with these codes; a caller of `App::run` gets a
@@ -204,6 +208,40 @@ Two cases do not fail and are listed in the report, never dropped:
 Obligations follow the request: `--locales=en-US` on a screen approved for `en-US` and `fr-FR` owes
 nothing in `fr-FR`, and each report lists it under `locales_not_requested`. Likewise `--scenario`
 restricts the scenarios owed.
+
+## Committed verification file (`verification.json`)
+
+```sh
+# write it, after an intentional change (never in CI)
+cargo run -p class_c_monitor -- --verify-ui=generated/verification --locales=all --bake-verification
+```
+
+`generated/screens/<screen-id>/verification.json` is committed beside the screen package
+(ADR-016, amendment of 2026-12-04). It records the screen's inputs by digest, its render scopes and
+one finding per [obligation](#obligations-and-reconciliation) of the base capture, and holds nothing
+that differs between conforming backends.
+
+Every outcome of a passing run is `held`, except `backend_scoped` (`color_hash`) and `unmeasured`
+(contrast of an empty `TextInput`). The value of the file is therefore its **structure**: adding a
+node, a locale or a check, or changing a package or shader, changes it, so it must be re-baked and
+the diff reviewed.
+
+It is **not** a pixel baseline. It holds no pixel, rendered hash or measured value, says nothing
+about `color_hash` beyond that the obligation exists, and does not change the
+[lavapipe baseline promotion rule](#tier-2-color_hash-exact-lavapipe-only). Scenario captures are
+not in it.
+
+The application declares where the file is with `App::with_verification_file`; the examples build an
+absolute path on `CARGO_MANIFEST_DIR`, so the working directory does not matter. `--verify-ui` then
+compares it with the bytes it would write. On a difference, or if the declared file is missing, it
+says what differs and exits 1. The printed `verification-file` line says what happened:
+
+- `matches`, or `baked`;
+- `not compared`: the application declares no file, or the run left out an approved locale. A test
+  of `trustsc-ui-verify` requires the file beside every committed screen package.
+
+The application must also pass its screen digest (`App::with_screen_digest`). A failed run bakes
+nothing. Entries are rendered one per line, so a review diff reads as a list of obligations.
 
 ## Report schema (v1)
 
@@ -429,8 +467,8 @@ and commit that. A Mesa upgrade on the CI image can require the same refresh.
 ## CI
 
 `.github/workflows/ci.yml` installs lavapipe, then runs `hello_world` and `class_c_monitor`
-through `--verify-ui` (`class_c_monitor` covers `--locales=all`; `hello_world` only needs to prove
-the single-locale path) and uploads
+through `--verify-ui --locales=all`, which compares both committed `verification.json` files, and
+uploads
 `generated/verification/` as the `ui-verification-evidence` artifact — always, even on failure, so
 a red build still has the full report/screenshot set to inspect. Replay the same checks locally
 with the commands in [AGENTS.md](../../AGENTS.md#commands)'s CI-replay block.

@@ -65,7 +65,7 @@ cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-bak
 cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/neurosense.toml generated/screens/NeuroSense500/package.json generated/screens/NeuroSense500/report.json
 cargo run --locked -q -p hello_world -- --headless-smoke
 cargo run --locked -q -p class_c_monitor -- --headless-smoke
-cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=en-US
+cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all
 cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence
 # needs MEDUI_CONFORMANCE_DIR (the pinned MedUI checkout)
 TRUSTSC_MEDUI_EVIDENCE=generated/verification/medui-evidence/NeuroSense500.medui-evidence.json cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile derived_envelope -- --ignored --exact
@@ -132,6 +132,14 @@ register.
   regenerated fresh every run rather than committed, and uploaded as a CI artifact instead. The one
   thing promoted out of it into a real committed gate is a lavapipe `ColorHash` baseline file, and
   that promotion is a deliberate manual `git add -f`, never automatic.
+- `generated/screens/<id>/verification.json` is committed evidence too: every `--verify-ui
+  --locales=all` run compares it. After an intentional change, re-bake it
+  and review the diff (never in CI):
+
+  ```bash
+  cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all --bake-verification
+  cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --bake-verification
+  ```
 - `.medui` UI screens are compiled at build time only ([docs/dsl/](docs/dsl/overview.md)); no DSL
   parsing, layout solving, or text shaping ever happens on-device.
 - ADRs under [`docs/adr/`](docs/adr/README.md) are the authoritative source for *why* each

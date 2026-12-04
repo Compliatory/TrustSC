@@ -61,6 +61,9 @@ pub struct RunOptions {
     /// With `verify_ui`, also derive the `<screen>.medui-evidence.json` envelope into this
     /// directory. Refused without it.
     pub medui_evidence_out: Option<PathBuf>,
+    /// With `verify_ui`, write the screen's committed `verification.json` instead of comparing
+    /// with it. Refused without it.
+    pub bake_verification: bool,
     /// Run the ADR-016 §7 manual-capture path instead of opening a window: write per-locale PPM
     /// captures plus `capture-index.json` under this directory, for `trustsc-manual-gen`.
     pub manual_capture: Option<PathBuf>,
@@ -77,6 +80,7 @@ pub struct App {
     framework: Framework,
     screen: &'static CompiledScreenPackage,
     screen_digest: Option<&'static str>,
+    verification_file: Option<PathBuf>,
     locale: String,
     realtime: Option<Box<dyn FnMut(&mut FrameInputs)>>,
     input: Option<Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>>,
@@ -90,6 +94,7 @@ impl App {
             framework,
             screen,
             screen_digest: None,
+            verification_file: None,
             locale: "en-US".to_string(),
             realtime: None,
             input: None,
@@ -100,9 +105,19 @@ impl App {
 
     /// The package digest of `screen`, which the generated module exposes as
     /// `medui_screen::GENERATED_MEDUI_SCREEN_DIGEST`. `--medui-evidence-out` names the observed
-    /// screen by it and writes no envelope without it.
+    /// screen by it and writes no envelope without it; the committed `verification.json` can be
+    /// neither baked nor compared without it.
     pub fn with_screen_digest(mut self, digest: &'static str) -> Self {
         self.screen_digest = Some(digest);
+        self
+    }
+
+    /// Where the screen's committed `verification.json` lives. A `--verify-ui` run over every
+    /// approved locale compares with it, and fails if it is missing; `--bake-verification` writes
+    /// it. Give an absolute path, such as one built on `env!("CARGO_MANIFEST_DIR")`, so that the
+    /// comparison does not depend on the working directory.
+    pub fn with_verification_file(mut self, path: impl Into<PathBuf>) -> Self {
+        self.verification_file = Some(path.into());
         self
     }
 
@@ -164,7 +179,7 @@ impl App {
     }
 
     /// Parses `--headless-smoke`, `--auto-close-ms=<millis>`, `--verify-ui=<dir>`,
-    /// `--medui-evidence-out=<dir>`,
+    /// `--medui-evidence-out=<dir>`, `--bake-verification`,
     /// `--manual-capture=<dir>`, `--locales=all|<comma-separated list>` and `--scenario=<id>` from
     /// `std::env::args()` and calls [`run`](Self::run).
     ///
@@ -192,6 +207,7 @@ impl App {
         let mut auto_close_after = None;
         let mut verify_ui = None;
         let mut medui_evidence_out = None;
+        let mut bake_verification = false;
         let mut manual_capture = None;
         let mut locales = LocaleSelection::Default;
         let mut scenario_filter = None;
@@ -208,6 +224,8 @@ impl App {
                 verify_ui = Some(PathBuf::from(value));
             } else if let Some(value) = argument.strip_prefix("--medui-evidence-out=") {
                 medui_evidence_out = Some(PathBuf::from(value));
+            } else if argument == "--bake-verification" {
+                bake_verification = true;
             } else if let Some(value) = argument.strip_prefix("--manual-capture=") {
                 manual_capture = Some(PathBuf::from(value));
             } else if let Some(value) = argument.strip_prefix("--locales=") {
@@ -222,6 +240,7 @@ impl App {
             auto_close_after,
             verify_ui,
             medui_evidence_out,
+            bake_verification,
             manual_capture,
             locales,
             scenario_filter,
@@ -252,6 +271,9 @@ impl App {
 
         if options.medui_evidence_out.is_some() && options.verify_ui.is_none() {
             return Err("--medui-evidence-out requires --verify-ui".into());
+        }
+        if options.bake_verification && options.verify_ui.is_none() {
+            return Err("--bake-verification requires --verify-ui".into());
         }
 
         let is_sc_preview =
@@ -294,6 +316,7 @@ impl App {
                 &options.locales,
                 options.scenario_filter.as_deref(),
                 options.medui_evidence_out.as_deref(),
+                options.bake_verification,
             )
             .map_err(|error| Box::new(VerifyUiError::classify(error)) as BoxError);
         }
