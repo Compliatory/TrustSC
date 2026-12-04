@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trustsc.dev/schemas/governance/justification.schema.json",
   "title": "TrustSC Regulatory Justification",
-  "description": "Ties a specific TrustSC design decision to a specific regulatory-standard clause, with a human-readable rationale and pointers to substantiating evidence. Shared across all five standards documented under docs/ — see docs/governance/citation-convention.md.",
+  "description": "Ties a specific TrustSC design decision to a specific regulatory-standard clause, with a human-readable rationale and pointers to substantiating evidence. Shared across all six standards documented under docs/ — see docs/governance/citation-convention.md.",
   "$comment": "Schema version 1.0.0.",
   "type": "object",
   "required": ["justification_id", "standard", "clause_ref", "rationale"],
@@ -14,7 +14,7 @@
     },
     "standard": {
       "type": "string",
-      "enum": ["IEC 62304", "ISO 13485", "ISO 14971", "IEC 62366-1", "IEC 81001-5-1"]
+      "enum": ["IEC 62304", "ISO 13485", "ISO 14971", "IEC 62366-1", "IEC 81001-5-1", "IEC 60601-1-8"]
     },
     "clause_ref": {
       "type": "string",

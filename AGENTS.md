@@ -95,11 +95,12 @@ compare each schema with the Rust types, so a new recipe key needs its schema en
 ## The regulatory reference corpus — how to use `docs/`
 
 `docs/` contains an LLM- and human-navigable corpus of **original explanatory prose** for the
-five standards this project's compliance scaffolding targets
+six standards this project's compliance scaffolding targets
 ([ADR-019](docs/adr/ADR-019-regulatory-standards-reference-corpus.md)):
 [IEC 62304](docs/iec62304/README.md), [ISO 13485](docs/iso13485/README.md),
 [ISO 14971](docs/iso14971/README.md), [IEC 62366-1](docs/iec62366/README.md),
-[IEC 81001-5-1](docs/iec81001/README.md). Each standard folder holds clause-range modules
+[IEC 81001-5-1](docs/iec81001/README.md),
+[IEC 60601-1-8](docs/iec60601-1-8/README.md). Each standard folder holds clause-range modules
 (`NN-*.md`), a compact one-row-per-clause `AI-Reference.md` index, and JSON Schemas aligned with
 `crates/trustsc-governance`.
 
@@ -112,8 +113,8 @@ alignment with a standard:**
    [`docs/governance/citation-convention.md`](docs/governance/citation-convention.md):
    `<Standard> §<clause> <Short clause title>`, e.g.
    `IEC 62304:2006 §5.2 Software development planning`. The only valid standard identifiers are
-   `IEC 62304:2006`, `ISO 13485:2016`, `ISO 14971:2019`, `IEC 62366-1:2015`, `IEC 81001-5-1:2021`.
-   The same string is used verbatim as a module heading, an `AI-Reference.md` row, and any
+   `IEC 62304:2006`, `ISO 13485:2016`, `ISO 14971:2019`, `IEC 62366-1:2015`, `IEC 81001-5-1:2021`,
+   `IEC 60601-1-8:2006`. The same string is used verbatim as a module heading, an `AI-Reference.md` row, and any
    `clause_ref` field.
 3. Where a design decision needs a formal link to a clause, emit a `Justification` object
    (fenced `json` block) per
@@ -126,6 +127,8 @@ alignment with a standard:**
    this reason. Cite the clause and explain in your own words.
 5. IEC 81001-5-1 clause numbering in this corpus is provisional — see the caveat at the top of
    `docs/iec81001/README.md` before relying on its clause references.
+6. IEC 60601-1-8 clause mapping is not verified against an authorised copy — see
+   `docs/iec60601-1-8/README.md`.
 
 Citation keys and `Justification` blocks are machine-checked in CI by
 `cargo run --locked -q -p trustsc-docs-lint -- check`; run it after editing anything under `docs/`

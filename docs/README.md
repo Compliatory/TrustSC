@@ -39,7 +39,7 @@ quickstart; the pages below go deeper.
 ## Regulatory standards reference
 
 An LLM- and human-navigable corpus of original explanatory prose (never reproduced standard text —
-see [`governance/citation-convention.md`](governance/citation-convention.md)) for the five standards
+see [`governance/citation-convention.md`](governance/citation-convention.md)) for the six standards
 TrustSC's compliance scaffolding targets, each broken into modules by clause range with a compact
 `AI-Reference.md` index and JSON Schemas ([ADR-019](adr/ADR-019-regulatory-standards-reference-corpus.md)):
 
@@ -49,6 +49,8 @@ TrustSC's compliance scaffolding targets, each broken into modules by clause ran
 - **[IEC 62366-1](iec62366/README.md)** — usability engineering.
 - **[IEC 81001-5-1](iec81001/README.md)** — health software cybersecurity in the product life cycle
   (clause numbering here is a best-effort placeholder — see that folder's opening caveat).
+- **[IEC 60601-1-8](iec60601-1-8/README.md)** — alarm systems in medical electrical equipment
+  (clause mapping not verified against an authorised copy).
 
 ## Software development file
 

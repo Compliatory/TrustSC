@@ -138,8 +138,10 @@ Both efforts previously tracked on this page's roadmap are now delivered
 ([ADR-019](adr/ADR-019-regulatory-standards-reference-corpus.md)):
 
 - **Standards references usable by developers' LLMs** — `docs/iec62304/`, `docs/iso13485/`,
-  `docs/iso14971/`, `docs/iec62366/`, and `docs/iec81001/` each break their standard into modules by
-  clause range, with a compact `AI-Reference.md` index and JSON Schemas per standard. Unlike the
+  `docs/iso14971/`, `docs/iec62366/`, `docs/iec81001/`, and `docs/iec60601-1-8/` each break their standard into
+  modules by clause range, with a compact `AI-Reference.md` index, and JSON Schemas where a record
+  shape exists (none for IEC 60601-1-8, whose clause mapping is not verified against an authorised
+  copy). Unlike the
   framework's original C++ project (`MduX`), whose "AI Reference" docs paraphrased the actual
   IEC/ISO standard text closely enough to raise a real copyright concern, this corpus contains
   **original explanatory prose only** — every clause is cited by number and title, never quoted —
@@ -197,5 +199,5 @@ a bug worth reporting.
 - [ADR index](adr/README.md) — all 19 accepted architecture decision records.
 - [`docs/governance/soup-register.toml`](governance/soup-register.toml) — the SOUP register itself.
 - [`docs/README.md`](README.md) — the full regulatory standards reference corpus (IEC 62304,
-  ISO 13485, ISO 14971, IEC 62366-1, IEC 81001-5-1) and the software development file.
+  ISO 13485, ISO 14971, IEC 62366-1, IEC 81001-5-1, IEC 60601-1-8) and the software development file.
 - [Getting started](getting-started.md) — full walkthroughs of the example applications.

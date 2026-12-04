@@ -3,8 +3,9 @@
 //!
 //! Scans every `*.md` file under `docs/` and `software_development_file/` and fails on:
 //! - a citation-key-shaped string (`<Standard>:<year> §<clause> ...`) whose standard id +
-//!   edition year is not one of the five pinned identifiers from
+//!   edition year is not one of the six pinned identifiers from
 //!   `docs/governance/citation-convention.md`;
+//! - a citation of IEC 60601-1-8 spelled any other way than `IEC 60601-1-8:2006 §...`;
 //! - a cited clause number absent from that standard's `AI-Reference.md` index (prefix- and
 //!   range-aware, since the indexes list rows like `§5.1.1-§5.1.3` and citations may be one
 //!   level coarser or finer than an index row);
@@ -25,12 +26,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// (`standard` enum value, pinned citation-key prefix, corpus folder) — the only valid ids.
-const PINNED_STANDARDS: [(&str, &str, &str); 5] = [
+const PINNED_STANDARDS: [(&str, &str, &str); 6] = [
     ("IEC 62304", "IEC 62304:2006", "docs/iec62304"),
     ("ISO 13485", "ISO 13485:2016", "docs/iso13485"),
     ("ISO 14971", "ISO 14971:2019", "docs/iso14971"),
     ("IEC 62366-1", "IEC 62366-1:2015", "docs/iec62366"),
     ("IEC 81001-5-1", "IEC 81001-5-1:2021", "docs/iec81001"),
+    ("IEC 60601-1-8", "IEC 60601-1-8:2006", "docs/iec60601-1-8"),
 ];
 
 const SCANNED_DIRS: [&str; 2] = ["docs", "software_development_file"];
@@ -175,6 +177,14 @@ impl Linter {
                 self.check_citation(rel, line_index + 1, &citation);
             }
         }
+        for (line_index, line) in text.lines().enumerate() {
+            for spelling in misspelled_alarm_keys(line) {
+                self.violations.push(format!(
+                    "{rel}:{}: `{spelling}` is not the citation key spelling `IEC 60601-1-8:2006 §`",
+                    line_index + 1
+                ));
+            }
+        }
         for block in json_blocks(text) {
             if block.body.contains("\"justification_id\"") {
                 stats.justifications += 1;
@@ -299,6 +309,37 @@ fn citation_keys(line: &str) -> Vec<CitationKey> {
         keys.push(CitationKey { standard, clause: leading_clause(after_marker) });
     }
     keys
+}
+
+/// Citations of IEC 60601-1-8 that [`citation_keys`] would silently skip: a missing space or
+/// year, or an amendment suffix. A wrong four-digit year is left to the pinned-identifier check.
+fn misspelled_alarm_keys(line: &str) -> Vec<String> {
+    const NUMBER: &str = "60601-1-8";
+    let mut found = Vec::new();
+    for (start, _) in line.match_indices(NUMBER) {
+        let tail = &line[start + NUMBER.len()..];
+        let Some(marker) = tail.find('§') else {
+            continue;
+        };
+        let between = &tail[..marker];
+        // Only edition and amendment characters make this a citation rather than prose.
+        if !between
+            .chars()
+            .all(|c| c.is_ascii_digit() || " :+-/AMD".contains(c))
+        {
+            continue;
+        }
+        let spaced = line[..start].ends_with("IEC ");
+        let year = between.strip_prefix(':').and_then(|rest| rest.strip_suffix(' '));
+        let four_digits =
+            year.is_some_and(|y| y.len() == 4 && y.bytes().all(|b| b.is_ascii_digit()));
+        if !(spaced && four_digits) {
+            let from = if spaced { start - 4 } else { start };
+            let end = start + NUMBER.len() + marker + '§'.len_utf8();
+            found.push(line[from..end].to_string());
+        }
+    }
+    found
 }
 
 /// Extracts a leading clause number (`5.2.4`) from text following a `§`. Returns `None` when
@@ -474,7 +515,7 @@ fn justification_issues(
     if let (Some(standard), Some(clause_ref)) = (standard, clause_ref) {
         match PINNED_STANDARDS.iter().find(|(name, _, _)| *name == standard) {
             None => issues.push(format!(
-                "`standard` `{standard}` is not one of the five pinned standards"
+                "`standard` `{standard}` is not one of the six pinned standards"
             )),
             Some((_, pinned, _)) => {
                 let expected = format!("{pinned} §");
@@ -572,6 +613,49 @@ mod tests {
     fn wrong_edition_year_is_flagged_via_pinned_lookup() {
         let keys = citation_keys("`ISO 14971:2007 §4.1 Risk analysis`");
         assert_eq!(keys[0].standard, "ISO 14971:2007"); // not pinned -> Linter flags it
+    }
+
+    #[test]
+    fn other_spellings_of_the_alarm_standard_key_are_refused() {
+        let mut linter = Linter::new(&repo_root()).expect("indexes");
+        for text in [
+            "IEC 60601-1-8:2020 §6.1 Alarm condition",
+            "IEC 60601-1-8 §6.1 Alarm condition",
+            "IEC60601-1-8:2006 §6.1 Alarm condition",
+            "IEC 60601-1-8:2006+AMD1:2012 §6.1 Alarm condition",
+            "IEC 60601-1-8-2006 §6.1 Alarm condition",
+            "IEC 60601-1-8:2006§6.1 Alarm condition",
+        ] {
+            linter.violations.clear();
+            linter.check_file("docs/example.md", text, &mut Stats::default());
+            assert_eq!(linter.violations.len(), 1, "{text}: {:?}", linter.violations);
+        }
+        linter.violations.clear();
+        linter.check_file(
+            "docs/example.md",
+            "`IEC 60601-1-8:2006 §6.1 Alarm condition`; IEC 60601-1-8 is cited beside §6.",
+            &mut Stats::default(),
+        );
+        assert!(linter.violations.is_empty(), "{:?}", linter.violations);
+    }
+
+    #[test]
+    fn every_alarm_index_row_names_a_module_heading() {
+        let folder = repo_root().join("docs/iec60601-1-8");
+        let read = |name: &str| std::fs::read_to_string(folder.join(name)).expect(name);
+        let mut rows = 0;
+        for line in read("AI-Reference.md").lines() {
+            let Some(rest) = line.strip_prefix("| `") else {
+                continue;
+            };
+            let (key, rest) = rest.split_once('`').expect("closed key");
+            let file = rest.split_once("| [").and_then(|(_, l)| l.split_once(']'));
+            let (file, _) = file.expect("module link");
+            let heading = format!("## {key}");
+            assert!(read(file).lines().any(|l| l == heading), "{file}: {heading}");
+            rows += 1;
+        }
+        assert_eq!(rows, 20);
     }
 
     #[test]

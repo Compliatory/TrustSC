@@ -33,7 +33,7 @@ Nothing in this corpus or in TrustSC implies Class A support.
   classification record, and the shared `Justification` object, field-aligned with
   `crates/trustsc-governance/src/lib.rs`.
 - [`../governance/citation-convention.md`](../governance/citation-convention.md) — citation format
-  and the `Justification` object shared by all five standards in this corpus.
+  and the `Justification` object shared by all six standards in this corpus.
 - [`../regulatory-compliance.md`](../regulatory-compliance.md) — how this corpus fits into the
   project's overall regulatory-compliance story and its stated scope limits.
 - `software_development_file/regulatory/IEC_62304/` (added in a later PR in this stack) —

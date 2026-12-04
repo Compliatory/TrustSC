@@ -86,8 +86,9 @@ validate the intended use.
   templates and the corresponding TrustSC records for architecture, design, SOUP, risk,
   usability, and cybersecurity.
 - The [`docs/iec62304/`](docs/iec62304/README.md), [`docs/iso13485/`](docs/iso13485/README.md),
-  [`docs/iso14971/`](docs/iso14971/README.md), [`docs/iec62366/`](docs/iec62366/README.md), and
-  [`docs/iec81001/`](docs/iec81001/README.md) corpus provides clause navigation and original
+  [`docs/iso14971/`](docs/iso14971/README.md), [`docs/iec62366/`](docs/iec62366/README.md),
+  [`docs/iec81001/`](docs/iec81001/README.md), and [`docs/iec60601-1-8/`](docs/iec60601-1-8/README.md)
+  corpus provides clause navigation and original
   explanatory prose without reproducing protected standards text.
 - The [SOUP register](docs/governance/soup-register.toml) records third-party dependencies, their
   provenance, purpose, architectural containment, and associated risk controls.
