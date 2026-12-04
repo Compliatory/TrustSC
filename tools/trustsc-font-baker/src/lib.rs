@@ -94,6 +94,19 @@ pub const WRAP_WORD_TOO_WIDE: &str = "WrapWordTooWide";
 /// [`ValidationError::code`] of a line whose baseline offset does not fit a glyph record.
 pub const WRAP_RUN_TOO_TALL: &str = "WrapRunTooTall";
 
+/// Every [`ValidationError::code`] a bake can be refused with.
+pub const DIAGNOSTIC_CODES: &[&str] = &[
+    CHARSET_MALFORMED,
+    COMBINING_MARK,
+    NOT_NFC,
+    OUTSIDE_CHARSET,
+    NOT_IN_FONT,
+    WRAP_MALFORMED,
+    WRAP_WORD_TOO_WIDE,
+    WRAP_RUN_TOO_TALL,
+    trustsc_text_schema::MALFORMED_LOCALE_TAG,
+];
+
 /// `[wrap]`: the strings broken into lines at bake time. `keys` and `maxWidths` are parallel; a
 /// key applies to every locale of that string id.
 #[derive(Clone, Debug, Deserialize)]
@@ -1789,3 +1802,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod recipe_schema_tests;

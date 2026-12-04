@@ -10,3 +10,6 @@ serde_json = "1.0.150"
 sha2 = "0.10"
 shaderc = "0.10.1"
 toml = "1.1.2"
+
+[dev-dependencies]
+trustsc-conformance-support = { path = "../trustsc-conformance-support" }

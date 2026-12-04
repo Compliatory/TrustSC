@@ -81,6 +81,9 @@ jobs:
       - name: Lint regulatory citations and Justification blocks (ADR-020)
         run: cargo run --locked -q -p trustsc-docs-lint -- check
 
+      - name: Check the generated tool manifest
+        run: cargo run --locked -q -p trustsc-docs-lint -- tool-manifest --check
+
       - name: Verify generated Roboto artifacts
         run: cargo run --locked -q -p trustsc-font-baker -- verify tools/trustsc-font-baker/fixtures/roboto-demo.toml generated/fonts/roboto-regular-16px/package.json generated/fonts/roboto-regular-16px/report.json
 

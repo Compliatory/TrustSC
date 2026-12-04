@@ -4,7 +4,23 @@ use std::process;
 
 use trustsc_shader_baker::{CliInvocation, bake, verify};
 
+const HELP: &str = r#"Usage: trustsc-shader-baker <bake|verify> <manifest.toml> <output_dir> <report.json>
+
+Commands:
+  bake      write the artifacts
+  verify    re-bake and compare byte for byte with the committed ones
+
+Options:
+  --help    print this text
+
+Recipe schema: docs/recipes/shader.schema.json
+"#;
+
 fn main() {
+    if env::args().skip(1).eq(["--help"]) {
+        print!("{HELP}");
+        return;
+    }
     if let Err(error) = run() {
         eprintln!("{error}");
         process::exit(1);

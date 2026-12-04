@@ -16,6 +16,18 @@ const TOOLCHAIN_ID: &str = concat!("trustsc-screen-baker-", env!("CARGO_PKG_VERS
 const USAGE: &str =
     "usage: trustsc-screen-baker <bake|verify> <recipe.toml> <package.json> <report.json>";
 
+const HELP: &str = r#"Usage: trustsc-screen-baker <bake|verify> <recipe.toml> <package.json> <report.json>
+
+Commands:
+  bake      write the artifacts
+  verify    re-bake and compare byte for byte with the committed ones
+
+Options:
+  --help    print this text
+
+Recipe schema: docs/recipes/screen.schema.json
+"#;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Recipe {
@@ -168,6 +180,10 @@ fn run(arguments: &[String]) -> Result<String, String> {
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
+    if arguments == ["--help"] {
+        print!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
     match run(&arguments) {
         Ok(message) => {
             println!("{message}");
@@ -222,3 +238,6 @@ mod tests {
         fs::remove_dir_all(&root).expect("cleanup");
     }
 }
+
+#[cfg(test)]
+mod recipe_schema_tests;

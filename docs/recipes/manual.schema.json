@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/recipes/manual.schema.json",
+  "title": "trustsc-manual-gen recipe",
+  "type": "object",
+  "description": "A user manual recipe (manual.toml). This schema describes the parsed TOML; the tool also checks rules between keys that it cannot express.",
+  "additionalProperties": false,
+  "required": [
+    "locales",
+    "section"
+  ],
+  "properties": {
+    "image_scale_divisor": {
+      "type": "integer",
+      "description": "Integer reduction applied to captures. Default 1.",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "locales": {
+      "type": "object",
+      "description": "Locale tag to the wording of the whole manual; at least one.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Wording for one locale.",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "intro",
+          "states_heading"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Manual title."
+          },
+          "intro": {
+            "type": "string",
+            "description": "Introduction."
+          },
+          "states_heading": {
+            "type": "string",
+            "description": "Introduces the list of a status indicator's states."
+          }
+        }
+      }
+    },
+    "section": {
+      "type": "array",
+      "description": "The sections, in order.",
+      "items": {
+        "type": "object",
+        "description": "One illustrated section.",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "capture",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique id of letters, digits, '-' or '_'.",
+            "minLength": 1
+          },
+          "capture": {
+            "type": "string",
+            "description": "'base', or '<scenario-id>/<capture-label>'."
+          },
+          "callouts": {
+            "type": "array",
+            "description": "Node ids, in callout-number order, without repeats.",
+            "items": {
+              "type": "string",
+              "description": "A node id."
+            }
+          },
+          "text": {
+            "type": "object",
+            "description": "Locale tag to the section prose; every declared locale is required.",
+            "additionalProperties": {
+              "type": "object",
+              "description": "Prose for one locale.",
+              "additionalProperties": false,
+              "required": [
+                "heading",
+                "body"
+              ],
+              "properties": {
+                "heading": {
+                  "type": "string",
+                  "description": "Section heading."
+                },
+                "body": {
+                  "type": "string",
+                  "description": "Section body."
+                },
+                "callouts": {
+                  "type": "object",
+                  "description": "Node id to what the numbered element is for; exactly the declared callouts.",
+                  "additionalProperties": {
+                    "type": "string",
+                    "description": "Description of the element."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "minItems": 1
+    }
+  }
+}

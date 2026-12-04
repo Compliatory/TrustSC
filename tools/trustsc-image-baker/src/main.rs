@@ -4,7 +4,25 @@ use std::process;
 
 use trustsc_image_baker::{CliInvocation, bake, placeholder_logo_ppm, verify};
 
+const HELP: &str = r#"Usage: trustsc-image-baker <bake|verify> <recipe.toml> <package.json> <report.json>
+       trustsc-image-baker generate-placeholder <output.ppm>
+
+Commands:
+  bake      write the artifacts
+  verify    re-bake and compare byte for byte with the committed ones
+  generate-placeholder    write the placeholder logo source
+
+Options:
+  --help    print this text
+
+Recipe schema: docs/recipes/image.schema.json
+"#;
+
 fn main() {
+    if env::args().skip(1).eq(["--help"]) {
+        print!("{HELP}");
+        return;
+    }
     if let Err(error) = run() {
         eprintln!("{error}");
         process::exit(1);

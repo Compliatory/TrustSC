@@ -1,0 +1,279 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "trustsc-alloc-check",
+      "sourceDirectory": "tools/trustsc-alloc-check",
+      "subcommands": [],
+      "options": [],
+      "recipeSchema": null,
+      "diagnosticCodes": [],
+      "bakes": []
+    },
+    {
+      "name": "trustsc-conformance-support",
+      "sourceDirectory": "tools/trustsc-conformance-support",
+      "subcommands": [],
+      "options": [],
+      "recipeSchema": null,
+      "diagnosticCodes": [],
+      "bakes": []
+    },
+    {
+      "name": "trustsc-docs-lint",
+      "sourceDirectory": "tools/trustsc-docs-lint",
+      "subcommands": [
+        "check",
+        "tool-manifest"
+      ],
+      "options": [
+        "--check",
+        "--help"
+      ],
+      "recipeSchema": null,
+      "diagnosticCodes": [],
+      "bakes": []
+    },
+    {
+      "name": "trustsc-font-baker",
+      "sourceDirectory": "tools/trustsc-font-baker",
+      "subcommands": [
+        "bake",
+        "verify"
+      ],
+      "options": [
+        "--help"
+      ],
+      "recipeSchema": "docs/recipes/font.schema.json",
+      "diagnosticCodes": [
+        "CharsetMalformed",
+        "CombiningMark",
+        "MalformedLocaleTag",
+        "NotInFont",
+        "NotNfc",
+        "OutsideCharset",
+        "WrapMalformed",
+        "WrapRunTooTall",
+        "WrapWordTooWide"
+      ],
+      "bakes": [
+        {
+          "recipe": "tools/trustsc-font-baker/fixtures/roboto-demo.toml",
+          "directory": "generated/fonts/roboto-regular-16px"
+        },
+        {
+          "recipe": "tools/trustsc-font-baker/fixtures/roboto-display-48px.toml",
+          "directory": "generated/fonts/roboto-display-48px"
+        },
+        {
+          "recipe": "tools/trustsc-font-baker/fixtures/roboto-display-160px.toml",
+          "directory": "generated/fonts/roboto-display-160px"
+        }
+      ]
+    },
+    {
+      "name": "trustsc-image-baker",
+      "sourceDirectory": "tools/trustsc-image-baker",
+      "subcommands": [
+        "bake",
+        "generate-placeholder",
+        "verify"
+      ],
+      "options": [
+        "--help"
+      ],
+      "recipeSchema": "docs/recipes/image.schema.json",
+      "diagnosticCodes": [],
+      "bakes": [
+        {
+          "recipe": "tools/trustsc-image-baker/fixtures/acme-logo.toml",
+          "directory": "generated/images/acme-logo"
+        }
+      ]
+    },
+    {
+      "name": "trustsc-manual-gen",
+      "sourceDirectory": "tools/trustsc-manual-gen",
+      "subcommands": [
+        "generate"
+      ],
+      "options": [
+        "--help"
+      ],
+      "recipeSchema": "docs/recipes/manual.schema.json",
+      "diagnosticCodes": [],
+      "bakes": [
+        {
+          "recipe": "examples/class_c_monitor/manual.toml",
+          "directory": "generated/manual/class_c_monitor"
+        }
+      ]
+    },
+    {
+      "name": "trustsc-medui-check",
+      "sourceDirectory": "tools/trustsc-medui-check",
+      "subcommands": [],
+      "options": [
+        "--dump-ir",
+        "--explain",
+        "--format",
+        "--grammar",
+        "--help"
+      ],
+      "recipeSchema": null,
+      "diagnosticCodes": [
+        "MEDUI-E003",
+        "MEDUI-E004",
+        "MEDUI-E010",
+        "MEDUI-E011",
+        "MEDUI-E012",
+        "MEDUI-E013",
+        "MEDUI-E014",
+        "MEDUI-E015",
+        "MEDUI-E016",
+        "MEDUI-E017",
+        "MEDUI-E030",
+        "MEDUI-E031",
+        "MEDUI-E032",
+        "MEDUI-E033",
+        "MEDUI-E034",
+        "MEDUI-E035",
+        "MEDUI-E050",
+        "MEDUI-E051",
+        "MEDUI-E052",
+        "MEDUI-E053",
+        "MEDUI-E054",
+        "MEDUI-E070",
+        "MEDUI-E071",
+        "TRUSTSC-X001",
+        "TRUSTSC-X002",
+        "TRUSTSC-X003",
+        "TRUSTSC-X004",
+        "TRUSTSC-X005",
+        "TRUSTSC-X006",
+        "TRUSTSC-X007",
+        "TRUSTSC-X008"
+      ],
+      "bakes": []
+    },
+    {
+      "name": "trustsc-medui-studio",
+      "sourceDirectory": "tools/trustsc-medui-studio",
+      "subcommands": [],
+      "options": [
+        "--help",
+        "--listen",
+        "--repo",
+        "--self-test",
+        "--version"
+      ],
+      "recipeSchema": null,
+      "diagnosticCodes": [
+        "MEDUI-E003",
+        "MEDUI-E004",
+        "MEDUI-E010",
+        "MEDUI-E011",
+        "MEDUI-E012",
+        "MEDUI-E013",
+        "MEDUI-E014",
+        "MEDUI-E015",
+        "MEDUI-E016",
+        "MEDUI-E017",
+        "MEDUI-E030",
+        "MEDUI-E031",
+        "MEDUI-E032",
+        "MEDUI-E033",
+        "MEDUI-E034",
+        "MEDUI-E035",
+        "MEDUI-E050",
+        "MEDUI-E051",
+        "MEDUI-E052",
+        "MEDUI-E053",
+        "MEDUI-E054",
+        "MEDUI-E070",
+        "MEDUI-E071",
+        "TRUSTSC-X001",
+        "TRUSTSC-X002",
+        "TRUSTSC-X003",
+        "TRUSTSC-X004",
+        "TRUSTSC-X005",
+        "TRUSTSC-X006",
+        "TRUSTSC-X007",
+        "TRUSTSC-X008"
+      ],
+      "bakes": []
+    },
+    {
+      "name": "trustsc-ml-baker",
+      "sourceDirectory": "tools/trustsc-ml-baker",
+      "subcommands": [
+        "bake",
+        "import",
+        "verify"
+      ],
+      "options": [
+        "--help"
+      ],
+      "recipeSchema": "docs/recipes/model.schema.json",
+      "diagnosticCodes": [],
+      "bakes": [
+        {
+          "recipe": "tools/trustsc-ml-baker/fixtures/eeg-demo.toml",
+          "directory": "generated/models/eeg-demo"
+        }
+      ]
+    },
+    {
+      "name": "trustsc-screen-baker",
+      "sourceDirectory": "tools/trustsc-screen-baker",
+      "subcommands": [
+        "bake",
+        "verify"
+      ],
+      "options": [
+        "--help"
+      ],
+      "recipeSchema": "docs/recipes/screen.schema.json",
+      "diagnosticCodes": [],
+      "bakes": [
+        {
+          "recipe": "tools/trustsc-screen-baker/fixtures/hello-world.toml",
+          "directory": "generated/screens/HelloWorld"
+        },
+        {
+          "recipe": "tools/trustsc-screen-baker/fixtures/neurosense.toml",
+          "directory": "generated/screens/NeuroSense500"
+        },
+        {
+          "recipe": "tools/trustsc-screen-baker/fixtures/container-layout.toml",
+          "directory": "generated/screens/ContainerLayout"
+        }
+      ]
+    },
+    {
+      "name": "trustsc-shader-baker",
+      "sourceDirectory": "tools/trustsc-shader-baker",
+      "subcommands": [
+        "bake",
+        "verify"
+      ],
+      "options": [
+        "--help"
+      ],
+      "recipeSchema": "docs/recipes/shader.schema.json",
+      "diagnosticCodes": [],
+      "bakes": [
+        {
+          "recipe": "tools/trustsc-shader-baker/fixtures/text-shaders.toml",
+          "directory": "adapters/trustsc-vulkan-winit/shaders/generated"
+        }
+      ]
+    }
+  ],
+  "otherRecipeSchemas": [
+    {
+      "recipeSchema": "docs/recipes/scenario.schema.json",
+      "readBy": "trustsc-build"
+    }
+  ]
+}

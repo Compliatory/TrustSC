@@ -676,3 +676,6 @@ generator = "test"
         result.expect("writing a bare filename with an empty parent should not fail");
     }
 }
+
+#[cfg(test)]
+mod recipe_schema_tests;

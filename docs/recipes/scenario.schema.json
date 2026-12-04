@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/recipes/scenario.schema.json",
+  "title": "Verification scenario",
+  "type": "object",
+  "description": "A verify scenario compiled by trustsc-build. This schema describes the parsed TOML; the tool also checks rules between keys that it cannot express.",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "clock"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Unique scenario id of letters, digits, '-' or '_'.",
+      "minLength": 1
+    },
+    "requirement_ids": {
+      "type": "array",
+      "description": "Requirements the scenario is evidence for.",
+      "items": {
+        "type": "string",
+        "description": "A requirement id."
+      }
+    },
+    "clock": {
+      "type": "string",
+      "description": "Fixed start time, exactly YYYY-MM-DDTHH:MM:SSZ."
+    },
+    "step": {
+      "type": "array",
+      "description": "The steps, in order. Each sets exactly one key.",
+      "items": {
+        "type": "object",
+        "description": "One step.",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "event": {
+            "type": "object",
+            "description": "An input event.",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ButtonPressed",
+                  "CharTyped",
+                  "Backspace",
+                  "Delete",
+                  "CaretMoved",
+                  "TextCommitted",
+                  "FocusChanged"
+                ],
+                "description": "Event kind."
+              },
+              "source": {
+                "type": "string",
+                "description": "Source key; required for every kind except FocusChanged."
+              },
+              "character": {
+                "type": "string",
+                "description": "The one character; CharTyped only.",
+                "minLength": 1
+              },
+              "position": {
+                "type": "integer",
+                "description": "Caret position; CaretMoved only.",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            }
+          },
+          "advance": {
+            "type": "integer",
+            "description": "Number of frames to advance.",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "expect_text": {
+            "type": "object",
+            "description": "Expected text of a node.",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "value"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "Source key of the node.",
+                "minLength": 1
+              },
+              "value": {
+                "type": "string",
+                "description": "The text."
+              }
+            }
+          },
+          "expect_status": {
+            "type": "object",
+            "description": "Expected state of a status indicator.",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "value"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "Source key of the node.",
+                "minLength": 1
+              },
+              "value": {
+                "type": "integer",
+                "description": "State index.",
+                "minimum": 0,
+                "maximum": 255
+              }
+            }
+          },
+          "expect_number": {
+            "type": "object",
+            "description": "Expected value of a numeric display.",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "value"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "Source key of the node.",
+                "minLength": 1
+              },
+              "value": {
+                "type": "integer",
+                "description": "The value."
+              }
+            }
+          },
+          "capture": {
+            "type": "string",
+            "description": "Label under which the frame is captured.",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

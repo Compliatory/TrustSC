@@ -33,6 +33,14 @@ Two subcommands each:
 offline, host-only authoring aid — it never runs in CI and its output recipe must be
 human-reviewed before committing.
 
+## Recipe keys and tool commands
+
+Before writing or editing a recipe, read its JSON Schema under `docs/recipes/` (it describes the
+parsed TOML; unknown keys are refused). `docs/tools/manifest.json` lists every tool, its commands
+and what it bakes. After changing a tool's `--help` or a CI verify line, regenerate it with
+`cargo run -p trustsc-docs-lint -- tool-manifest`; after changing a recipe type, update its schema
+(the tool's tests compare them).
+
 ## Source assets vs. evidence
 
 - `assets/` (e.g. `assets/fonts/roboto/`) holds approved **source** assets with provenance

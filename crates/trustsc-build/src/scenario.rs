@@ -615,3 +615,7 @@ mod tests {
         assert!(compile_event(&sample_path(), 0, &event_table("ButtonPressed")).is_ok());
     }
 }
+
+#[cfg(test)]
+#[path = "scenario_schema_tests.rs"]
+mod recipe_schema_tests;

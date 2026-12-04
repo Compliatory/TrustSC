@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/recipes/image.schema.json",
+  "title": "trustsc-image-baker recipe",
+  "type": "object",
+  "description": "An image bake recipe. This schema describes the parsed TOML; the tool also checks rules between keys that it cannot express.",
+  "additionalProperties": false,
+  "required": [
+    "toolchain_id",
+    "image_id",
+    "manifest"
+  ],
+  "properties": {
+    "toolchain_id": {
+      "type": "string",
+      "description": "Identity of the toolchain, recorded in the package evidence.",
+      "minLength": 1
+    },
+    "image_id": {
+      "type": "string",
+      "description": "Package id that .medui files name with img(\"...\").",
+      "minLength": 1
+    },
+    "manifest": {
+      "type": "string",
+      "description": "Image asset manifest, relative to the workspace root.",
+      "minLength": 1
+    }
+  }
+}

@@ -4,7 +4,25 @@ use std::process;
 
 use trustsc_ml_baker::{CliInvocation, bake, import, verify};
 
+const HELP: &str = r#"Usage: trustsc-ml-baker <bake|verify> <recipe.toml> <package.json> <report.json>
+       trustsc-ml-baker import <model.safetensors> <tensor-map.toml>
+
+Commands:
+  bake      write the artifacts
+  verify    re-bake and compare byte for byte with the committed ones
+  import    print a [weights] fragment (offline authoring only, never CI)
+
+Options:
+  --help    print this text
+
+Recipe schema: docs/recipes/model.schema.json
+"#;
+
 fn main() {
+    if env::args().skip(1).eq(["--help"]) {
+        print!("{HELP}");
+        return;
+    }
     if let Err(error) = run() {
         eprintln!("{error}");
         process::exit(1);
