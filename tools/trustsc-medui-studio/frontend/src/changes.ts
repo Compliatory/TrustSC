@@ -90,17 +90,27 @@ function nodeEntry(id: string, before: NodeDefinitionDto | undefined, after: Nod
   };
 }
 
+/** Whether the screen holds an annotated item that the solver places, and so can move. */
+function hasFlowGolden(side: Snapshot): boolean {
+  return (
+    [...side.nodes.values()].some((node) => node.safety_critical !== null && node.position === null) ||
+    [...side.containers.values()].some((container) => container.type !== "Row" && !!container.safety_critical)
+  );
+}
+
 function containerEntry(
   id: string,
   before: ContainerItemDto | undefined,
   after: ContainerItemDto | undefined,
+  flowGolden: boolean,
 ): ChangeEntry | null {
   const annotated = (container: ContainerItemDto | undefined): boolean =>
     !!container && container.type !== "Row" && !!container.safety_critical;
   const safetyCritical = annotated(before) || annotated(after);
   if (!before || !after) {
     const change = before ? "removed" : "added";
-    return { id, change, geometryChanged: false, safetyCritical, goldenAffected: safetyCritical };
+    // Adding or removing a container can move any annotated item the solver places.
+    return { id, change, geometryChanged: false, safetyCritical, goldenAffected: safetyCritical || flowGolden };
   }
   // Children are diffed on their own; only the container's own fields matter here.
   const ownBefore = { ...before, children: [] };
@@ -121,12 +131,18 @@ function containerEntry(
           container.valign,
         ];
   const geometryChanged = !same(geometry(before), geometry(after));
+  const annotation = (container: ContainerItemDto): unknown =>
+    container.type === "Row" ? null : (container.safety_critical ?? null);
   return {
     id,
     change: "modified",
     geometryChanged,
     safetyCritical,
-    goldenAffected: safetyCritical && geometryChanged,
+    // A layout or background change here can move or repaint an annotated item anywhere in the
+    // screen, so it is flagged whenever there is one: too often rather than not at all.
+    goldenAffected:
+      !same(annotation(before), annotation(after)) ||
+      (flowGolden && (geometryChanged || before.background !== after.background)),
   };
 }
 
@@ -145,8 +161,9 @@ export function diffScreens(initial: ScreenDefinitionDto, current: ScreenDefinit
     }
   }
   const containerIds = new Set([...before.containers.keys(), ...after.containers.keys()]);
+  const flowGolden = hasFlowGolden(before) || hasFlowGolden(after);
   for (const id of containerIds) {
-    const entry = containerEntry(id, before.containers.get(id), after.containers.get(id));
+    const entry = containerEntry(id, before.containers.get(id), after.containers.get(id), flowGolden);
     if (entry) {
       entries.push(entry);
     }

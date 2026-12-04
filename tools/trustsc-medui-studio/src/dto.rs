@@ -890,24 +890,33 @@ pub struct ContainerSummaryDto {
 }
 
 /// The compiled package has no containers (ADR-029 §5): a container's rectangle is that of its
-/// `<id>-background` panel. This reads them from `solved`, a compile of `screen` in which every
-/// container has a background; a container without such a panel is left out.
+/// `<id>-background` panel. This reads them from `solved`, a compile of `screen` in which the
+/// `n`th container in document order goes by `solved_id(n, id)`; a container without a panel
+/// there is left out.
 pub fn container_summaries(
     screen: &ScreenDefinition,
     solved: &CompiledScreenSpec,
+    solved_id: &dyn Fn(usize, &str) -> String,
 ) -> Vec<ContainerSummaryDto> {
     fn walk(
         items: &[ScreenItem],
         depth: usize,
         solved: &CompiledScreenSpec,
+        solved_id: &dyn Fn(usize, &str) -> String,
+        index: &mut usize,
         found: &mut Vec<ContainerSummaryDto>,
     ) {
         for item in items {
             let ScreenItem::Container(container) = item else {
                 continue;
             };
-            let panel = format!("{}-background", container.id);
-            if let Some(node) = solved.nodes.iter().find(|node| node.id == panel) {
+            let panel = format!("{}-background", solved_id(*index, &container.id));
+            *index += 1;
+            if let Some(node) = solved
+                .nodes
+                .iter()
+                .find(|node| node.id == panel && matches!(node.kind, NodeKind::Panel { .. }))
+            {
                 let kind = match container.kind {
                     ContainerKind::Row { .. } => "Row",
                     ContainerKind::Column { .. } => "Column",
@@ -926,11 +935,11 @@ pub fn container_summaries(
                     },
                 });
             }
-            walk(&container.children, depth + 1, solved, found);
+            walk(&container.children, depth + 1, solved, solved_id, index, found);
         }
     }
     let mut found = Vec::new();
-    walk(&screen.items, 1, solved, &mut found);
+    walk(&screen.items, 1, solved, solved_id, &mut 0, &mut found);
     found
 }
 

@@ -136,12 +136,16 @@ fn solved_containers(
     fn positioned(item: &ScreenItem) -> bool {
         matches!(item, ScreenItem::Component(node) if node.position.is_some())
     }
-    fn fill(items: &mut [ScreenItem]) {
+    // Temporary ids: a leaf may already be called `<container id>-background`.
+    let temporary = |index: usize, _: &str| format!("studio-probe-{index}");
+    fn fill(items: &mut [ScreenItem], next: &mut usize, id: &dyn Fn(usize, &str) -> String) {
         for item in items {
             match item {
                 ScreenItem::Component(node) => node.safety_critical = None,
                 ScreenItem::Container(container) => {
                     container.safety_critical = None;
+                    container.id = id(*next, &container.id);
+                    *next += 1;
                     container
                         .background
                         .get_or_insert_with(|| trustsc::THEME_COLORS[0].0.to_string());
@@ -151,17 +155,17 @@ fn solved_containers(
                     {
                         container.children.retain(|child| !positioned(child));
                     }
-                    fill(&mut container.children);
+                    fill(&mut container.children, next, id);
                 }
             }
         }
     }
     let mut filled = screen.clone();
     filled.items.retain(|item| !positioned(item));
-    fill(&mut filled.items);
+    fill(&mut filled.items, &mut 0, &temporary);
     match compile_for_render(state, filled) {
-        Ok(solved) => dto::container_summaries(&screen, &solved),
-        Err(_) => dto::container_summaries(&screen, spec),
+        Ok(solved) => dto::container_summaries(&screen, &solved, &temporary),
+        Err(_) => dto::container_summaries(&screen, spec, &|_, id| id.to_string()),
     }
 }
 
@@ -1132,6 +1136,29 @@ mod tests {
         let body = post_compile(json!({ "source": source })).await;
         assert_eq!(body["ok"], json!(true), "{body}");
         assert_eq!(body["compiled"]["containers"][0]["id"], json!("bare"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_leaf_named_like_a_background_is_not_taken_for_its_container() {
+        let source = "Screen S {
+    layout: Vertical { spacing: 0px; padding: 0px; }
+    surface: 400px, 200px;
+    Column {
+        id: foo;
+        width: Fill;
+        height: Fill;
+        VulkanViewport {
+            id: foo-background;
+            width: 50px;
+            height: 50px;
+            stream_source: \"A\";
+        }
+    }
+}
+";
+        let body = post_compile(json!({ "source": source })).await;
+        assert_eq!(body["ok"], json!(true), "{body}");
+        assert_eq!(body["compiled"]["containers"][0]["bounds"]["w"], json!(400), "{body}");
     }
 
     /// The shape the palette drop sends: no optional field, a leaf child without a `type` tag.
