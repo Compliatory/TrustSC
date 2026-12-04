@@ -56,6 +56,20 @@ disagrees. The committed fixtures under
 report. Both harnesses read the manifest and the corpus through the development-only crate
 `tools/trustsc-conformance-support`.
 
+## Schema validation
+
+`tools/trustsc-conformance-support` ports the contract's reference checker,
+`tools/schema_check.py`, so that documents are judged against the schemas of the pinned checkout
+without a schema or regular-expression dependency. It fails closed: a keyword, keyword form, type,
+reference or `pattern` it does not implement is a problem with the schema, and no document passes
+it. Patterns are matched by a hand-written equivalent of each one the pinned schemas contain, with
+ECMAScript anchoring, so a new pattern upstream fails the gate until it is added.
+
+The gate `tools/trustsc-conformance-support/tests/manifest_contract.rs` runs the 10 pinned
+consumer-manifest contract cases against `schemas/consumer-manifest.schema.json`, validates
+TrustSC's own `medui-conformance.toml` against it, and checks that every pinned schema is within
+the supported subset. It makes no claim about the other contract cases.
+
 ## Machine-readable diagnostics
 
 `trustsc-medui-check --format=json` is the tool that emits the shared `{tool, findings}` envelope
@@ -139,6 +153,7 @@ Check out the exact MedUI commit above, then run from TrustSC:
 export MEDUI_CONFORMANCE_DIR=/path/to/pinned/MedUI
 CI=1 cargo test --locked -p trustsc-ui-dsl-authoring --test shared_conformance -- --nocapture
 CI=1 cargo test --locked -p trustsc-ui-verify --test shared_rendered_profile -- --nocapture
+CI=1 cargo test --locked -p trustsc-conformance-support --test manifest_contract -- --nocapture
 cargo test --locked -p trustsc-ui-dsl-authoring -p trustsc-medui-check
 ```
 
