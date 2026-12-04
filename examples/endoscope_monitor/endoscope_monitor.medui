@@ -1,0 +1,101 @@
+// The TrustSC side of the evidence comparison with MduX's EndoscopeMonitor screen (#183). Ids,
+// order and rectangles are those of the MduX source; every substitution is listed in
+// docs/parity/evidence-comparison.md.
+Screen EndoscopeMonitor {
+    layout: Vertical { spacing: 0px; padding: 0px; }
+    surface: 1280px, 720px;
+
+    Row {
+        id: topbar;
+        height: 72px;
+        background: Theme.Colors.TopbarBackground;
+
+        Image {
+            id: brand-mark;
+            width: 144px;
+            height: 48px;
+            source: img("LOGO-ACME");
+        }
+
+        Label {
+            id: screen-title;
+            width: 338px;
+            height: 72px;
+            text: t("STR-NS-PATIENT-ID");
+            color: Theme.Colors.Title;
+        }
+
+        Clock {
+            id: wall-clock;
+            width: 110px;
+            height: 72px;
+            format: TimeSeconds;
+        }
+
+        Button {
+            id: freeze;
+            width: 120px;
+            height: 72px;
+            label: t("STR-NS-ACK");
+            color: Theme.Colors.Neutral;
+            source: "FREEZE";
+        }
+
+        @safety_critical(cv_check: [Bounds, ColorHash])
+        CriticalButton {
+            id: emergency-halt;
+            requirement: "REQ-EM-003";
+            width: 160px;
+            height: 72px;
+            label: t("STR-HELLO-WORLD");
+            color: Theme.Colors.Fault;
+            on_press: TriggerHalt;
+        }
+
+        StatusIndicator {
+            id: classifier-state;
+            width: 190px;
+            height: 72px;
+            requirement: "REQ-EM-002";
+            source: "ECG_CLASS";
+            states: [t("STR-NS-NOMINAL"), t("STR-NS-ALERT"), t("STR-NS-FAULT"), t("STR-NS-ACK")];
+            colors: [Theme.Colors.Neutral, Theme.Colors.Nominal, Theme.Colors.Alert, Theme.Colors.Fault];
+        }
+
+        TextInput {
+            id: patient-id;
+            width: 218px;
+            height: 72px;
+            source: "PATIENT_ID";
+            max_length: 12;
+            color: Theme.Colors.Title;
+        }
+    }
+
+    VulkanViewport {
+        id: endoscope-view;
+        width: 1280px;
+        height: 424px;
+        stream_source: "ENDOSCOPE_PRIMARY";
+    }
+
+    @safety_critical(cv_check: [Bounds, ColorHash])
+    NumericDisplay {
+        id: insufflation-pressure;
+        width: 1280px;
+        height: 96px;
+        requirement: "REQ-EM-001";
+        template: "TPL-SEDATION-INDEX";
+        source: "INSUFFLATION_PRESSURE";
+        color: Theme.Colors.ScoreDigits;
+    }
+
+    SignalTrace {
+        id: ecg-lead-ii;
+        width: 1280px;
+        height: 128px;
+        position: 0px, 592px;
+        stream_source: "ECG_LEAD_II";
+        color: Theme.Colors.Nominal;
+    }
+}
