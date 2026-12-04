@@ -32,7 +32,8 @@ device artifact: `fontdue` (glyph rasterization, `tools/trustsc-font-baker`), `u
 recipe parsing), `shaderc` (GLSL→SPIR-V compilation in `tools/trustsc-shader-baker`).
 
 **Governed runtime (`runtime_deployment = true`)**: `sha2`, which produces the evidence digests on
-the host and recomputes package content digests at bind time on the device path (ADR-010).
+the host and recomputes package content digests on the device path: at bind time for text and
+images (ADR-010), at classifier construction for models (ADR-017).
 
 **Presentation adapter (`runtime_deployment = true`)** — deployed as part of
 `adapters/trustsc-vulkan-winit` only: `ash` + `ash-window` (Vulkan bindings), `raw-window-handle`

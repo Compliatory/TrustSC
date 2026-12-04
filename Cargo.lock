@@ -1961,6 +1961,7 @@ dependencies = [
  "trustsc-core",
  "trustsc-ml-runtime",
  "trustsc-ml-schema",
+ "trustsc-ml-static",
 ]
 
 [[package]]
@@ -1998,6 +1999,9 @@ dependencies = [
 [[package]]
 name = "trustsc-ml-static"
 version = "0.1.0"
+dependencies = [
+ "sha2",
+]
 
 [[package]]
 name = "trustsc-screen-baker"

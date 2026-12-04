@@ -13,8 +13,10 @@ pub struct StaticClassifier1D<'a, const MAX_UNITS: usize, const MAX_OUT: usize> 
 }
 
 impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> StaticClassifier1D<'a, MAX_UNITS, MAX_OUT> {
-    /// Checks the capacities, then re-runs every golden vector and fails closed on the first
-    /// output whose bits differ (ADR-017 §4).
+    /// Checks the capacities, then recomputes the content digest and refuses a package that does
+    /// not have the one its evidence records, then re-runs every golden vector and fails closed
+    /// on the first output whose bits differ (ADR-017 §4). Both checks are made here only: a
+    /// change to the package's memory afterwards is not detected.
     pub fn new(package: ValidatedModelPackage<'a>, exp: Exp) -> Result<Self, ModelError> {
         let units = package.max_layer_units();
         if units > MAX_UNITS {
@@ -29,6 +31,11 @@ impl<'a, const MAX_UNITS: usize, const MAX_OUT: usize> StaticClassifier1D<'a, MA
                 classes,
                 max_out: MAX_OUT,
             });
+        }
+
+        let content = package.package();
+        if !content.evidence.matches(&content.content_sha256()) {
+            return Err(ModelError::DigestMismatch);
         }
 
         let classifier = Self { package, exp };

@@ -42,14 +42,20 @@ architectural interfaces described in [`SAD.md`](SAD.md).
 ### Unit: `trustsc-ml-runtime`
 - **Responsibility:** `Classifier1D<'a, MAX_UNITS, MAX_OUT>` — a zero-allocation,
   `#![forbid(unsafe_code)]` inference engine using strictly-ordered scalar arithmetic (no SIMD, no
-  FMA). `new()` re-runs every baked golden self-test vector and fails closed on any bit-mismatch
-  ([ADR-017](../../../docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md)).
+  FMA). `new()`, the only constructor, first recomputes the package's content digest and refuses a
+  difference (`ModelDigestMismatch`), then re-runs every baked golden self-test vector and fails
+  closed on any bit-mismatch
+  ([ADR-017](../../../docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md), amendment of #169). The
+  digest detects changed content at construction, not corruption afterwards, nor a substituted
+  package that records its own digest.
 
 ### Unit: `trustsc-ml-static`
 - **Responsibility:** the `no_std`, no-`alloc` model path: `StaticModelPackage` and its
   validation, the inference kernels `trustsc-ml-runtime` also calls, and `StaticClassifier1D`
-  with the same golden self-test, the exponential being supplied by the platform
-  ([ADR-017](../../../docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md), amendment of #94).
+  with the same content-digest check (`ModelError::DigestMismatch`, `sha2` with no default
+  features) and golden self-test, the exponential being supplied by the platform
+  ([ADR-017](../../../docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md), amendments of #94 and
+  #169). It holds the one definition of the model digest. The same limits as the heap path apply.
 
 ### Unit: `trustsc-draw`
 - **Responsibility:** the `no_std`, dependency-free draw list: vertices, `u32` indices and draw
@@ -129,7 +135,7 @@ integrator verifies that.
   "justification_id": "JUS-002",
   "standard": "IEC 62304",
   "clause_ref": "IEC 62304:2006 §5.4.1 Refine the software architecture into a detailed design",
-  "rationale": "trustsc-ml-runtime's Classifier1D re-runs baked golden self-test vectors at construction and fails closed on any bit-mismatch, giving the unit-level detailed design a runtime self-check beyond what a build-time test suite alone provides.",
+  "rationale": "trustsc-ml-runtime's Classifier1D checks the package content digest and re-runs baked golden self-test vectors at construction, failing closed on a mismatch of either, giving the unit-level detailed design a runtime self-check beyond what a build-time test suite alone provides.",
   "evidence_refs": [
     "docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md",
     "crates/trustsc-ml-runtime"

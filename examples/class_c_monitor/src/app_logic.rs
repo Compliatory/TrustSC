@@ -132,7 +132,7 @@ impl AppLogic {
         } = self;
         let alert_for_input = Rc::clone(&alert_active);
         let classifier = Classifier1D::<CLASSIFIER_MAX_UNITS, CLASSIFIER_MAX_OUT>::new(&MODEL)
-            .expect("baked eeg-demo model should pass its golden self-test (ADR-017 \u{a7}4)");
+            .expect("baked eeg-demo model should pass its digest check and golden self-test (ADR-017)");
 
         let input = move |events: &mut FrameEvents, frame: &mut FrameInputs| {
             for event in events.drain() {
