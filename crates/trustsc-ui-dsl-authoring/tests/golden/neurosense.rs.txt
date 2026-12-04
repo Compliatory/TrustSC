@@ -1,5 +1,5 @@
 pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = "";
-pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "031353c93ff82fdfce06d6ec299dd93efdcf82384729a6464f4cce7537714f61";
+pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "ccec926d387093d4c9b86e170796e0821e31f024e4f0e951e8d5e972df081ae3";
 pub const GENERATED_MEDUI_SURFACE: (u32, u32) = (1920, 1080);
 pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc::CompiledScreenPackage {
     screen_id: "NeuroSense500",
@@ -146,8 +146,8 @@ pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc:
         },
     ],
     approved_text_packages: &[
-        ::trustsc::PackageApproval { locale: "en-US", package_id: "Roboto-16px", sha256: [107, 67, 209, 25, 43, 165, 37, 171, 103, 152, 142, 112, 70, 218, 130, 236, 70, 45, 209, 40, 226, 240, 12, 116, 225, 221, 183, 252, 116, 27, 219, 193] },
-        ::trustsc::PackageApproval { locale: "fr-FR", package_id: "Roboto-16px", sha256: [107, 67, 209, 25, 43, 165, 37, 171, 103, 152, 142, 112, 70, 218, 130, 236, 70, 45, 209, 40, 226, 240, 12, 116, 225, 221, 183, 252, 116, 27, 219, 193] },
+        ::trustsc::PackageApproval { locale: "en-US", package_id: "Roboto-16px", sha256: [240, 139, 36, 232, 4, 238, 208, 162, 160, 30, 180, 64, 41, 75, 130, 108, 107, 29, 7, 46, 176, 92, 222, 97, 243, 16, 119, 242, 105, 177, 47, 74] },
+        ::trustsc::PackageApproval { locale: "fr-FR", package_id: "Roboto-16px", sha256: [240, 139, 36, 232, 4, 238, 208, 162, 160, 30, 180, 64, 41, 75, 130, 108, 107, 29, 7, 46, 176, 92, 222, 97, 243, 16, 119, 242, 105, 177, 47, 74] },
     ],
     approved_font_packages: &[
         ::trustsc::PackageApproval { locale: "", package_id: "Roboto-160px", sha256: [193, 113, 206, 241, 191, 63, 230, 197, 117, 176, 229, 27, 69, 10, 171, 111, 212, 139, 190, 87, 58, 120, 236, 199, 202, 197, 110, 98, 129, 116, 135, 93] },

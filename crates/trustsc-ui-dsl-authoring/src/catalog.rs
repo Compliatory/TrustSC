@@ -354,6 +354,8 @@ pub struct LocaleEntry {
     pub value: String,
     pub width_px: u32,
     pub height_px: u32,
+    /// Lines the baked run occupies, at least 1.
+    pub lines: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -384,14 +386,15 @@ pub fn enumerate_text_keys(package: &TextPackage) -> Vec<TextKeyInfo> {
                 let Some(run) = package.find_run_for_string(string_id, &locale) else {
                     continue;
                 };
-                let Ok(bounds) = package.measure_run_bounds(run) else {
+                let Ok(measure) = package.measure_run(run) else {
                     continue;
                 };
                 entries.push(LocaleEntry {
                     locale,
                     value: approved.value.clone(),
-                    width_px: bounds.width(),
-                    height_px: bounds.height(),
+                    width_px: measure.width,
+                    height_px: measure.height,
+                    lines: measure.lines,
                 });
             }
             TextKeyInfo {

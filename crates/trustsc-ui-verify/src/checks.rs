@@ -437,7 +437,8 @@ pub(crate) fn text_presence_check(
         ((ink_pixels * 1_000_000) / area) as u32
     };
 
-    let (expected_min_ppm, expected_max_ppm) = crate::coverage_band_for_glyphs(glyph_count, bounds);
+    let (expected_min_ppm, expected_max_ppm) =
+        crate::coverage_band_for_lines(glyph_count, expectations.line_count(node.id), bounds);
     let outcome = if coverage_ppm >= expected_min_ppm && coverage_ppm <= expected_max_ppm {
         CheckOutcome::Pass
     } else {

@@ -18,4 +18,12 @@ Screen HelloWorld {
         height: 280px;
         stream_source: "HELLO_WORLD_SIM";
     }
+
+    Label {
+        id: notice;
+        width: Fill;
+        height: 64px;
+        text: t("STR-HELLO-NOTICE");
+        color: Theme.Colors.Title;
+    }
 }

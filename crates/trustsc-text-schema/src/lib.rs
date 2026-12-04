@@ -138,6 +138,16 @@ impl Validates for CompiledTextRun {
     }
 }
 
+/// What a run occupies once drawn.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextRunMeasure {
+    /// Distinct baselines, at least 1.
+    pub lines: u32,
+    pub width: u32,
+    /// From the first line's top: `(lines - 1)` line advances plus the tallest line's height.
+    pub height: u32,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NumericGlyphSet {
     pub id: String,
@@ -393,6 +403,58 @@ impl TextPackage {
             self.find_glyph(atlas_index, glyph_id)
         })
         .map_err(|error| ValidationError::new(error.to_string()))
+    }
+
+    /// Measures a run line by line. A line is the glyphs sharing a baseline, `y + bearing_y`; the
+    /// bake writes one baseline per line (ADR-010). A run on one baseline measures exactly as
+    /// [`measure_run_bounds`](Self::measure_run_bounds).
+    pub fn measure_run(&self, run: &CompiledTextRun) -> TrustScResult<TextRunMeasure> {
+        let bounds = self.measure_run_bounds(run)?;
+        let overflow = || ValidationError::new("text run measure overflows");
+
+        // (baseline, glyph, atlas glyph)
+        let mut placed = Vec::with_capacity(run.glyphs.len());
+        for glyph in &run.glyphs {
+            let atlas = self
+                .find_glyph(glyph.atlas_index, glyph.glyph_id)
+                .ok_or_else(|| ValidationError::new("text run names an unknown glyph"))?;
+            let baseline = glyph
+                .y
+                .checked_add(i32::from(atlas.bearing_y))
+                .ok_or_else(overflow)?;
+            placed.push((i64::from(baseline), glyph, atlas));
+        }
+        let lines: Vec<_> = placed.chunk_by(|left, right| left.0 == right.0).collect();
+        if lines.len() <= 1 {
+            return Ok(TextRunMeasure {
+                lines: 1,
+                width: bounds.width(),
+                height: bounds.height(),
+            });
+        }
+
+        let (mut left, mut right, mut top, mut bottom) = (0i64, 0i64, 0i64, 0i64);
+        for (index, line) in lines.iter().enumerate() {
+            let mut pen = 0i64;
+            for (position, (baseline, glyph, atlas)) in line.iter().enumerate() {
+                left = left.min(i64::from(glyph.x));
+                right = right.max(i64::from(glyph.x) + i64::from(atlas.width));
+                top = top.min(i64::from(glyph.y) - baseline);
+                bottom = bottom.max(i64::from(glyph.y) + i64::from(atlas.height) - baseline);
+                // The last glyph of a broken line records the pen's return to zero instead of
+                // its own advance.
+                let returns = position + 1 == line.len() && index + 1 < lines.len();
+                pen += i64::from(if returns { atlas.advance_x } else { glyph.advance_x });
+            }
+            right = right.max(pen);
+        }
+        let baselines = lines.iter().map(|line| line[0].0);
+        let span = baselines.clone().max().unwrap_or(0) - baselines.min().unwrap_or(0);
+        Ok(TextRunMeasure {
+            lines: u32::try_from(lines.len()).map_err(|_| overflow())?,
+            width: u32::try_from(right - left).map_err(|_| overflow())?,
+            height: u32::try_from(span + bottom - top).map_err(|_| overflow())?,
+        })
     }
 }
 

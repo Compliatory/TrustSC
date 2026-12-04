@@ -63,3 +63,37 @@ canonical screen package and therefore of its digest:
 
 Re-baking a package changes its digest, so every screen compiled against it must be re-baked; the
 screen verify step and `MeduiScreen::compile` fail until it is.
+
+## Amendment 2026-12-04: multi-line static text, broken at bake time (#109)
+
+A string may occupy several lines. Nothing wraps on the device and `.medui` gains no syntax: the
+text recipe names the strings to break, and a `Label`'s box holds the baked run.
+
+```toml
+[wrap]
+lineAdvance = 20      # pixels between baselines, 1..=1024
+keys = ["STR-NOTICE"] # approved string ids; a key covers every locale of that id
+maxWidths = [440]     # one line width in pixels per key, 1..=32767
+```
+
+- **Break rule** (`trustsc_text_authoring::break_lines`, ported from MduX `breakLines`): a break is
+  allowed after a run of U+0020, and after `-` when it does not start its word and the next scalar
+  is an ASCII alphanumeric or at least U+00C0 other than U+00D7 and U+00F7. Lines are filled
+  greedily and their trailing spaces are not drawn. A line is as wide as the pen advance or the
+  right edge of the ink, whichever is larger, less any ink left of the origin. MduX takes the
+  larger of the advance and the ink span; the two differ only when a glyph overhangs, where this
+  form is what the compiler's budget measures.
+- **Refusals**: `WrapMalformed` (bad table, unknown or repeated key, out-of-range value, leading
+  space, or a key used as a numeric template affix), `WrapWordTooWide` (a word is never split,
+  truncated or ellipsised), `WrapRunTooTall` (a line offset outside the record's `i32`).
+- **Package**: the format and the runtime are unchanged. Line `k` glyphs carry `k * lineAdvance`
+  in `y`, and `x` restarts at the origin. The record has no line break, so the `advance_x` of the
+  last glyph of each line but the last returns the pen to zero (it is zero or negative). The
+  advances of a run therefore still sum to where its pen ends. A reader that wants the width of an
+  inner line uses the atlas advance of its last glyph.
+- **Budget**: `TextPackage::measure_run` counts the distinct baselines (`y + bearing_y`) and takes
+  the widest line and `(lines - 1) * lineAdvance` plus the line height. The compiler requires both
+  to fit the box in every approved locale; otherwise `MEDUI-E050`.
+- **Verification**: the ink coverage band of `text_presence` assumed one line filling the box. It
+  now divides the height by the number of lines. One-line text is banded as before.
+

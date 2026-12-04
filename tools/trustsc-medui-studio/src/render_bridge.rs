@@ -340,7 +340,10 @@ mod tests {
             }
         );
 
-        assert_eq!(bridged.nodes.len(), 2);
+        assert_eq!(bridged.nodes.len(), 3);
+        let notice = &bridged.nodes[2];
+        assert_eq!(notice.id, "notice");
+        assert_eq!(notice.bounds, Rect { x: 24, y: 384, width: 752, height: 64 });
 
         let critical_button = &bridged.nodes[0];
         assert_eq!(critical_button.id, "hello-world-label");
