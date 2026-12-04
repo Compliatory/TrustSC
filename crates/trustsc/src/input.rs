@@ -242,13 +242,15 @@ pub enum InputEvent {
 
 /// The bounded platform event queue (ADR-027 §2), allocated once. A push into a full queue drops
 /// the newest event, counts it (saturating) and marks the batch as overflowed. A pointer `Move`
-/// following a queued `Move` replaces it.
+/// following a queued `Move` replaces it. A dropped surface focus `Leave` is still remembered and
+/// applied after the accepted events: a field must not stay focused behind the operator's back.
 #[derive(Clone, Debug)]
 pub struct InputQueue {
     events: Vec<InputEvent>,
     capacity: usize,
     dropped: u32,
     overflowed: bool,
+    surface_left: bool,
 }
 
 impl InputQueue {
@@ -264,6 +266,7 @@ impl InputQueue {
             capacity,
             dropped: 0,
             overflowed: false,
+            surface_left: false,
         }
     }
 
@@ -289,6 +292,13 @@ impl InputQueue {
         if self.events.len() == self.capacity {
             self.dropped = self.dropped.saturating_add(1);
             self.overflowed = true;
+            self.surface_left |= matches!(
+                event,
+                InputEvent::Focus {
+                    kind: FocusKind::Leave,
+                    node: None
+                }
+            );
             return false;
         }
         self.events.push(event);
@@ -524,7 +534,7 @@ impl InputResolver {
     }
 
     /// Consumes the whole queued batch in order. One platform event yields at most two widget
-    /// events. An overflowed batch emits no activation and ends unarmed; its focus changes and
+    /// events, plus one if a surface focus `Leave` was dropped. An overflowed batch emits no activation and ends unarmed; its focus changes and
     /// edits still apply.
     pub fn resolve(
         &mut self,
@@ -551,11 +561,7 @@ impl InputResolver {
                 } => {}
                 InputEvent::Text(character) => self.typed(character, fields, &mut emit),
                 InputEvent::Focus { kind, node } => match (kind, node) {
-                    (FocusKind::Leave, None) => {
-                        self.pointer = None;
-                        self.latch.cancel();
-                        self.blur(&mut emit);
-                    }
+                    (FocusKind::Leave, None) => self.leave_surface(&mut emit),
                     (FocusKind::Leave, Some(id)) => {
                         if self.latch.armed() == Some(id) {
                             self.latch.cancel();
@@ -573,11 +579,21 @@ impl InputResolver {
                 },
             }
         }
+        // Everything accepted came before the dropped `Leave`.
+        if std::mem::take(&mut queue.surface_left) {
+            self.leave_surface(&mut emit);
+        }
         if suppressed {
             self.latch.cancel();
         }
         // The application applies the batch next, and its echo is authoritative again.
         self.pending.clear();
+    }
+
+    fn leave_surface(&mut self, emit: &mut impl FnMut(Resolution)) {
+        self.pointer = None;
+        self.latch.cancel();
+        self.blur(emit);
     }
 
     /// Records the predicted length of the focused source after an edit.
@@ -1590,6 +1606,20 @@ mod tests {
             character: '1',
         }));
         assert_eq!(results, expected);
+    }
+
+    #[test]
+    fn a_focus_loss_dropped_by_a_full_queue_still_blurs() {
+        let mut session = Session::new(two_inputs());
+        session.queue = InputQueue::with_capacity(1);
+        let mut expected = focused("A", 0).to_vec();
+        expected.push(BLURRED);
+        assert_eq!(session.run(&[down(2, 2), SURFACE_LEAVE]), expected);
+        assert_eq!(session.resolver.focused_node(), None);
+        assert_eq!(session.run(&[InputEvent::Text('1')]), []);
+        // It applies once.
+        session.run(&[down(2, 2)]);
+        assert_eq!(session.resolver.focused_node(), Some("first"));
     }
 
     #[test]

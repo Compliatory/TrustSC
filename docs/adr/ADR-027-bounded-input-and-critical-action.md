@@ -86,7 +86,9 @@ the field cannot accept (§6) produces no `CharTyped`.
 
 Platform events enter a queue of caller-chosen capacity, `DEFAULT_FRAME_EVENT_CAPACITY` (64) by
 default, allocated once. A push into a full queue drops the **newest** event and increments a
-saturating drop counter, as `FrameEvents` does today.
+saturating drop counter, as `FrameEvents` does today. One exception to its effect: a dropped surface
+focus `Leave` is still applied, after the accepted events, so that no field stays focused after the
+window lost focus; `FrameEvents` has one slot more for it.
 
 New: an overflow **cancels the pending press**, and **no activation is emitted for the whole
 batch** that overflowed, including a `Down`/`Up` pair queued before the drop and consumed after it.

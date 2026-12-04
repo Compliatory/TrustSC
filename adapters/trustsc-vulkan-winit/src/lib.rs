@@ -604,8 +604,9 @@ fn run_windowed(
 
     let mut interaction = InteractionState::new();
     let mut resolver = InputResolver::new();
-    // Twice the platform queue: one platform event yields at most two widget events.
-    let mut events = FrameEvents::with_capacity(2 * DEFAULT_FRAME_EVENT_CAPACITY);
+    // Twice the platform queue, as one platform event yields at most two widget events, plus one
+    // for a focus loss the queue had to drop.
+    let mut events = FrameEvents::with_capacity(2 * DEFAULT_FRAME_EVENT_CAPACITY + 1);
     let size = window.inner_size();
     remap_surface(&mut interaction, (size.width, size.height), (width, height));
 
