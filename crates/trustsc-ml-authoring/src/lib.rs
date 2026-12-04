@@ -517,7 +517,12 @@ mod tests {
     #[test]
     fn a_compiled_package_is_accepted_by_the_classifier() {
         let package = compile_model_package(mlp_input()).expect("compile should succeed");
-        trustsc_ml_runtime::Classifier1D::<8, 2>::new(&package).expect("digest and self-test");
+        // Just compiled, so it has no approved digest to be held to.
+        let itself = trustsc_ml_runtime::ModelApproval {
+            sha256: package.content_sha256(),
+        };
+        trustsc_ml_runtime::Classifier1D::<8, 2>::new(&package, itself)
+            .expect("digest and self-test");
     }
 
     #[test]
