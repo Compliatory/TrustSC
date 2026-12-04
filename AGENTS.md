@@ -54,6 +54,7 @@ cargo run -p class_c_monitor            # NeuroSense 500 demo (ML inference + wa
 cargo build --locked --workspace
 cargo test --locked --quiet
 cargo build --locked -p trustsc-text-static -p trustsc-ml-static -p trustsc-draw --target thumbv7em-none-eabi  # needs: rustup target add
+cargo test --locked --release -p trustsc-draw           # pinned vertex bits, optimised build
 cargo run --locked -q -p trustsc-docs-lint -- check
 cargo run --locked -q -p trustsc-font-baker -- verify tools/trustsc-font-baker/fixtures/roboto-demo.toml generated/fonts/roboto-regular-16px/package.json generated/fonts/roboto-regular-16px/report.json
 cargo run --locked -q -p trustsc-font-baker -- verify tools/trustsc-font-baker/fixtures/roboto-display-48px.toml generated/fonts/roboto-display-48px/package.json generated/fonts/roboto-display-48px/report.json

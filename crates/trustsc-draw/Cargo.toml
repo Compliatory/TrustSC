@@ -4,3 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+
+# The crate itself has no dependency (ADR-028 §1); this one only hashes vertex bytes in tests.
+[dev-dependencies]
+trustsc-ui-verify = { path = "../trustsc-ui-verify" }

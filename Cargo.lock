@@ -1847,6 +1847,9 @@ dependencies = [
 [[package]]
 name = "trustsc-draw"
 version = "0.1.0"
+dependencies = [
+ "trustsc-ui-verify",
+]
 
 [[package]]
 name = "trustsc-font-baker"

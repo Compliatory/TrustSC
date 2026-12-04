@@ -73,6 +73,9 @@ jobs:
           MEDUI_CONFORMANCE_DIR: ${{ github.workspace }}/.medui-conformance
         run: cargo test --locked --quiet
 
+      - name: Check the pinned draw vertex bits in release too (ADR-028)
+        run: cargo test --locked --release -p trustsc-draw
+
       - name: Lint regulatory citations and Justification blocks (ADR-020)
         run: cargo run --locked -q -p trustsc-docs-lint -- check
 

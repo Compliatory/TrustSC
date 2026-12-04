@@ -2,7 +2,8 @@
 //!
 //! The caller owns the storage, whose slice lengths are the capacity, so the list never allocates.
 //! Every `add_*` appends a whole primitive or fails with a typed [`DrawError`] and writes nothing.
-//! The renderer does not consume the list yet.
+//! The renderer does not consume the list yet. Curved shapes are triangles in the solid mode,
+//! computed with the crate's own arithmetic so that their vertices are the same on every target.
 //!
 //! A primitive extends the last command when mode, texture, clip and colour of the run are the
 //! same; otherwise it is charged a new one. Commands are never reordered, so paint order is
@@ -11,8 +12,13 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod shapes;
+mod trig;
+
 use core::fmt;
 use core::ops::Add;
+
+pub use shapes::{BORDER_COST, CORNER_SEGMENTS, ROUNDED_RECT_COST};
 
 /// A rectangle in pixels of the authored surface, origin top-left.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
