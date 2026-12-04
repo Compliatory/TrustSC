@@ -58,7 +58,8 @@ architectural interfaces described in [`SAD.md`](SAD.md).
   solid rounded rectangles, borders, lines, arcs and rings with its own cosine, sine and square
   root, so that their vertices do not depend on a platform maths library. A clip, which only
   narrows and keeps the one in force when refused, and a constant per-primitive opacity are applied
-  where primitives are appended; the adapter does not consume it yet
+  where primitives are appended; the adapter draws panels and interactive chrome from two such
+  lists, whose worst case `trustsc::screen_draw_cost` states and the adapter checks at bind
   ([ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)).
 
 ### Unit: `trustsc` (facade)

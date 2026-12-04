@@ -10,6 +10,7 @@ test-support = []
 [dependencies]
 arrayvec = "0.7"
 trustsc-core = { path = "../trustsc-core" }
+trustsc-draw = { path = "../trustsc-draw" }
 trustsc-governance = { path = "../trustsc-governance" }
 trustsc-image-schema = { path = "../trustsc-image-schema" }
 trustsc-ml-authoring = { path = "../trustsc-ml-authoring" }

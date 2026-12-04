@@ -4,9 +4,10 @@
 
 Accepted
 
-> 2026-12-04: [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed) would
-> have this adapter consume a governed draw list instead of deriving geometry itself. Not yet
-> implemented.
+> 2026-12-04: [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed)
+> has this adapter consume a governed draw list instead of deriving geometry itself. Implemented
+> for the solid chrome ([#101](https://github.com/Compliatory/TrustSC/issues/101)); text, images,
+> the signal trace and the waterfall keep their own paths.
 
 ## Context
 

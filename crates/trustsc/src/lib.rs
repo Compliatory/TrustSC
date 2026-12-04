@@ -4,6 +4,7 @@
 #[cfg(test)]
 extern crate self as trustsc;
 
+pub mod draw_budget;
 pub mod input;
 pub mod realtime;
 pub mod screen_text;
@@ -48,6 +49,7 @@ pub use trustsc_ml_schema::{
     InputSpec as MlInputSpec, Layer as MlLayer, ModelPackage, OutputSpec as MlOutputSpec,
     Tensor as MlTensor,
 };
+pub use draw_budget::{DrawBudgetError, ScreenDrawCost, SolidList, screen_draw_cost};
 pub use input::{
     ActionTrace, AppDirective, trigger_halt_nodes, CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FocusKind, FrameEvents, InputEvent, InputQueue,
     EditOp, EditRefusal, FieldBounds, ScalarRange, ScalarSet,

@@ -7,8 +7,8 @@ Proposed.
 The change that added this record changed no code. It is delivered by
 [#97](https://github.com/Compliatory/TrustSC/issues/97) to
 [#101](https://github.com/Compliatory/TrustSC/issues/101), under
-[#95](https://github.com/Compliatory/TrustSC/issues/95). Until then the renderer behaves as the
-Context section describes.
+[#95](https://github.com/Compliatory/TrustSC/issues/95). The Context section describes the renderer
+as it was before that work.
 
 Delivered so far, by #97: the crate, the list with its three quad primitives (§1, §2), `PrimitiveCost`
 and `QUAD_COST` (§3) and the command merging rule.
@@ -32,8 +32,18 @@ and out-of-range ones included: acceptance, vertex bits and indices were identic
 
 Delivered by [#100](https://github.com/Compliatory/TrustSC/issues/100): the clip and the constant
 opacity of §7, with `EmptyClip` and `UnsupportedOpacity`. Both are applied at the one place every
-primitive is appended through, so none can omit them. The scaling of a command's clip to the
-swapchain is the adapter's, still to come.
+primitive is appended through, so none can omit them.
+
+Delivered by [#101](https://github.com/Compliatory/TrustSC/issues/101): the adapter's consumption
+(§2), the two solid lists and their bind-time check (§3), the scissor of §7 and the pixel tests of
+§9. The cost function is `trustsc::screen_draw_cost`; each list's buffers are sized from it and a
+screen above 4096 vertices, 6144 indices or 1024 commands in a list is refused with
+`DrawBudgetError`. Only panels, button faces, input fields and the caret go through a list; text,
+images, the signal trace and the waterfall keep their own paths, so no production content uses the
+coverage or sampled mode or sets a clip yet. The adapter does not draw faces whose bounds have no
+area, which painted nothing before. On lavapipe, the verification output and manual captures of
+both examples, and a dump of every theme colour, tint and byte level through both lists, were
+byte-identical before and after.
 
 It extends [ADR-012](ADR-012-presentation-adapter-crates-and-shader-artifacts.md) (what crosses the
 adapter boundary) and [ADR-013](ADR-013-host-preview-and-bounded-realtime-contract.md) (the bounded
@@ -253,9 +263,9 @@ component that needs a larger curve must state the departure it accepts or obtai
 
 | ID | Hazardous situation | Control | Status |
 |---|---|---|---|
-| HAZ-DRAW-001 | A draw budget overflow drops part of a screen, so a value or control is missing | Per-list cost check at bind (§3); all-or-nothing primitives; an error fails the frame | Partly implemented: all-or-nothing primitives (#97, #98, #99); the rest planned (#101) |
-| HAZ-DRAW-002 | A vertex differs between toolchains or targets, so the deployed frame differs from the verified one | Own arithmetic, no platform trigonometry, no FMA, pinned vertex bits (§5) | Partly implemented: every tessellated primitive (#98, #99); the adapter's conversion is planned (#101) |
-| HAZ-DRAW-003 | A clip fails open, so content meant to be hidden covers other information | Clips only narrow; `EmptyClip` keeps the previous clip; the refused content is not drawn (§7) | Partly implemented: the list's clip (#100); the adapter's scissor is planned (#101) |
+| HAZ-DRAW-001 | A draw budget overflow drops part of a screen, so a value or control is missing | Per-list cost check at bind (§3); all-or-nothing primitives; an error fails the frame | Implemented for the solid lists: all-or-nothing primitives (#97, #98, #99), bind check and failed frame (#101) |
+| HAZ-DRAW-002 | A vertex differs between toolchains or targets, so the deployed frame differs from the verified one | Own arithmetic, no platform trigonometry, no FMA, pinned vertex bits (§5) | Implemented: every tessellated primitive (#98, #99) and the adapter's conversion (#101); host targets only |
+| HAZ-DRAW-003 | A clip fails open, so content meant to be hidden covers other information | Clips only narrow; `EmptyClip` keeps the previous clip; the refused content is not drawn (§7) | Implemented: the list's clip (#100) and the adapter's scissor (#101); skipping refused content rests on the caller |
 | HAZ-DRAW-004 | An aliased thin curve or diagonal is hard to read | None here: each component evaluates its minimum stroke | Open |
 
 Severity, probability and acceptability are the device manufacturer's to estimate. The

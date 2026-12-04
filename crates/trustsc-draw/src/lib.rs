@@ -2,7 +2,7 @@
 //!
 //! The caller owns the storage, whose slice lengths are the capacity, so the list never allocates.
 //! Every `add_*` appends a whole primitive or fails with a typed [`DrawError`] and writes nothing.
-//! The renderer does not consume the list yet. Curved shapes are triangles in the solid mode,
+//! `trustsc-vulkan-winit` draws it. Curved shapes are triangles in the solid mode,
 //! computed with the crate's own arithmetic so that their vertices are the same on every target.
 //!
 //! A primitive extends the last command when mode, texture, clip and colour of the run are the

@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 trustsc = { path = "../../crates/trustsc" }
+trustsc-draw = { path = "../../crates/trustsc-draw" }
 trustsc-ui-verify = { path = "../../crates/trustsc-ui-verify" }
 ash = { version = "0.38", default-features = false, features = ["loaded"] }
 ash-window = "0.13"

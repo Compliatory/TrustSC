@@ -49,20 +49,27 @@ deterministic, allocation-free inference latency and the fail-closed self-test a
   content echoed at run time, which the glyph-set and capacity bounds address. Severity,
   probability and acceptability are the device manufacturer's to estimate.
 
-### Hazardous situations: drawing through the governed draw list (planned)
+### Hazardous situations: drawing through the governed draw list
 
 [ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed) §10
 registers them: part of a screen dropped by a draw budget overflow (HAZ-DRAW-001), a vertex that
 differs between targets (HAZ-DRAW-002), a clip that fails open (HAZ-DRAW-003) and an aliased thin
-stroke that is hard to read (HAZ-DRAW-004). For HAZ-DRAW-001 one control exists:
-`crates/trustsc-draw` records a primitive whole or not at all (verified by its tests); the budget
-check at bind and the failing of the frame are not implemented. For HAZ-DRAW-002 the rounded
-rectangle, border, line, arc and ring are computed with the crate's own arithmetic and their vertex
-bits are pinned by tests run in debug and release on the CI host; no other target is exercised, and
-the conversion the adapter will make is not implemented. For HAZ-DRAW-003 the list's clip
-only narrows, and a refused clip leaves the one in force (verified by its tests); it cannot stop a
-caller that ignores the refusal from drawing under that clip, and the adapter's scissor is not
-implemented. HAZ-DRAW-004 is open. The renderer does not consume the list yet. See
+stroke that is hard to read (HAZ-DRAW-004). The renderer draws panels and interactive chrome from
+the list; text, images, the signal trace and the waterfall are outside these controls.
+
+For HAZ-DRAW-001, `crates/trustsc-draw` records a primitive whole or not at all, the adapter refuses
+at bind a screen whose worst case does not fit, and a refused primitive or upload fails the frame
+before anything is submitted. For HAZ-DRAW-002 the curved and slanted primitives are computed with
+the crate's own arithmetic, their vertex bits are pinned by tests run in debug and release on the CI
+host, and pixel tests compare what the adapter draws with the ideal shapes on a software rasteriser;
+no other target is exercised. For HAZ-DRAW-003 the list's clip only narrows, a refused clip leaves
+the one in force, and the adapter gives each command its own scissor, empty for a clip outside the
+surface. It cannot stop a caller that ignores the refusal from drawing under the previous clip.
+HAZ-DRAW-004 is open.
+
+Verification: `crates/trustsc-draw/tests/`, `crates/trustsc/src/draw_budget.rs`,
+`adapters/trustsc-vulkan-winit/src/draw_list.rs` and
+`adapters/trustsc-vulkan-winit/src/primitive_pixel_tests.rs`. See
 `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
 ## 3. Risk evaluation

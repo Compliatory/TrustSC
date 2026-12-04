@@ -109,11 +109,11 @@
           ]
         },
         "AC-03": {
-          "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
+          "status": "partial",
+          "note": "Its face quad is costed by screen_draw_cost and checked at bind; its label text is not, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
+          "evidence": [
+            "crates/trustsc/src/draw_budget.rs"
           ]
         },
         "AC-04": {
@@ -164,7 +164,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -212,11 +212,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
-          ]
+          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
         },
         "AC-04": {
           "status": "met",
@@ -259,7 +256,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/realtime.rs"
@@ -307,11 +304,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
-          ]
+          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
         },
         "AC-04": {
           "status": "met",
@@ -355,7 +349,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/realtime.rs"
@@ -403,11 +397,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
-          ]
+          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
         },
         "AC-04": {
           "status": "met",
@@ -450,7 +441,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/screen_text.rs",
@@ -499,11 +490,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
-          ]
+          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
         },
         "AC-04": {
           "status": "met",
@@ -551,7 +539,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/realtime.rs"
@@ -599,11 +587,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
-          ]
+          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
         },
         "AC-04": {
           "status": "met",
@@ -651,7 +636,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/realtime.rs"
@@ -699,11 +684,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
-          ]
+          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
         },
         "AC-04": {
           "status": "met",
@@ -750,7 +732,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/realtime.rs",
@@ -799,11 +781,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
-          ]
+          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64"
         },
         "AC-04": {
           "status": "met",
@@ -844,7 +823,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/realtime.rs"
@@ -891,11 +870,11 @@
           ]
         },
         "AC-03": {
-          "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
+          "status": "partial",
+          "note": "Its face quad is costed by screen_draw_cost and checked at bind; its label text is not, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
+          "evidence": [
+            "crates/trustsc/src/draw_budget.rs"
           ]
         },
         "AC-04": {
@@ -948,7 +927,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "tools/trustsc-alloc-check/tests/screen_text.rs",
@@ -996,11 +975,11 @@
           ]
         },
         "AC-03": {
-          "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
+          "status": "partial",
+          "note": "Its field and the caret are costed by screen_draw_cost and checked at bind; its echoed text is not, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
+          "evidence": [
+            "crates/trustsc/src/draw_budget.rs"
           ]
         },
         "AC-04": {
@@ -1054,7 +1033,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc/src/realtime.rs",
@@ -1102,11 +1081,11 @@
           ]
         },
         "AC-03": {
-          "status": "unmet",
-          "note": "No cost function and no screen budget check.",
-          "closedBy": [
-            "#97",
-            "#101"
+          "status": "partial",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its children are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
+          "closedBy": "#64",
+          "evidence": [
+            "crates/trustsc/src/draw_budget.rs"
           ]
         },
         "AC-04": {
@@ -1148,7 +1127,7 @@
           "closedBy": [
             "#75",
             "#86",
-            "#101"
+            "#64"
           ],
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"

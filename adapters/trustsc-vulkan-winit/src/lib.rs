@@ -13,8 +13,11 @@
 //! # }
 //! ```
 
+mod draw_list;
 mod manual_capture;
 mod offscreen;
+#[cfg(test)]
+mod primitive_pixel_tests;
 mod renderer;
 mod verify;
 

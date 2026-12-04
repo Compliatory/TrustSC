@@ -71,6 +71,8 @@ jobs:
       - name: Run test suite
         env:
           MEDUI_CONFORMANCE_DIR: ${{ github.workspace }}/.medui-conformance
+          # lavapipe is installed above: the pixel tests (ADR-028 §9) must run, not skip.
+          TRUSTSC_REQUIRE_VULKAN: "1"
         run: cargo test --locked --quiet
 
       - name: Check the pinned draw vertex bits in release too (ADR-028)
