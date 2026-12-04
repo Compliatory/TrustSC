@@ -1,7 +1,8 @@
-//! The application-to-frame mailbox on the Class C monitor screen: accepted values, full rings
-//! included, must not touch the heap after construction.
+//! The application-to-frame mailbox on the Class C monitor screen: writes, accepted (full rings
+//! included) or refused, must not touch the heap after construction.
 
-use trustsc::realtime::{FrameInputs, ScreenBindings};
+use trustsc::EditRefusal;
+use trustsc::realtime::{FrameInputRefusal, FrameInputs, ScreenBindings};
 
 mod support;
 use support::allocations_during;
@@ -47,17 +48,42 @@ fn pushing_into_full_rings_and_echoing_values_allocates_nothing() {
     assert_eq!(allocations, 0);
 }
 
+/// One refusal per variant. The comparisons are inside the measurement, so building, returning
+/// and dropping each refusal is counted.
 #[test]
-#[ignore = "a refusal builds its message on the heap: #148"]
 fn refused_values_allocate_nothing() {
+    use FrameInputRefusal as Refusal;
+
     let mut frame = frame_inputs();
+    frame.set_text("PATIENT_ID", "A").unwrap();
 
     let (allocations, ()) = allocations_during(|| {
-        assert!(frame.set_number("UNKNOWN", 1).is_err());
-        assert!(frame.set_status("MONITOR_STATUS", u8::MAX).is_err());
-        assert!(frame.push_row("EEG_DSA", &[0.0]).is_err());
-        assert!(frame.push_sample("UNKNOWN", 0.0).is_err());
-        assert!(frame.set_text("PATIENT_ID", "ABCDEFGHIJKLMNOPQ").is_err());
+        assert_eq!(frame.set_number("UNKNOWN", 1), Err(Refusal::UnknownNumericSource));
+        assert_eq!(frame.set_status("UNKNOWN", 0), Err(Refusal::UnknownStatusSource));
+        assert!(matches!(
+            frame.set_status("MONITOR_STATUS", u8::MAX),
+            Err(Refusal::StateOutOfRange { index: u8::MAX, .. })
+        ));
+        assert_eq!(frame.push_row("UNKNOWN", &[0.0]), Err(Refusal::UnknownStreamSource));
+        assert!(matches!(
+            frame.push_row("EEG_DSA", &[0.0]),
+            Err(Refusal::RowWidth { length: 1, .. })
+        ));
+        assert_eq!(frame.push_sample("UNKNOWN", 0.0), Err(Refusal::UnknownTraceSource));
+        assert_eq!(frame.set_text("UNKNOWN", "A"), Err(Refusal::UnknownTextSource));
+        assert!(matches!(
+            frame.set_text("PATIENT_ID", "ABCDEFGHIJKLMNOPQ"),
+            Err(Refusal::TextTooLong { max_length: 16, length: 17, .. })
+        ));
+        assert!(matches!(
+            frame.set_text("PATIENT_ID", "B\u{c9}"),
+            Err(Refusal::TextScalar {
+                scalar: '\u{c9}',
+                refusal: EditRefusal::ScalarNotInFont,
+                ..
+            })
+        ));
+        assert_eq!(frame.text("PATIENT_ID"), Some("A"));
     });
     assert_eq!(allocations, 0);
 }

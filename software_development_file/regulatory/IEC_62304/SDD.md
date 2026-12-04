@@ -113,7 +113,7 @@ verification evidence exists for the unimplemented ones, and none is an entry of
 | REQ-TSC-INPUT-005 | Text editing is scalar-indexed, bounded by length, font repertoire and node set, with no partial change. | #85 (implemented; unit tests in `crates/trustsc/src/input.rs` and `crates/trustsc/src/realtime.rs`, allocation check in `tools/trustsc-alloc-check`) |
 | REQ-TSC-INPUT-006 | Input is resolved and applied before one snapshot is bound, rendered and captured. | #83 (implemented in the windowed event loop; no automated test of the loop) |
 | REQ-TSC-INPUT-007 | A critical activation is returned to the host with node, requirement, event and sequence; the toolkit executes no device action. | #84 (implemented; unit tests in `crates/trustsc/src/input.rs`, `crates/trustsc/src/verify_scenario.rs` and `adapters/trustsc-vulkan-winit`; the windowed loop's stop is not exercised by an automated test) |
-| REQ-TSC-INPUT-008 | The input path allocates nothing after construction. | #86 (implemented for the governed path; allocation checks in `tools/trustsc-alloc-check`; refused `FrameInputs` writes still allocate, #148; renderer and event loop not covered) |
+| REQ-TSC-INPUT-008 | The input path allocates nothing after construction. | #86 (implemented for the governed path; allocation checks in `tools/trustsc-alloc-check`; `FrameInputs` refusals included since #148; renderer and event loop not covered) |
 
 The policy for executing a critical action, auditing it and stopping the device in an orderly way
 belongs to the integrating manufacturer and is **open for domain review**. TrustSC records a
