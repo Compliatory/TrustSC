@@ -51,6 +51,13 @@ architectural interfaces described in [`SAD.md`](SAD.md).
   with the same golden self-test, the exponential being supplied by the platform
   ([ADR-017](../../../docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md), amendment of #94).
 
+### Unit: `trustsc-draw`
+- **Responsibility:** the `no_std`, dependency-free draw list: vertices, `u32` indices and draw
+  commands in storage the caller owns, a declared worst-case cost per primitive, and appends that
+  record a whole primitive or nothing. It holds solid, coverage and sampled quads; the adapter does
+  not consume it yet
+  ([ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)).
+
 ### Unit: `trustsc` (facade)
 - **Responsibility:** re-exports the above plus `FrameworkBuilder`/`Framework`,
   `screen_text::ScreenTextLayout`, the standard Roboto text package, the ML types, and the

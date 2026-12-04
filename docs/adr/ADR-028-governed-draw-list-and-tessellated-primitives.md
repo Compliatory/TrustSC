@@ -10,6 +10,10 @@ The change that added this record changed no code. It is delivered by
 [#95](https://github.com/Compliatory/TrustSC/issues/95). Until then the renderer behaves as the
 Context section describes.
 
+Delivered so far, by #97: the crate, the list with its three quad primitives (§1, §2), `PrimitiveCost`
+and `QUAD_COST` (§3) and the command merging rule. The clip of every command is none, and
+`EmptyClip` and `UnsupportedOpacity` are declared but not yet returned (§7).
+
 It extends [ADR-012](ADR-012-presentation-adapter-crates-and-shader-artifacts.md) (what crosses the
 adapter boundary) and [ADR-013](ADR-013-host-preview-and-bounded-realtime-contract.md) (the bounded
 per-frame path). Neither is withdrawn.
@@ -228,7 +232,7 @@ component that needs a larger curve must state the departure it accepts or obtai
 
 | ID | Hazardous situation | Control | Status |
 |---|---|---|---|
-| HAZ-DRAW-001 | A draw budget overflow drops part of a screen, so a value or control is missing | Per-list cost check at bind (§3); all-or-nothing primitives; an error fails the frame | Planned (#97, #101) |
+| HAZ-DRAW-001 | A draw budget overflow drops part of a screen, so a value or control is missing | Per-list cost check at bind (§3); all-or-nothing primitives; an error fails the frame | Partly implemented: all-or-nothing quads (#97); the rest planned (#101) |
 | HAZ-DRAW-002 | A vertex differs between toolchains or targets, so the deployed frame differs from the verified one | Own arithmetic, no platform trigonometry, no FMA, pinned vertex bits (§5) | Planned (#98, #99) |
 | HAZ-DRAW-003 | A clip fails open, so content meant to be hidden covers other information | Clips only narrow; `EmptyClip` keeps the previous clip; the refused content is not drawn (§7) | Planned (#100, #101) |
 | HAZ-DRAW-004 | An aliased thin curve or diagonal is hard to read | None here: each component evaluates its minimum stroke | Open |

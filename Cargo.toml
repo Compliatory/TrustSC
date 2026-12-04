@@ -2,6 +2,7 @@
 members = [
     "adapters/trustsc-vulkan-winit",
     "crates/trustsc-core",
+    "crates/trustsc-draw",
     "crates/trustsc-governance",
     "crates/trustsc-image-schema",
     "crates/trustsc-ml-authoring",
