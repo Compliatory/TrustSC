@@ -13,12 +13,15 @@
 #![forbid(unsafe_code)]
 
 mod shapes;
+mod sqrt;
 mod trig;
 
 use core::fmt;
 use core::ops::Add;
 
-pub use shapes::{BORDER_COST, CORNER_SEGMENTS, ROUNDED_RECT_COST};
+pub use shapes::{
+    ARC_COST, ARC_SEGMENTS_PER_TURN, BORDER_COST, CORNER_SEGMENTS, LINE_COST, ROUNDED_RECT_COST,
+};
 
 /// A rectangle in pixels of the authored surface, origin top-left.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

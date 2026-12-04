@@ -17,8 +17,8 @@ fn filling_a_draw_list_allocates_nothing() {
         w: 8,
         h: 8,
     };
-    let mut shape_vertices = [Vertex::default(); 109];
-    let mut shape_indices = [0; 324];
+    let mut shape_vertices = [Vertex::default(); 109 + 4 + 34 + 128];
+    let mut shape_indices = [0; 324 + 6 + 96 + 384];
     let mut shape_commands = [DrawCommand::default(); 1];
 
     let (allocations, ()) = allocations_during(|| {
@@ -46,6 +46,21 @@ fn filling_a_draw_list_allocates_nothing() {
             DrawList::new(&mut shape_vertices, &mut shape_indices, &mut shape_commands);
         shapes.add_rounded_rect(rect, 3, [1; 4]).unwrap();
         shapes.add_border(rect, 3, 1, [1; 4]).unwrap();
+        shapes
+            .add_line([0.0, 0.0], [8.0, 8.0], 1.0, [1; 4])
+            .unwrap();
+        shapes
+            .add_arc([8.0, 8.0], 8.0, 2.0, 0.0, 90.0, [1; 4])
+            .unwrap();
+        shapes.add_ring([8.0, 8.0], 8.0, 2.0, [1; 4]).unwrap();
+        assert_eq!(
+            shapes.add_line([0.0, 0.0], [0.0, 0.0], 1.0, [1; 4]),
+            Err(DrawError::DegenerateShape)
+        );
+        assert_eq!(
+            shapes.add_ring([8.0, 8.0], 8.0, 2.0, [1; 4]),
+            Err(DrawError::VertexBudgetExceeded)
+        );
         assert_eq!(
             shapes.add_border(rect, 3, 1, [1; 4]),
             Err(DrawError::VertexBudgetExceeded)
