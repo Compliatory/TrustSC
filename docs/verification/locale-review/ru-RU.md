@@ -2,7 +2,7 @@
 
 **Status: not reviewed.** The strings below are engineering placeholders. No native reader has reviewed them and they are not approved for clinical use.
 
-Read [the instructions](README.md) first. Fill in only the six review fields at the end of each entry.
+Read [the instructions](README.md) first. Fill in only the seven review fields at the end of each entry.
 
 ## Reviewer record
 
@@ -21,6 +21,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Notice under the hello_world viewport. At most 3 lines of 320 px each fit the 64 px box.
 - Safety relevance: High: the statement that the software must not be used clinically or for patient monitoring.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -37,6 +38,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Greeting used as a button label. In endoscope_monitor it stands in for the label of the emergency-halt button (a substitution recorded in docs/parity/evidence-comparison.md); do not judge it as halt wording.
 - Safety relevance: The button carries a safety-critical annotation; the wording itself is demonstration filler.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -54,6 +56,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Button that acknowledges the latched status. On NeuroSense 500 it sits directly under the patient identifier field. In endoscope_monitor it also stands in for the freeze button label and a fourth classifier state.
 - Safety relevance: High: operator action on an alert (REQ-NS-004).
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -70,6 +73,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Status indicator, state 1: shown live, without latching, while the patient is read as awake under anaesthesia monitoring. No scripted scenario reaches this state, so no screenshot shows it; judge it in the position of the two other states.
 - Safety relevance: High: monitor status (REQ-NS-003).
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -85,6 +89,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Caption above the unprocessed EEG waveform.
 - Safety relevance: Medium: tells the operator which signal the trace shows.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -101,6 +106,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Status indicator, state 2 (red). In the demonstration it is latched when burst suppression (a finding about the patient signal, not a device breakdown) is detected, until acknowledged.
 - Safety relevance: High: the most severe monitor status (REQ-NS-003).
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -117,6 +123,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Status indicator, state 0 (green): shown when the patient is not read as awake and no burst-suppression status is latched.
 - Safety relevance: High: monitor status (REQ-NS-003). Must be unmistakably different from the two other states.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -133,6 +140,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Caption above the patient identifier input field. In endoscope_monitor it stands in for the screen title.
 - Safety relevance: High: patient identification (REQ-NS-005); the caption carries a safety-critical annotation.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -148,6 +156,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Top bar title of NeuroSense 500. The product name stays as it is.
 - Safety relevance: Identifies the device and what it measures.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -164,6 +173,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: NeuroSense 500 — Руководство пользователя (демонстрация)
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -176,6 +186,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: ЧЕРНОВОЙ ПЕРЕВОД, НЕ ПРОВЕРЕННЫЙ НОСИТЕЛЕМ ЯЗЫКА, не для клинического применения (unreviewed engineering placeholder, not approved for clinical use). Это руководство иллюстрирует демонстрационное приложение NeuroSense 500 и создаётся из изображений, формируемых самим приложением. NeuroSense 500 — демонстрация с имитированными сигналами: это не медицинское изделие, и его нельзя применять на пациентах.
 - Safety relevance: High: says this is not a medical device. It opens with the unreviewed-placeholder warning, which is to be removed only once the whole sheet is accepted.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -188,6 +199,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Возможные состояния:
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -200,6 +212,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Экран мониторинга
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -212,6 +225,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Экран мониторинга при запуске, до получения какого-либо сигнала.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -224,6 +238,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Состояние системы, отображается постоянно.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -236,6 +251,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Индекс седации.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -248,6 +264,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Матрица спектральной плотности ЭЭГ, прокручиваемая во времени.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -260,6 +277,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Исходная кривая ЭЭГ.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -272,6 +290,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Дата и время.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -284,6 +303,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Ввод идентификатора пациента
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -296,6 +316,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Щёлкните по полю идентификатора или нажмите Tab и введите текст. Поле принимает не более 16 символов из утверждённого набора.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -308,6 +329,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Поле идентификатора пациента.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -320,6 +342,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Тревога подавления вспышек
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -332,6 +355,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: При обнаружении подавления вспышек состояние системы меняется и сохраняется, даже после окончания эпизода, пока оно не будет подтверждено.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -344,6 +368,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Удерживаемое состояние тревоги.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -356,6 +381,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Нажмите, чтобы подтвердить тревогу.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -368,6 +394,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: После подтверждения
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -380,6 +407,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Когда тревога подтверждена и эпизод окончен, состояние системы возвращается к норме.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -392,6 +420,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Состояние системы снова в норме.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:

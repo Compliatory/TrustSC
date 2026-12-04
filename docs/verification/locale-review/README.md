@@ -43,6 +43,7 @@ it (`magick screenshot.ppm screenshot.png`).
 | Field | Content |
 |---|---|
 | Verdict | `accept` or `reject` |
+| Reviewed source | the `en-US source` text you judged it against, copied exactly |
 | Reviewed text | the `Current` text you judged, copied exactly |
 | Proposed correction | required with `reject` |
 | Reviewer | your name |
@@ -72,10 +73,12 @@ hold no combining mark, and fit the box and line breaking given in the entry.
    (the recipe comment, the manual introduction, `CHANGELOG.md` under a new entry, ADR-004,
    build integration, the usability engineering and risk management files).
 
+If an en-US source changes later, an `accept` no longer covers the entry: judge it again.
+
 ## What is checked automatically
 
 `cargo test -p trustsc-medui-check --test locale_review` fails when a sheet and its sources differ:
 a missing or extra string, a changed source or current text, a changed line breaking, screen box or
-measured width. It also refuses an incomplete verdict, and an `accept` whose reviewed text is no
-longer the current one. It cannot tell whether a review is genuine or right, and the hand-written
+measured width. It also refuses an incomplete verdict, and an `accept` whose reviewed source or
+text is no longer the current one. It cannot tell whether a review is genuine or right, and the hand-written
 context and safety notes are not checked.

@@ -220,24 +220,40 @@ fn review_problem(fields: &[(String, String)]) -> Option<&'static str> {
         let value = found.next()?.1.trim();
         found.next().is_none().then_some(value)
     };
-    let (Some(verdict), Some(reviewed), Some(correction), Some(reviewer), Some(date), Some(_)) = (
+    let (
+        Some(verdict),
+        Some(source),
+        Some(reviewed),
+        Some(correction),
+        Some(reviewer),
+        Some(date),
+        Some(_),
+    ) = (
         get("Verdict"),
+        get("Reviewed source"),
         get("Reviewed text"),
         get("Proposed correction"),
         get("Reviewer"),
         get("Date"),
         get("Comment"),
-    ) else {
+    )
+    else {
         return Some("each review field must appear exactly once");
     };
     if verdict.is_empty() {
-        let blank = reviewed.is_empty() && reviewer.is_empty() && date.is_empty();
+        let blank =
+            source.is_empty() && reviewed.is_empty() && reviewer.is_empty() && date.is_empty();
         return (!blank).then_some("review fields are filled without a verdict");
     }
-    if reviewed.is_empty() || reviewer.is_empty() || !is_date(date) {
-        return Some("a verdict needs the reviewed text, a reviewer and a YYYY-MM-DD date");
+    if source.is_empty() || reviewed.is_empty() || reviewer.is_empty() || !is_date(date) {
+        return Some(
+            "a verdict needs the reviewed source and text, a reviewer and a YYYY-MM-DD date",
+        );
     }
     match verdict {
+        "accept" if get("en-US source") != Some(source) => {
+            Some("accepted source is not the current source: it must be reviewed again")
+        }
         "accept" if get("Current") != Some(reviewed) => {
             Some("accepted text is not the current text: it must be reviewed again")
         }
@@ -297,8 +313,13 @@ fn review_sheets_match_the_sources() {
 fn incomplete_or_outdated_verdicts_are_refused() {
     let entry = |verdict: &str, reviewed: &str, correction: &str, date: &str| {
         vec![
+            field("en-US source", "source"),
             field("Current", "new"),
             field("Verdict", verdict),
+            field(
+                "Reviewed source",
+                if verdict.is_empty() { "" } else { "source" },
+            ),
             field("Reviewed text", reviewed),
             field("Proposed correction", correction),
             field("Reviewer", if verdict.is_empty() { "" } else { "R" }),
@@ -324,4 +345,7 @@ fn incomplete_or_outdated_verdicts_are_refused() {
     ] {
         assert!(review_problem(&refused).is_some(), "{refused:?}");
     }
+    let mut changed_source = entry("accept", "new", "", "2000-01-02");
+    changed_source[0] = field("en-US source", "another source");
+    assert!(review_problem(&changed_source).is_some());
 }

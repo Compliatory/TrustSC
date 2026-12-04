@@ -2,7 +2,7 @@
 
 **Status: not reviewed.** The strings below are engineering placeholders. No native reader has reviewed them and they are not approved for clinical use.
 
-Read [the instructions](README.md) first. Fill in only the six review fields at the end of each entry.
+Read [the instructions](README.md) first. Fill in only the seven review fields at the end of each entry.
 
 ## Reviewer record
 
@@ -21,6 +21,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Notice under the hello_world viewport. At most 3 lines of 320 px each fit the 64 px box.
 - Safety relevance: High: the statement that the software must not be used clinically or for patient monitoring.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -37,6 +38,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Greeting used as a button label. In endoscope_monitor it stands in for the label of the emergency-halt button (a substitution recorded in docs/parity/evidence-comparison.md); do not judge it as halt wording.
 - Safety relevance: The button carries a safety-critical annotation; the wording itself is demonstration filler.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -54,6 +56,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Button that acknowledges the latched status. On NeuroSense 500 it sits directly under the patient identifier field. In endoscope_monitor it also stands in for the freeze button label and a fourth classifier state.
 - Safety relevance: High: operator action on an alert (REQ-NS-004).
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -70,6 +73,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Status indicator, state 1: shown live, without latching, while the patient is read as awake under anaesthesia monitoring. No scripted scenario reaches this state, so no screenshot shows it; judge it in the position of the two other states.
 - Safety relevance: High: monitor status (REQ-NS-003).
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -85,6 +89,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Caption above the unprocessed EEG waveform.
 - Safety relevance: Medium: tells the operator which signal the trace shows.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -101,6 +106,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Status indicator, state 2 (red). In the demonstration it is latched when burst suppression (a finding about the patient signal, not a device breakdown) is detected, until acknowledged.
 - Safety relevance: High: the most severe monitor status (REQ-NS-003).
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -117,6 +123,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Status indicator, state 0 (green): shown when the patient is not read as awake and no burst-suppression status is latched.
 - Safety relevance: High: monitor status (REQ-NS-003). Must be unmistakably different from the two other states.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -133,6 +140,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Caption above the patient identifier input field. In endoscope_monitor it stands in for the screen title.
 - Safety relevance: High: patient identification (REQ-NS-005); the caption carries a safety-critical annotation.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -148,6 +156,7 @@ Read [the instructions](README.md) first. Fill in only the six review fields at 
 - Context: Top bar title of NeuroSense 500. The product name stays as it is.
 - Safety relevance: Identifies the device and what it measures.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -164,6 +173,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: NeuroSense 500 — Hướng dẫn sử dụng (trình diễn)
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -176,6 +186,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: BẢN DỊCH TẠM, CHƯA ĐƯỢC NGƯỜI BẢN NGỮ RÀ SOÁT, không dùng cho mục đích lâm sàng (unreviewed engineering placeholder, not approved for clinical use). Hướng dẫn này minh họa ứng dụng trình diễn NeuroSense 500 và được tạo từ chính hình ảnh do ứng dụng kết xuất. NeuroSense 500 là bản trình diễn với tín hiệu mô phỏng: đây không phải thiết bị y tế và không được dùng cho bệnh nhân.
 - Safety relevance: High: says this is not a medical device. It opens with the unreviewed-placeholder warning, which is to be removed only once the whole sheet is accepted.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -188,6 +199,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Các trạng thái có thể có:
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -200,6 +212,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Màn hình theo dõi
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -212,6 +225,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Màn hình theo dõi khi khởi động, trước khi nhận được tín hiệu.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -224,6 +238,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Trạng thái hệ thống, luôn hiển thị.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -236,6 +251,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Chỉ số an thần.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -248,6 +264,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Ma trận phổ mật độ của EEG, cuộn theo thời gian.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -260,6 +277,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Dạng sóng EEG thô.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -272,6 +290,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Ngày và giờ.
 - Safety relevance: Descriptive.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -284,6 +303,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Nhập mã bệnh nhân
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -296,6 +316,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Nhấp vào ô mã, hoặc nhấn Tab, rồi gõ. Ô này nhận tối đa 16 ký tự thuộc bộ ký tự đã phê duyệt.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -308,6 +329,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Ô mã bệnh nhân.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -320,6 +342,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Cảnh báo ức chế bùng phát
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -332,6 +355,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Khi phát hiện ức chế bùng phát, trạng thái hệ thống thay đổi và được giữ nguyên, kể cả sau khi đợt đó đã kết thúc, cho đến khi được xác nhận.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -344,6 +368,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Trạng thái cảnh báo được giữ.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -356,6 +381,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Nhấn để xác nhận cảnh báo.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -368,6 +394,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Sau khi xác nhận
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -380,6 +407,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Khi cảnh báo đã được xác nhận và đợt đó đã kết thúc, trạng thái hệ thống trở lại bình thường.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
@@ -392,6 +420,7 @@ Host documentation, never drawn by the device: [the generated manual](../../../g
 - Current: Trạng thái hệ thống trở lại bình thường.
 - Safety relevance: Instructs the operator about status, acknowledgment or patient identification.
 - Verdict:
+- Reviewed source:
 - Reviewed text:
 - Proposed correction:
 - Reviewer:
