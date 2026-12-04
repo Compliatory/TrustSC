@@ -139,10 +139,10 @@ pub mod code {
         DUPLICATE_NODE_ID = "MEDUI-E014",
             "Two compiled nodes have the same id.",
             "Rename one of the nodes, remembering that a container background takes the id <container>-background.";
-        /// `MEDUI-E015` — a `Row` nests inside another `Row`.
+        /// `MEDUI-E015` — a `Row` nests inside another `Row`, at any depth.
         NESTED_ROW = "MEDUI-E015",
             "A Row is nested inside another Row.",
-            "Move the inner Row's children into the outer Row, or put a Column between the screen and the second Row.";
+            "Move the inner Row's children into the outer Row, or move the inner Row out so that no Row encloses it.";
         /// `MEDUI-E016` — a construct the language forbids in this position.
         FORBIDDEN_CONSTRUCT = "MEDUI-E016",
             "A construct is used where the language forbids it.",

@@ -714,7 +714,7 @@
     },
     {
       "code": "MEDUI-E015",
-      "fixHint": "Move the inner Row's children into the outer Row, or put a Column between the screen and the second Row.",
+      "fixHint": "Move the inner Row's children into the outer Row, or move the inner Row out so that no Row encloses it.",
       "severity": "error",
       "summary": "A Row is nested inside another Row."
     },
