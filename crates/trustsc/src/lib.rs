@@ -48,7 +48,10 @@ pub use trustsc_ml_schema::{
     InputSpec as MlInputSpec, Layer as MlLayer, ModelPackage, OutputSpec as MlOutputSpec,
     Tensor as MlTensor,
 };
-pub use input::{DEFAULT_FRAME_EVENT_CAPACITY, FrameEvents, TextInputModel, WidgetEvent};
+pub use input::{
+    CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FrameEvents, MAX_COORDINATE_SCALE,
+    SurfaceMapping, TextInputModel, WidgetEvent, normalize_surface_point,
+};
 pub use standard_images::{
     ACME_LOGO, ACME_LOGO_IMAGE_ID, StandardImageDefinition, default_image_packages,
 };

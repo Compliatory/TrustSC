@@ -4553,6 +4553,52 @@ fn extension_property_matches(
 mod tests {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/trustsc/test-support/approved.rs"));
     use super::*;
+
+    /// Hit testing and drawing agree at integer scales: the physical pixels that map into a
+    /// button are exactly those whose centre its quad covers over a full-extent viewport.
+    #[test]
+    fn pointer_mapping_hits_exactly_the_pixels_the_renderer_fills() {
+        let authored = (64_u32, 48_u32);
+        let bounds = trustsc::Rect { x: 5, y: 7, width: 11, height: 9 };
+        for scale in [1_u32, 2] {
+            let extent = (authored.0 * scale, authored.1 * scale);
+            let mut vertices = Vec::new();
+            push_flat_quad(
+                &mut vertices,
+                bounds,
+                [1.0; 4],
+                authored.0 as f32,
+                authored.1 as f32,
+            );
+            // Vulkan's viewport transform of the quad's extreme corners.
+            let edge = |axis: usize, size: u32, pick: fn(f32, f32) -> f32| {
+                let ndc = vertices
+                    .iter()
+                    .map(|vertex| vertex.position[axis])
+                    .reduce(pick)
+                    .unwrap();
+                (ndc + 1.0) * 0.5 * size as f32
+            };
+            let (left, right) = (edge(0, extent.0, f32::min), edge(0, extent.0, f32::max));
+            let (top, bottom) = (edge(1, extent.1, f32::min), edge(1, extent.1, f32::max));
+            let mapping = trustsc::SurfaceMapping::create(extent, authored).unwrap();
+            for y in 0..extent.1 {
+                for x in 0..extent.0 {
+                    let (centre_x, centre_y) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let filled = centre_x > left
+                        && centre_x < right
+                        && centre_y > top
+                        && centre_y < bottom;
+                    let point = mapping.normalize(i64::from(x), i64::from(y)).unwrap();
+                    assert_eq!(
+                        crate::rect_contains_point(&bounds, point),
+                        filled,
+                        "scale {scale}, physical ({x}, {y})"
+                    );
+                }
+            }
+        }
+    }
     use trustsc::{
         default_standard_text_package, CompiledNode, CompiledNodeKind, CompiledScreenPackage,
         CriticalButtonSpec, LayoutKind, LayoutSpec, Rect, SystemEvent,

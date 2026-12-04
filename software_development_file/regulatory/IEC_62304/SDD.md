@@ -77,16 +77,17 @@ exercises rendered UI output against compiled bounds
 
 ## 5. Prospective input requirements
 
-The requirements below are **proposed and not yet implemented**. They record what
+The requirements below are **proposed**, and not yet implemented unless the row says so. They
+record what
 [ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md) would require of the input
 path; the software today behaves as
-[ADR-015](../../../docs/adr/ADR-015-widget-organization-principles.md) describes. No verification
-evidence exists for them, and they are not entries of a `trustsc-governance` program.
+[ADR-015](../../../docs/adr/ADR-015-widget-organization-principles.md) describes elsewhere. No
+verification evidence exists for the unimplemented ones, and none is an entry of a `trustsc-governance` program.
 
 | Id | Proposed requirement | Delivered by |
 |---|---|---|
 | REQ-TSC-INPUT-001 | Platform input is a closed event vocabulary, queued with a fixed capacity; overflow drops the newest event, counts it and suppresses activation for that batch. | #83 |
-| REQ-TSC-INPUT-002 | Pointer coordinates are mapped once by integer floor arithmetic; an invalid or per-axis-different scale is refused. | #82 |
+| REQ-TSC-INPUT-002 | Pointer coordinates are mapped once by integer floor arithmetic; an invalid or per-axis-different scale is refused. | #82 (implemented; unit tests in `crates/trustsc/src/input.rs` and `adapters/trustsc-vulkan-winit`) |
 | REQ-TSC-INPUT-003 | A press resolves through every node in reverse paint order; an untraced critical control is refused. | #83 |
 | REQ-TSC-INPUT-004 | A control activates only on release over the armed target; the listed cancellation causes disarm it. | #83 |
 | REQ-TSC-INPUT-005 | Text editing is scalar-indexed, bounded by length, font repertoire and node set, with no partial change. | #85 |

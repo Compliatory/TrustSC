@@ -8,7 +8,7 @@ Accepted
 > must supply to enter the widget set and records the state of each existing one.
 
 > [ADR-027](ADR-027-bounded-input-and-critical-action.md) (Proposed) would amend the input behaviour of
-> §2, §4, §5 and §6. It is not implemented.
+> §2, §4, §5 and §6. Only its coordinate mapping and integer containment (§3) are implemented (#82).
 
 ## Context
 
