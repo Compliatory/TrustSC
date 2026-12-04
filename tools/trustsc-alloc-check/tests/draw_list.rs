@@ -39,6 +39,20 @@ fn filling_a_draw_list_allocates_nothing() {
                 Err(DrawError::DegenerateShape)
             );
             assert_eq!(list.used().commands, 3);
+            list.clip_to(rect).unwrap();
+            list.set_opacity(127);
+            assert_eq!(list.clip_to(RectI::default()), Err(DrawError::EmptyClip));
+            assert_eq!(
+                list.add_sampled_quad(rect, [0.0, 0.0, 1.0, 1.0], 2),
+                Err(DrawError::UnsupportedOpacity)
+            );
+            list.clear();
+            list.clip_to(rect).unwrap();
+            list.set_opacity(127);
+            list.add_coverage_quad(rect, [0.0, 0.0, 1.0, 1.0], [5; 4], 1)
+                .unwrap();
+            list.add_rounded_rect(rect, 0, [5; 4]).unwrap();
+            list.reset_clip();
             list.clear();
         }
 

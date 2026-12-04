@@ -56,8 +56,9 @@ architectural interfaces described in [`SAD.md`](SAD.md).
   commands in storage the caller owns, a declared worst-case cost per primitive, and appends that
   record a whole primitive or nothing. It holds solid, coverage and sampled quads, and tessellates
   solid rounded rectangles, borders, lines, arcs and rings with its own cosine, sine and square
-  root, so that their vertices do not depend on a platform maths library; the adapter does not
-  consume it yet
+  root, so that their vertices do not depend on a platform maths library. A clip, which only
+  narrows and keeps the one in force when refused, and a constant per-primitive opacity are applied
+  where primitives are appended; the adapter does not consume it yet
   ([ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)).
 
 ### Unit: `trustsc` (facade)

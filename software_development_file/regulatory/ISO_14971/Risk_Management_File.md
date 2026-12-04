@@ -59,8 +59,10 @@ stroke that is hard to read (HAZ-DRAW-004). For HAZ-DRAW-001 one control exists:
 check at bind and the failing of the frame are not implemented. For HAZ-DRAW-002 the rounded
 rectangle, border, line, arc and ring are computed with the crate's own arithmetic and their vertex
 bits are pinned by tests run in debug and release on the CI host; no other target is exercised, and
-the conversion the adapter will make is not implemented. The control of HAZ-DRAW-003 is not yet
-implemented or verified, and HAZ-DRAW-004 is open. The renderer does not consume the list yet. See
+the conversion the adapter will make is not implemented. For HAZ-DRAW-003 the list's clip
+only narrows, and a refused clip leaves the one in force (verified by its tests); it cannot stop a
+caller that ignores the refusal from drawing under that clip, and the adapter's scissor is not
+implemented. HAZ-DRAW-004 is open. The renderer does not consume the list yet. See
 `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
 ## 3. Risk evaluation
