@@ -314,6 +314,11 @@ returns `Continue`. The pattern for a `TriggerHalt` application, returning `Requ
 labelled as demonstrator behaviour and not a clinical policy, is documented on `App::with_input`
 and in [the safety-monitor contract](../dsl/safety-monitor-contract.md).
 
+> Amendment of 2026-12-04 (#185), factual only; this record stays Proposed. Since #183 a committed
+> screen does declare `TriggerHalt`: `examples/endoscope_monitor`, whose closure returns `Continue`.
+> The "keyboard input still works" of §9 row 5 means focus movement and text editing only: no key
+> activates a `Button` or `CriticalButton`.
+
 **Open for domain review:** what a halt means for a device, who executes it, how its execution and
 failure are audited and persisted, how quickly it must happen, and what an orderly stop is. TrustSC
 decides none of these and claims no clinical behaviour.
