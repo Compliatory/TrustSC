@@ -1825,6 +1825,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "trustsc-conformance-support"
+version = "0.1.0"
+
+[[package]]
 name = "trustsc-core"
 version = "0.1.0"
 
@@ -2011,6 +2015,7 @@ name = "trustsc-ui-dsl-authoring"
 version = "0.1.0"
 dependencies = [
  "trustsc",
+ "trustsc-conformance-support",
  "trustsc-core",
  "trustsc-image-schema",
  "trustsc-text-schema",
@@ -2022,6 +2027,7 @@ dependencies = [
 name = "trustsc-ui-verify"
 version = "0.1.0"
 dependencies = [
+ "trustsc-conformance-support",
  "trustsc-ui",
 ]
 

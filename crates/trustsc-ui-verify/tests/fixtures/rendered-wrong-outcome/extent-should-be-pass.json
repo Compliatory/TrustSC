@@ -1,0 +1,13 @@
+{
+  "id": "TRUSTSC-FIXTURE-EXTENT",
+  "note": "Deliberately wrong: ink equals golden, so R01 passes.",
+  "profile": { "id": "MEDUI-PROFILE-RENDERED", "version": 1 },
+  "rules": ["R01"],
+  "inputs": {
+    "operation": "rendered-check",
+    "check": "extent-equality",
+    "golden": [2, 2, 4, 4],
+    "ink": [2, 2, 4, 4]
+  },
+  "expected": { "outcome": "fail" }
+}

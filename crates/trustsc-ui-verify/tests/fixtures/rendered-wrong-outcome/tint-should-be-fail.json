@@ -1,0 +1,17 @@
+{
+  "id": "TRUSTSC-FIXTURE-TINT",
+  "note": "Deliberately wrong: no single coverage explains the first sample, so R03 fails.",
+  "profile": { "id": "MEDUI-PROFILE-RENDERED", "version": 1 },
+  "rules": ["R03"],
+  "inputs": {
+    "operation": "rendered-check",
+    "check": "tint-composition",
+    "tint": [200, 100, 0],
+    "composites": 1,
+    "samples": [
+      { "background": [0, 0, 0], "rgb": [100, 100, 0] },
+      { "background": [0, 0, 0], "rgb": [200, 100, 0] }
+    ]
+  },
+  "expected": { "outcome": "pass" }
+}

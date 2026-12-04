@@ -5,3 +5,6 @@ edition = "2024"
 
 [dependencies]
 trustsc-ui = { path = "../trustsc-ui" }
+
+[dev-dependencies]
+trustsc-conformance-support = { path = "../../tools/trustsc-conformance-support" }
