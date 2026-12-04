@@ -14,15 +14,22 @@ Delivered so far, by #97: the crate, the list with its three quad primitives (§
 and `QUAD_COST` (§3) and the command merging rule. The clip of every command is none, and
 `EmptyClip` and `UnsupportedOpacity` are declared but not yet returned (§7).
 
-Delivered by [#98](https://github.com/Compliatory/TrustSC/issues/98): the cosine and sine of §5,
-the rounded rectangle and the border (§4, §6) with `ROUNDED_RECT_COST` and `BORDER_COST`. The
-reference vectors of MduX#424 were still unpublished, so the vertex bits are TrustSC's own SHA-256
-pin. They were also compared once with a throwaway build of the reference's arithmetic at `83eab2d`
-(`g++` 15 and `clang++` 21, `-O0` and `-O2`, contraction off, x86-64): 400 001 angles and 9 408
-rounded rectangle and border cases, refusals included, gave identical bits. That build is not kept
-in the repository and is no substitute for published vectors. The line, the arc, the ring and the
-square root are not delivered. A shape is checked for area before the budget, so a shape that is
-both degenerate and too large for the list reports `DegenerateShape`.
+Delivered by [#98](https://github.com/Compliatory/TrustSC/issues/98): the cosine and sine of §5, the
+rounded rectangle and the border (§4, §6) with `ROUNDED_RECT_COST` and `BORDER_COST`. The reference
+vectors of MduX#424 were still unpublished, so the vertex bits are TrustSC's own SHA-256 pin. They
+were also compared once with a throwaway build of the reference's arithmetic at `83eab2d` (`g++` 15
+and `clang++` 21, `-O0` and `-O2`, contraction off, x86-64): 400 001 angles and 9 408 rounded
+rectangle and border cases, refusals included, gave identical bits. That build is not kept in the
+repository and is no substitute for published vectors. A shape is checked for area before the
+budget, so a shape that is both degenerate and too large for the list reports `DegenerateShape`.
+
+Delivered by [#99](https://github.com/Compliatory/TrustSC/issues/99): the line, the arc and the ring
+(§4, §6) with `LINE_COST`, `ARC_COST` and `ARC_SEGMENTS_PER_TURN`, and the square root of §5. The
+vectors of MduX#424 were still unpublished. The crate now reproduces the vertex digest the reference
+pins in its own `draw-tessellation-bits` test at `83eab2d`, which covers one of each curved
+primitive; further vertex bits are TrustSC's SHA-256 pin. A throwaway build of the reference's
+arithmetic, as for #98, also compared 300 000 pseudo-random line, arc and ring inputs, non-finite
+and out-of-range ones included: acceptance, vertex bits and indices were identical.
 
 It extends [ADR-012](ADR-012-presentation-adapter-crates-and-shader-artifacts.md) (what crosses the
 adapter boundary) and [ADR-013](ADR-013-host-preview-and-bounded-realtime-contract.md) (the bounded
@@ -242,8 +249,8 @@ component that needs a larger curve must state the departure it accepts or obtai
 
 | ID | Hazardous situation | Control | Status |
 |---|---|---|---|
-| HAZ-DRAW-001 | A draw budget overflow drops part of a screen, so a value or control is missing | Per-list cost check at bind (§3); all-or-nothing primitives; an error fails the frame | Partly implemented: all-or-nothing primitives (#97, #98); the rest planned (#101) |
-| HAZ-DRAW-002 | A vertex differs between toolchains or targets, so the deployed frame differs from the verified one | Own arithmetic, no platform trigonometry, no FMA, pinned vertex bits (§5) | Partly implemented: rounded rectangle and border (#98); arc and line planned (#99) |
+| HAZ-DRAW-001 | A draw budget overflow drops part of a screen, so a value or control is missing | Per-list cost check at bind (§3); all-or-nothing primitives; an error fails the frame | Partly implemented: all-or-nothing primitives (#97, #98, #99); the rest planned (#101) |
+| HAZ-DRAW-002 | A vertex differs between toolchains or targets, so the deployed frame differs from the verified one | Own arithmetic, no platform trigonometry, no FMA, pinned vertex bits (§5) | Partly implemented: every tessellated primitive (#98, #99); the adapter's conversion is planned (#101) |
 | HAZ-DRAW-003 | A clip fails open, so content meant to be hidden covers other information | Clips only narrow; `EmptyClip` keeps the previous clip; the refused content is not drawn (§7) | Planned (#100, #101) |
 | HAZ-DRAW-004 | An aliased thin curve or diagonal is hard to read | None here: each component evaluates its minimum stroke | Open |
 

@@ -55,8 +55,9 @@ architectural interfaces described in [`SAD.md`](SAD.md).
 - **Responsibility:** the `no_std`, dependency-free draw list: vertices, `u32` indices and draw
   commands in storage the caller owns, a declared worst-case cost per primitive, and appends that
   record a whole primitive or nothing. It holds solid, coverage and sampled quads, and tessellates
-  solid rounded rectangles and borders with its own cosine and sine, so that their vertices do not
-  depend on a platform maths library; the adapter does not consume it yet
+  solid rounded rectangles, borders, lines, arcs and rings with its own cosine, sine and square
+  root, so that their vertices do not depend on a platform maths library; the adapter does not
+  consume it yet
   ([ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)).
 
 ### Unit: `trustsc` (facade)

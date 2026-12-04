@@ -1,8 +1,8 @@
-//! Rounded rectangle and border (ADR-028 §4 to §6): geometry, cost, refusals and vertex bits.
+//! Rounded rectangle, border, line, arc and ring (ADR-028 §4 to §6): geometry, cost, refusals and vertex bits.
 
 use trustsc_draw::{
-    BORDER_COST, CORNER_SEGMENTS, DrawCommand, DrawError, DrawList, PrimitiveCost, QUAD_COST,
-    ROUNDED_RECT_COST, RectI, Vertex,
+    ARC_COST, ARC_SEGMENTS_PER_TURN, BORDER_COST, CORNER_SEGMENTS, DrawCommand, DrawError,
+    DrawList, LINE_COST, PrimitiveCost, QUAD_COST, ROUNDED_RECT_COST, RectI, Vertex,
 };
 use trustsc_ui_verify::sha256_hex;
 
@@ -273,16 +273,21 @@ fn vertex_bytes_are_the_pinned_ones() {
     );
 }
 
-/// The first two shapes of the reference's `draw-tessellation-bits`, hashed as the reference
-/// hashes them (FNV-1a over its 24-byte vertex: ours followed by a zero mode word). The expected
-/// value was printed by a build of the reference's own arithmetic at commit `83eab2d`; it is not a
-/// vector published by the reference.
+/// The five shapes of the reference's `draw-tessellation-bits` (`tests/draw/PrimitiveTests.cpp` at
+/// commit `83eab2d`), hashed as the reference hashes them (FNV-1a over its 24-byte vertex: ours
+/// followed by a zero mode word). The expected value is the one the reference pins there; it is not
+/// one of the shared vectors of MduX#424, which are not published.
 #[test]
-fn vertex_bits_match_a_build_of_the_reference() {
+fn vertex_bits_are_those_the_reference_pins() {
     let mut storage = Roomy::new();
     let mut list = storage.list();
     list.add_rounded_rect(rect(3, 5, 41, 27), 9, COLOR).unwrap();
     list.add_border(rect(7, 2, 33, 61), 13, 5, COLOR).unwrap();
+    list.add_line([1.25, 7.5], [93.0, 41.75], 2.5, COLOR)
+        .unwrap();
+    list.add_arc([61.5, 40.25], 37.0, 6.5, -137.3, 271.9, COLOR)
+        .unwrap();
+    list.add_ring([100.0, 100.0], 81.0, 3.0, COLOR).unwrap();
     let digest = list
         .vertices()
         .iter()
@@ -290,5 +295,221 @@ fn vertex_bits_match_a_build_of_the_reference() {
         .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
         });
-    assert_eq!(digest, 0xf170_9c2b_305f_f979);
+    assert_eq!(digest, 0x020e_f9d4_d207_98e8);
+}
+
+fn drawn(add: Add) -> Roomy {
+    let mut storage = Roomy::new();
+    add(&mut storage.list()).unwrap();
+    storage
+}
+
+fn used(add: Add) -> PrimitiveCost {
+    let mut storage = Roomy::new();
+    let mut list = storage.list();
+    add(&mut list).unwrap();
+    list.used()
+}
+
+#[test]
+fn a_line_is_one_quad_centred_on_its_segment() {
+    let mut storage = Roomy::new();
+    let mut list = storage.list();
+    list.add_line([2.0, 10.0], [20.0, 10.0], 4.0, COLOR)
+        .unwrap();
+    assert_eq!(list.used(), LINE_COST);
+    assert_eq!(list.indices(), [0, 1, 2, 0, 2, 3]);
+    assert_eq!(
+        positions(list.vertices()),
+        [(2.0, 12.0), (20.0, 12.0), (20.0, 8.0), (2.0, 8.0)]
+    );
+
+    // A 3-4-5 slope: the unit normal is (-0.8, 0.6).
+    list.clear();
+    list.add_line([0.0, 0.0], [30.0, 40.0], 2.0, COLOR).unwrap();
+    assert_eq!(
+        positions(list.vertices()),
+        [(-0.8, 0.6), (29.2, 40.6), (30.8, 39.4), (0.8, -0.6)]
+    );
+}
+
+#[test]
+fn an_arc_costs_by_its_sweep() {
+    assert_eq!(ARC_SEGMENTS_PER_TURN, 64);
+    let cost = |vertices, indices| PrimitiveCost {
+        vertices,
+        indices,
+        commands: 1,
+    };
+    assert_eq!(LINE_COST, cost(4, 6));
+    assert_eq!(ARC_COST, cost(130, 384));
+    let cases: [(Add, PrimitiveCost); 8] = [
+        (
+            |l| l.add_arc([50.0; 2], 20.0, 5.0, 0.0, 1.0, COLOR),
+            cost(4, 6),
+        ),
+        (
+            |l| l.add_arc([50.0; 2], 20.0, 5.0, 0.0, 90.0, COLOR),
+            cost(34, 96),
+        ),
+        (
+            |l| l.add_arc([50.0; 2], 20.0, 5.0, 0.0, -90.0, COLOR),
+            cost(34, 96),
+        ),
+        (
+            |l| l.add_arc([50.0; 2], 20.0, 5.0, 0.0, 359.0, COLOR),
+            ARC_COST,
+        ),
+        (
+            |l| l.add_arc([50.0; 2], 20.0, 5.0, 0.0, 360.0, COLOR),
+            cost(128, 384),
+        ),
+        (
+            |l| l.add_arc([50.0; 2], 20.0, 5.0, 0.0, -360.0, COLOR),
+            cost(128, 384),
+        ),
+        (|l| l.add_ring([50.0; 2], 20.0, 5.0, COLOR), cost(128, 384)),
+        // However small the sweep, one segment.
+        (
+            |l| l.add_arc([0.0; 2], 1e30, 1e30, 0.0, 1e-6, COLOR),
+            cost(4, 6),
+        ),
+    ];
+    for (case, (add, expected)) in cases.into_iter().enumerate() {
+        assert_eq!(used(add), expected, "{case}");
+    }
+}
+
+#[test]
+fn an_arc_runs_between_its_radii_and_angles() {
+    let storage = drawn(|l| l.add_arc([50.0, 50.0], 20.0, 5.0, 0.0, 90.0, COLOR));
+    let vertices = positions(&storage.vertices[..34]);
+    assert_eq!(vertices[..2], [(70.0, 50.0), (65.0, 50.0)]);
+    assert_eq!(vertices[32..], [(50.0, 70.0), (50.0, 65.0)]);
+    for pair in vertices.chunks(2) {
+        assert_radius(&pair[..1], (50.0, 50.0), 20.0);
+        assert_radius(&pair[1..], (50.0, 50.0), 15.0);
+    }
+    assert_eq!(storage.indices[..6], [0, 2, 3, 0, 3, 1]);
+    assert_eq!(storage.indices[90..96], [30, 32, 33, 30, 33, 31]);
+}
+
+#[test]
+fn an_arc_ends_on_the_requested_angle_not_on_a_step() {
+    for sweep in [37.5_f32, -37.5] {
+        let mut storage = Roomy::new();
+        let mut list = storage.list();
+        list.add_arc([0.0, 0.0], 100.0, 10.0, -90.0, sweep, COLOR)
+            .unwrap();
+        // ceil(37.5 / 360 * 64) = 7 segments, 8 pairs.
+        assert_eq!(list.used().vertices, 16);
+        assert_eq!(positions(list.vertices())[0], (0.0, -100.0));
+        // The last pair has the bits of an arc that starts on the end angle.
+        list.add_arc([0.0, 0.0], 100.0, 10.0, -90.0 + sweep, 1.0, COLOR)
+            .unwrap();
+        assert_eq!(list.vertices()[14..16], list.vertices()[16..18]);
+    }
+}
+
+#[test]
+fn a_start_many_turns_away_draws_as_its_reduction() {
+    assert_eq!(1e6_f32 % 360.0, 280.0);
+    let far = drawn(|l| l.add_arc([50.0; 2], 20.0, 5.0, 1e6, 90.0, COLOR));
+    let near = drawn(|l| l.add_arc([50.0; 2], 20.0, 5.0, 280.0, 90.0, COLOR));
+    assert_eq!(far.vertices, near.vertices);
+
+    // Where a segment's offset is below the spacing of the numbers around the start.
+    let far = drawn(|l| l.add_arc([50.0; 2], 20.0, 5.0, 1e20, 90.0, COLOR));
+    let mut storage = Roomy::new();
+    let reduced = (f64::from(1e20_f32) % 360.0) as f32;
+    storage
+        .list()
+        .add_arc([50.0; 2], 20.0, 5.0, reduced, 90.0, COLOR)
+        .unwrap();
+    assert_eq!(far.vertices, storage.vertices);
+    assert_ne!(far.vertices[0], far.vertices[32]);
+}
+
+#[test]
+fn a_ring_closes_on_its_first_pair_and_a_full_thickness_is_a_disc() {
+    let mut storage = Roomy::new();
+    let mut list = storage.list();
+    list.add_ring([32.0, 32.0], 16.0, 4.0, COLOR).unwrap();
+    assert_eq!(list.indices()[378..], [126, 0, 1, 126, 1, 127]);
+
+    list.clear();
+    list.add_ring([32.0, 32.0], 16.0, 16.0, COLOR).unwrap();
+    let inner = list.vertices().iter().skip(1).step_by(2);
+    assert!(inner.into_iter().all(|v| (v.x, v.y) == (32.0, 32.0)));
+}
+
+#[test]
+fn impossible_lines_and_arcs_are_refused() {
+    const NAN: f32 = f32::NAN;
+    const INF: f32 = f32::INFINITY;
+    const C: [f32; 2] = [10.0, 10.0];
+    let refused: [Add; 24] = [
+        |l| l.add_line([5.0, 5.0], [5.0, 5.0], 2.0, COLOR),
+        |l| l.add_line([0.0, 0.0], [5.0, 5.0], 0.0, COLOR),
+        |l| l.add_line([0.0, 0.0], [5.0, 5.0], -1.0, COLOR),
+        |l| l.add_line([0.0, 0.0], [5.0, 5.0], NAN, COLOR),
+        |l| l.add_line([0.0, 0.0], [5.0, 5.0], INF, COLOR),
+        |l| l.add_line([NAN, 0.0], [5.0, 5.0], 1.0, COLOR),
+        |l| l.add_line([0.0, 0.0], [INF, 5.0], 1.0, COLOR),
+        // Float's spacing there is 8 px: two edges in f64, one in f32.
+        |l| l.add_line([0.0, 1e8], [50.0, 1e8], 1.0, COLOR),
+        // Corners outside f32.
+        |l| l.add_line([-3e38, 3e38], [3e38, 3e38], 3e38, COLOR),
+        |l| l.add_arc(C, 0.0, 0.0, 0.0, 90.0, COLOR),
+        |l| l.add_arc(C, 10.0, 0.0, 0.0, 90.0, COLOR),
+        |l| l.add_arc(C, 10.0, 11.0, 0.0, 90.0, COLOR),
+        |l| l.add_arc(C, 10.0, 2.0, 0.0, 0.0, COLOR),
+        |l| l.add_arc(C, 10.0, 2.0, 0.0, -0.0, COLOR),
+        |l| l.add_arc(C, 10.0, 2.0, 0.0, 360.5, COLOR),
+        |l| l.add_arc(C, 10.0, 2.0, 0.0, -361.0, COLOR),
+        |l| l.add_arc(C, 10.0, 2.0, NAN, 90.0, COLOR),
+        |l| l.add_arc(C, 10.0, 2.0, 0.0, INF, COLOR),
+        |l| l.add_arc([NAN, 0.0], 10.0, 2.0, 0.0, 90.0, COLOR),
+        |l| l.add_arc(C, INF, 2.0, 0.0, 90.0, COLOR),
+        |l| l.add_arc(C, 10.0, NAN, 0.0, 90.0, COLOR),
+        // Vertices outside f32.
+        |l| l.add_arc([3e38, 0.0], 3e38, 1e38, 0.0, 90.0, COLOR),
+        |l| l.add_ring(C, -4.0, 2.0, COLOR),
+        // A disc smaller than float's spacing at its centre collapses to a point.
+        |l| l.add_ring([1e8, 1e8], 1.0, 1.0, COLOR),
+    ];
+    for (case, add) in refused.iter().enumerate() {
+        let mut storage = Roomy::new();
+        let mut list = storage.list();
+        assert_eq!(add(&mut list), Err(DrawError::DegenerateShape), "{case}");
+        assert_eq!(list.used(), PrimitiveCost::default());
+        assert_eq!(storage.vertices, Roomy::new().vertices);
+        assert_eq!(storage.indices, Roomy::new().indices);
+    }
+}
+
+#[test]
+fn a_line_or_arc_one_element_short_is_refused() {
+    assert_one_short::<4, 6>(|l| l.add_line([0.0, 0.0], [9.0, 0.0], 1.0, COLOR));
+    assert_one_short::<130, 384>(|l| l.add_arc([50.0; 2], 20.0, 5.0, 0.0, 359.0, COLOR));
+    assert_one_short::<128, 384>(|l| l.add_ring([50.0; 2], 20.0, 5.0, COLOR));
+}
+
+/// TrustSC's own pin for the line, arc and ring, on the terms of [`vertex_bytes_are_the_pinned_ones`].
+#[test]
+fn line_and_arc_vertex_bytes_are_the_pinned_ones() {
+    let mut storage = Roomy::new();
+    let mut list = storage.list();
+    list.add_line([1.25, 7.5], [93.0, 41.75], 2.5, COLOR)
+        .unwrap();
+    list.add_arc([61.5, 40.25], 37.0, 6.5, -137.3, 271.9, COLOR)
+        .unwrap();
+    list.add_ring([100.0, 100.0], 81.0, 3.0, COLOR).unwrap();
+    list.add_arc([-12.5, 900.75], 384.0, 0.5, 1e6, -123.4, COLOR)
+        .unwrap();
+    let all: Vec<u8> = list.vertices().iter().flat_map(bytes).collect();
+    assert_eq!(
+        sha256_hex(&all),
+        "84f3e599f366c8756c4826769e180b64bc55a8b151bd22e8ab986209bb7e7fbe"
+    );
 }

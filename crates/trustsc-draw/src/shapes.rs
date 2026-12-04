@@ -1,8 +1,10 @@
-//! Tessellated rounded rectangle and border (ADR-028 §4), with the vertex arithmetic of the
-//! reference (MduX `mdux.draw`): positions in `f64`, converted to `f32` only when stored.
+//! Tessellated rounded rectangle, border, line, arc and ring (ADR-028 §4), with the vertex
+//! arithmetic of the reference (MduX `mdux.draw`): positions in `f64`, converted to `f32` only
+//! when stored.
 
+use crate::sqrt::sqrt;
 use crate::trig::unit_vector;
-use crate::{DrawCommand, DrawError, DrawList, PrimitiveCost, RectI, Vertex};
+use crate::{DrawCommand, DrawError, DrawList, PrimitiveCost, QUAD_INDICES, RectI, Vertex};
 
 /// Chords each rounded corner is made of, whatever its radius.
 pub const CORNER_SEGMENTS: u32 = 8;
@@ -26,6 +28,27 @@ pub const ROUNDED_RECT_COST: PrimitiveCost = PrimitiveCost {
 pub const BORDER_COST: PrimitiveCost = PrimitiveCost {
     vertices: STRIP_VERTICES as u32,
     indices: STRIP_INDICES as u32,
+    commands: 1,
+};
+
+/// Chords a full turn of an arc is made of, whatever its radius.
+pub const ARC_SEGMENTS_PER_TURN: u32 = 64;
+
+const ARC_VERTICES: usize = 2 * (ARC_SEGMENTS_PER_TURN as usize + 1);
+const ARC_INDICES: usize = 6 * ARC_SEGMENTS_PER_TURN as usize;
+
+/// The cost of a line: one quad.
+pub const LINE_COST: PrimitiveCost = PrimitiveCost {
+    vertices: 4,
+    indices: 6,
+    commands: 1,
+};
+
+/// The worst case of an arc or ring: an open arc of [`ARC_SEGMENTS_PER_TURN`] segments. A shorter
+/// arc takes two vertices and six indices less per segment, and a ring two vertices less.
+pub const ARC_COST: PrimitiveCost = PrimitiveCost {
+    vertices: ARC_VERTICES as u32,
+    indices: ARC_INDICES as u32,
     commands: 1,
 };
 
@@ -109,6 +132,20 @@ fn solid_vertex(x: f64, y: f64, rgba: [u8; 4]) -> Vertex {
         v: 0.0,
         rgba,
     }
+}
+
+/// Whether `value` converts to a finite `f32`.
+fn fits_f32(value: f64) -> bool {
+    value.abs() <= f64::from(f32::MAX)
+}
+
+/// The chords of a sweep of `magnitude` degrees, in (0, 360].
+fn arc_segments(magnitude: f64) -> u32 {
+    let exact = magnitude * f64::from(ARC_SEGMENTS_PER_TURN) / 360.0;
+    // `core` has no `ceil`: the value is in (0, 64], where truncating and stepping up is it.
+    let whole = exact as u32;
+    let up = whole + u32::from(f64::from(whole) < exact);
+    up.clamp(1, ARC_SEGMENTS_PER_TURN)
 }
 
 /// Writes the [`OUTLINE_POINTS`] points of a rounded outline, clockwise on screen from the left end
@@ -216,6 +253,138 @@ impl DrawList<'_> {
             inner,
         );
         self.append_mesh(&vertices, &STRIP)
+    }
+
+    /// Records a straight band `width` pixels wide centred on the segment from `from` to `to`,
+    /// with square-cut ends at those two points, at a cost of [`LINE_COST`].
+    ///
+    /// [`DrawError::DegenerateShape`] for a segment with no length, a width of zero or less, a
+    /// value that is not finite, or corners that `f32` cannot hold or merges into no area.
+    pub fn add_line(
+        &mut self,
+        from: [f32; 2],
+        to: [f32; 2],
+        width: f32,
+        color: [u8; 4],
+    ) -> Result<(), DrawError> {
+        let finite = from.iter().chain(&to).all(|value| value.is_finite()) && width.is_finite();
+        if !finite || width <= 0.0 {
+            return Err(DrawError::DegenerateShape);
+        }
+        let [from_x, from_y] = from.map(f64::from);
+        let [to_x, to_y] = to.map(f64::from);
+        let (dx, dy) = (to_x - from_x, to_y - from_y);
+        let length = sqrt(dx * dx + dy * dy);
+        if length <= 0.0 {
+            return Err(DrawError::DegenerateShape);
+        }
+        // The unit normal scaled to half the width.
+        let half = f64::from(width) / 2.0;
+        let nx = (-dy / length) * half;
+        let ny = (dx / length) * half;
+        let corners = [
+            (from_x + nx, from_y + ny),
+            (to_x + nx, to_y + ny),
+            (to_x - nx, to_y - ny),
+            (from_x - nx, from_y - ny),
+        ];
+        if !corners.iter().all(|&(x, y)| fits_f32(x) && fits_f32(y)) {
+            return Err(DrawError::DegenerateShape);
+        }
+        let vertices = corners.map(|(x, y)| solid_vertex(x, y, color));
+        self.append_mesh(&vertices, &QUAD_INDICES)
+    }
+
+    /// Records the part of a circular band between `outer_radius - thickness` and `outer_radius`
+    /// that starts at `start_degrees` and turns by `sweep_degrees`. Angles are in degrees, 0 along
+    /// +x, positive clockwise on screen. It takes `ceil(|sweep| * 64 / 360)` segments, between 1
+    /// and [`ARC_SEGMENTS_PER_TURN`], and costs at most [`ARC_COST`]; both ends lie on the
+    /// requested angles. A sweep of exactly 360 degrees, either way, closes on its first pair of
+    /// vertices.
+    ///
+    /// [`DrawError::DegenerateShape`] for a radius or thickness of zero or less, a thickness above
+    /// the radius, a zero sweep or one above a turn, a value that is not finite, or vertices that
+    /// `f32` cannot hold or merges into no area.
+    pub fn add_arc(
+        &mut self,
+        center: [f32; 2],
+        outer_radius: f32,
+        thickness: f32,
+        start_degrees: f32,
+        sweep_degrees: f32,
+        color: [u8; 4],
+    ) -> Result<(), DrawError> {
+        let [cx, cy] = center;
+        let values = [
+            cx,
+            cy,
+            outer_radius,
+            thickness,
+            start_degrees,
+            sweep_degrees,
+        ];
+        if !values.iter().all(|value| value.is_finite()) {
+            return Err(DrawError::DegenerateShape);
+        }
+        let sweep = f64::from(sweep_degrees);
+        let magnitude = sweep.abs();
+        if outer_radius <= 0.0
+            || thickness <= 0.0
+            || thickness > outer_radius
+            || magnitude <= 0.0
+            || magnitude > 360.0
+        {
+            return Err(DrawError::DegenerateShape);
+        }
+
+        // A full turn reuses its first pair: a pair computed at start + 360 would equal it only up
+        // to rounding, and the seam could leave a pixel uncovered or cover one twice.
+        let closed = magnitude == 360.0;
+        let segments = arc_segments(magnitude);
+        let pairs = if closed { segments } else { segments + 1 };
+
+        let (cx, cy) = (f64::from(cx), f64::from(cy));
+        let outer = f64::from(outer_radius);
+        let inner = outer - f64::from(thickness);
+        // Reduced before the offsets are added: far from zero an offset is below the spacing of
+        // the numbers there, and the band would collapse. The remainder is exact.
+        let start = f64::from(start_degrees) % 360.0;
+
+        let mut vertices = [Vertex::default(); ARC_VERTICES];
+        let (used_vertices, _) = vertices.split_at_mut(2 * pairs as usize);
+        for (i, pair) in (0..pairs).zip(used_vertices.chunks_exact_mut(2)) {
+            let degrees = start + (sweep * f64::from(i)) / f64::from(segments);
+            let (cos, sin) = unit_vector(degrees);
+            let points = [outer, inner].map(|radius| (cx + radius * cos, cy + radius * sin));
+            if !points.iter().all(|&(x, y)| fits_f32(x) && fits_f32(y)) {
+                return Err(DrawError::DegenerateShape);
+            }
+            for (slot, (x, y)) in pair.iter_mut().zip(points) {
+                *slot = solid_vertex(x, y, color);
+            }
+        }
+
+        let mut indices = [0; ARC_INDICES];
+        let (used_indices, _) = indices.split_at_mut(6 * segments as usize);
+        for (i, quad) in (0..segments).zip(used_indices.chunks_exact_mut(6)) {
+            let j = (i + 1) % pairs;
+            let (outer_i, inner_i) = (2 * i, 2 * i + 1);
+            let (outer_j, inner_j) = (2 * j, 2 * j + 1);
+            quad.copy_from_slice(&[outer_i, outer_j, inner_j, outer_i, inner_j, inner_i]);
+        }
+        self.append_mesh(used_vertices, used_indices)
+    }
+
+    /// Records a whole circular band: [`Self::add_arc`] from 0 through 360 degrees. A thickness
+    /// equal to the radius is a disc.
+    pub fn add_ring(
+        &mut self,
+        center: [f32; 2],
+        outer_radius: f32,
+        thickness: f32,
+        color: [u8; 4],
+    ) -> Result<(), DrawError> {
+        self.add_arc(center, outer_radius, thickness, 0.0, 360.0, color)
     }
 
     /// Appends a solid mesh, refusing one that covers no area.
