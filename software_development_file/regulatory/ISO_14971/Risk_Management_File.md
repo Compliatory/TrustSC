@@ -72,6 +72,18 @@ Verification: `crates/trustsc-draw/tests/`, `crates/trustsc/src/draw_budget.rs`,
 `adapters/trustsc-vulkan-winit/src/primitive_pixel_tests.rs`. See
 `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
+### Hazardous situation: an operator sees one control and operates another
+
+Where screen content overlaps (an `Overlay`), painting by pass could show a control on top of what
+a press resolves to. The control is
+[ADR-029](../../../docs/adr/ADR-029-nested-containers-column-grid-overlay.md) §7 (Proposed): paint
+layers computed from the compiled node order, and the compiler's refusal of a background painted
+over an earlier node. Verification: `crates/trustsc/src/paint_layers.rs`, the offscreen paint-layer
+tests in `adapters/trustsc-vulkan-winit/src/renderer.rs` and
+`crates/trustsc-ui-dsl-authoring/tests/container_layout.rs`. A later node that hides content with
+a golden reference is not yet refused ([#106](https://github.com/Compliatory/TrustSC/issues/106)).
+See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
+
 ## 3. Risk evaluation
 
 > `ISO 14971:2019 §6 Risk evaluation`

@@ -62,6 +62,15 @@ architectural interfaces described in [`SAD.md`](SAD.md).
   lists, whose worst case `trustsc::screen_draw_cost` states and the adapter checks at bind
   ([ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)).
 
+### Unit: `trustsc::paint_layers`
+- **Responsibility:** a pure function of a compiled screen's node list, evaluated once at bind,
+  that gives each node a paint layer such that, wherever two nodes overlap, the later one (which a
+  press resolves to first) is also painted on top. The renderer repeats its passes per layer and
+  merges no draw command across layers
+  ([ADR-029](../../../docs/adr/ADR-029-nested-containers-column-grid-overlay.md) §7). Tests:
+  `crates/trustsc/src/paint_layers.rs` and the offscreen paint-layer tests of
+  `adapters/trustsc-vulkan-winit`.
+
 ### Unit: `trustsc` (facade)
 - **Responsibility:** re-exports the above plus `FrameworkBuilder`/`Framework`,
   `screen_text::ScreenTextLayout`, the standard Roboto text package, the ML types, and the

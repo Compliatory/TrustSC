@@ -127,8 +127,10 @@ Screen NeuroSense500 {
 - `CriticalButton` requires `requirement`, `label`, `color`, and `on_press`
 - `VulkanViewport` requires `stream_source`
 - `SignalTrace` requires `stream_source` and `color` (ADR-018)
-- `Row` requires `id` and `height`, contains leaf components only (one nesting level, `Vertical`
-  screens only), and is resolved away at compile time — the emitted package stays flat
+- `Row` requires `id` and `height` (`Vertical` screens only) and is resolved away at compile
+  time — the emitted package stays flat. `Row` and the local extensions `Column`, `Grid` and
+  `Overlay` nest up to four deep; their fields and geometry are in
+  [ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md)
 - `Label` requires `text` and `color`; `Clock` requires `format`
 - `NumericDisplay` requires `requirement`, `template`, `source`, and `color`
 - `StatusIndicator` requires `requirement`, `source`, and `states`; `colors` is optional
@@ -142,12 +144,14 @@ Screen NeuroSense500 {
   `requirement` is optional; the compiler enforces
   `max_length × widest-glyph-advance ≤ width` against the declared charset
 - any leaf component may declare `position: <X>px, <Y>px` — absolute screen coordinates, out of
-  flow, fixed sizes only; the compiler enforces containment, no-overlap, text budgets in the
+  flow, fixed sizes only; the compiler enforces containment, no-overlap (except between different
+  children of an `Overlay`), text budgets in the
   pinned box, and emits an automatic `Bounds` golden reference (ADR-014)
 - a screen may pin its surface with `surface: <W>px, <H>px;` after the `layout:` line — a
   build configured for another surface fails the compile
 - `Row` accepts `background: <token>;`, emitting a synthetic full-width `Panel` underlay,
-  listed before every other compiled node
+  listed before every other compiled node when the row is at top level; any other container's
+  background is listed just before its descendants
 - `color` is the text color of a `Label` and a `NumericDisplay`, the face color of a `Button` or
   `CriticalButton` (whose caption stays light), and the caret color of a `TextInput`; without
   `colors`, every `StatusIndicator` state is drawn in the neutral token
@@ -163,5 +167,5 @@ Screen NeuroSense500 {
 - conditionals
 - recursion
 - runtime scripts
-- layout containers nested deeper than one `Row` level
+- layout containers nested more than four deep, or a `Row` inside a `Row`
 - hardcoded product strings
