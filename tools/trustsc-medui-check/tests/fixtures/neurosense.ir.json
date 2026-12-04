@@ -1,0 +1,604 @@
+{
+  "schemaVersion": 2,
+  "id": "NeuroSense500",
+  "surface": {
+    "width": 1920,
+    "height": 1080,
+    "declaredInSource": true
+  },
+  "layout": {
+    "kind": "Vertical",
+    "spacing": 8,
+    "padding": 0
+  },
+  "nodes": [
+    {
+      "id": "topbar-background",
+      "kind": "Panel",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 64
+      },
+      "colorToken": "Theme.Colors.TopbarBackground"
+    },
+    {
+      "id": "device-title",
+      "kind": "Label",
+      "bounds": {
+        "x": 16,
+        "y": 8,
+        "width": 340,
+        "height": 48
+      },
+      "textKey": "STR-NS-TITLE",
+      "colorToken": "Theme.Colors.Title"
+    },
+    {
+      "id": "wall-clock",
+      "kind": "Clock",
+      "bounds": {
+        "x": 372,
+        "y": 8,
+        "width": 448,
+        "height": 48
+      },
+      "format": "DateTimeSeconds"
+    },
+    {
+      "id": "system-status",
+      "kind": "StatusIndicator",
+      "bounds": {
+        "x": 1552,
+        "y": 8,
+        "width": 200,
+        "height": 48
+      },
+      "requirementId": "REQ-NS-003",
+      "source": "MONITOR_STATUS",
+      "stateTextKeys": [
+        "STR-NS-NOMINAL",
+        "STR-NS-ALERT",
+        "STR-NS-FAULT"
+      ],
+      "colorTokens": [
+        "Theme.Colors.Nominal",
+        "Theme.Colors.Alert",
+        "Theme.Colors.Fault"
+      ]
+    },
+    {
+      "id": "acme-logo",
+      "kind": "Image",
+      "bounds": {
+        "x": 1768,
+        "y": 8,
+        "width": 144,
+        "height": 48
+      },
+      "imageId": "LOGO-ACME"
+    },
+    {
+      "id": "sedation-index",
+      "kind": "NumericDisplay",
+      "bounds": {
+        "x": 1392,
+        "y": 80,
+        "width": 512,
+        "height": 512
+      },
+      "requirementId": "REQ-NS-001",
+      "templateId": "TPL-SEDATION-INDEX-160",
+      "source": "SEDATION_INDEX",
+      "colorToken": "Theme.Colors.ScoreDigits"
+    },
+    {
+      "id": "patient-id-caption",
+      "kind": "Label",
+      "bounds": {
+        "x": 1392,
+        "y": 608,
+        "width": 200,
+        "height": 24
+      },
+      "textKey": "STR-NS-PATIENT-ID",
+      "colorToken": "Theme.Colors.Title"
+    },
+    {
+      "id": "patient-id-input",
+      "kind": "TextInput",
+      "bounds": {
+        "x": 1392,
+        "y": 640,
+        "width": 512,
+        "height": 48
+      },
+      "source": "PATIENT_ID",
+      "maxLength": 16,
+      "glyphSetId": "SET-ASCII-TEXT",
+      "colorToken": "Theme.Colors.Title",
+      "requirementId": "REQ-NS-005"
+    },
+    {
+      "id": "ack-button",
+      "kind": "Button",
+      "bounds": {
+        "x": 1392,
+        "y": 720,
+        "width": 240,
+        "height": 64
+      },
+      "textKey": "STR-NS-ACK",
+      "colorToken": "Theme.Colors.PrimaryAction",
+      "source": "ACK_BUTTON",
+      "requirementId": "REQ-NS-004"
+    },
+    {
+      "id": "eeg-trace-caption",
+      "kind": "Label",
+      "bounds": {
+        "x": 1392,
+        "y": 800,
+        "width": 300,
+        "height": 20
+      },
+      "textKey": "STR-NS-EEG-TRACE-CAPTION",
+      "colorToken": "Theme.Colors.Title"
+    },
+    {
+      "id": "eeg-trace",
+      "kind": "SignalTrace",
+      "bounds": {
+        "x": 1392,
+        "y": 824,
+        "width": 512,
+        "height": 224
+      },
+      "streamSource": "EEG_TRACE",
+      "colorToken": "Theme.Colors.Nominal"
+    },
+    {
+      "id": "eeg-dsa",
+      "kind": "VulkanViewport",
+      "bounds": {
+        "x": 16,
+        "y": 80,
+        "width": 1360,
+        "height": 984
+      },
+      "streamSource": "EEG_DSA"
+    }
+  ],
+  "goldenReferences": [
+    {
+      "nodeId": "device-title",
+      "bounds": {
+        "x": 16,
+        "y": 8,
+        "width": 340,
+        "height": 48
+      },
+      "textKey": "STR-NS-TITLE",
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "wall-clock",
+      "bounds": {
+        "x": 372,
+        "y": 8,
+        "width": 448,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "system-status",
+      "bounds": {
+        "x": 1552,
+        "y": 8,
+        "width": 200,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "acme-logo",
+      "bounds": {
+        "x": 1768,
+        "y": 8,
+        "width": 144,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "sedation-index",
+      "bounds": {
+        "x": 1392,
+        "y": 80,
+        "width": 512,
+        "height": 512
+      },
+      "textKey": null,
+      "colorToken": "Theme.Colors.ScoreDigits",
+      "cvChecks": [
+        "Bounds",
+        "ColorHash"
+      ]
+    },
+    {
+      "nodeId": "patient-id-caption",
+      "bounds": {
+        "x": 1392,
+        "y": 608,
+        "width": 200,
+        "height": 24
+      },
+      "textKey": "STR-NS-PATIENT-ID",
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds",
+        "ColorHash"
+      ]
+    },
+    {
+      "nodeId": "patient-id-input",
+      "bounds": {
+        "x": 1392,
+        "y": 640,
+        "width": 512,
+        "height": 48
+      },
+      "textKey": null,
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "ack-button",
+      "bounds": {
+        "x": 1392,
+        "y": 720,
+        "width": 240,
+        "height": 64
+      },
+      "textKey": "STR-NS-ACK",
+      "colorToken": "Theme.Colors.PrimaryAction",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "eeg-trace-caption",
+      "bounds": {
+        "x": 1392,
+        "y": 800,
+        "width": 300,
+        "height": 20
+      },
+      "textKey": "STR-NS-EEG-TRACE-CAPTION",
+      "colorToken": "Theme.Colors.Title",
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "eeg-trace",
+      "bounds": {
+        "x": 1392,
+        "y": 824,
+        "width": 512,
+        "height": 224
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    },
+    {
+      "nodeId": "eeg-dsa",
+      "bounds": {
+        "x": 16,
+        "y": 80,
+        "width": 1360,
+        "height": 984
+      },
+      "textKey": null,
+      "colorToken": null,
+      "cvChecks": [
+        "Bounds"
+      ]
+    }
+  ],
+  "approvedTextPackages": [
+    {
+      "locale": "en-US",
+      "packageId": "Roboto-16px",
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
+    },
+    {
+      "locale": "fr-FR",
+      "packageId": "Roboto-16px",
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
+    },
+    {
+      "locale": "ru-RU",
+      "packageId": "Roboto-16px",
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
+    },
+    {
+      "locale": "vi-VN",
+      "packageId": "Roboto-16px",
+      "sha256": "124f2d9f679edaeac97026e5908df3f4a4c362d1393ca247908525a1a5997072"
+    }
+  ],
+  "approvedFontPackages": [
+    {
+      "locale": "",
+      "packageId": "Roboto-160px",
+      "sha256": "c171cef1bf3fe6c575b0e51b450aab6fd48bbe573a78ecc7cac56e628174875d"
+    }
+  ],
+  "approvedImagePackages": [
+    {
+      "locale": "",
+      "packageId": "LOGO-ACME",
+      "sha256": "b0882347fe8fbb0aca613cb312b45fc3d0b8949ba9b0f283f745fc5146fe0d70"
+    }
+  ],
+  "textBudgets": [
+    {
+      "nodeId": "device-title",
+      "textKey": "STR-NS-TITLE",
+      "boxWidth": 340,
+      "locales": [
+        {
+          "locale": "en-US",
+          "width": 269,
+          "lines": 1
+        },
+        {
+          "locale": "fr-FR",
+          "width": 298,
+          "lines": 1
+        },
+        {
+          "locale": "ru-RU",
+          "width": 269,
+          "lines": 1
+        },
+        {
+          "locale": "vi-VN",
+          "width": 233,
+          "lines": 1
+        }
+      ],
+      "widestLocale": "fr-FR"
+    },
+    {
+      "nodeId": "wall-clock",
+      "textKey": null,
+      "boxWidth": 448,
+      "locales": [
+        {
+          "locale": "",
+          "width": 146,
+          "lines": 1
+        }
+      ],
+      "widestLocale": ""
+    },
+    {
+      "nodeId": "system-status",
+      "textKey": "STR-NS-NOMINAL",
+      "boxWidth": 200,
+      "locales": [
+        {
+          "locale": "en-US",
+          "width": 70,
+          "lines": 1
+        },
+        {
+          "locale": "fr-FR",
+          "width": 70,
+          "lines": 1
+        },
+        {
+          "locale": "ru-RU",
+          "width": 57,
+          "lines": 1
+        },
+        {
+          "locale": "vi-VN",
+          "width": 105,
+          "lines": 1
+        }
+      ],
+      "widestLocale": "vi-VN"
+    },
+    {
+      "nodeId": "system-status",
+      "textKey": "STR-NS-ALERT",
+      "boxWidth": 200,
+      "locales": [
+        {
+          "locale": "en-US",
+          "width": 48,
+          "lines": 1
+        },
+        {
+          "locale": "fr-FR",
+          "width": 57,
+          "lines": 1
+        },
+        {
+          "locale": "ru-RU",
+          "width": 70,
+          "lines": 1
+        },
+        {
+          "locale": "vi-VN",
+          "width": 77,
+          "lines": 1
+        }
+      ],
+      "widestLocale": "vi-VN"
+    },
+    {
+      "nodeId": "system-status",
+      "textKey": "STR-NS-FAULT",
+      "boxWidth": 200,
+      "locales": [
+        {
+          "locale": "en-US",
+          "width": 48,
+          "lines": 1
+        },
+        {
+          "locale": "fr-FR",
+          "width": 58,
+          "lines": 1
+        },
+        {
+          "locale": "ru-RU",
+          "width": 50,
+          "lines": 1
+        },
+        {
+          "locale": "vi-VN",
+          "width": 45,
+          "lines": 1
+        }
+      ],
+      "widestLocale": "fr-FR"
+    },
+    {
+      "nodeId": "sedation-index",
+      "textKey": null,
+      "boxWidth": 512,
+      "locales": [
+        {
+          "locale": "",
+          "width": 180,
+          "lines": 1
+        }
+      ],
+      "widestLocale": ""
+    },
+    {
+      "nodeId": "patient-id-caption",
+      "textKey": "STR-NS-PATIENT-ID",
+      "boxWidth": 200,
+      "locales": [
+        {
+          "locale": "en-US",
+          "width": 82,
+          "lines": 1
+        },
+        {
+          "locale": "fr-FR",
+          "width": 82,
+          "lines": 1
+        },
+        {
+          "locale": "ru-RU",
+          "width": 112,
+          "lines": 1
+        },
+        {
+          "locale": "vi-VN",
+          "width": 116,
+          "lines": 1
+        }
+      ],
+      "widestLocale": "vi-VN"
+    },
+    {
+      "nodeId": "patient-id-input",
+      "textKey": null,
+      "boxWidth": 512,
+      "locales": [
+        {
+          "locale": "",
+          "width": 224,
+          "lines": 1
+        }
+      ],
+      "widestLocale": ""
+    },
+    {
+      "nodeId": "ack-button",
+      "textKey": "STR-NS-ACK",
+      "boxWidth": 240,
+      "locales": [
+        {
+          "locale": "en-US",
+          "width": 114,
+          "lines": 1
+        },
+        {
+          "locale": "fr-FR",
+          "width": 84,
+          "lines": 1
+        },
+        {
+          "locale": "ru-RU",
+          "width": 116,
+          "lines": 1
+        },
+        {
+          "locale": "vi-VN",
+          "width": 77,
+          "lines": 1
+        }
+      ],
+      "widestLocale": "ru-RU"
+    },
+    {
+      "nodeId": "eeg-trace-caption",
+      "textKey": "STR-NS-EEG-TRACE-CAPTION",
+      "boxWidth": 300,
+      "locales": [
+        {
+          "locale": "en-US",
+          "width": 67,
+          "lines": 1
+        },
+        {
+          "locale": "fr-FR",
+          "width": 73,
+          "lines": 1
+        },
+        {
+          "locale": "ru-RU",
+          "width": 120,
+          "lines": 1
+        },
+        {
+          "locale": "vi-VN",
+          "width": 65,
+          "lines": 1
+        }
+      ],
+      "widestLocale": "ru-RU"
+    }
+  ]
+}
