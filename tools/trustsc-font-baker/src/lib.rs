@@ -695,12 +695,12 @@ fn check_repertoire(
     let strings = recipe
         .approved_strings
         .iter()
-        .map(|entry| (&entry.id, &entry.locale, &entry.value));
+        .map(|entry| (&entry.id, &entry.locale, &entry.value, true));
     let glyph_sets = recipe
         .numeric_glyph_sets
         .iter()
-        .map(|entry| (&entry.id, &entry.locale, &entry.characters));
-    for (key, locale, value) in strings.chain(glyph_sets) {
+        .map(|entry| (&entry.id, &entry.locale, &entry.characters, false));
+    for (key, locale, value, is_text) in strings.chain(glyph_sets) {
         let refuse = |code: &'static str, character: char, reason: &str| {
             Err(ValidationError::with_code(
                 code,
@@ -713,15 +713,15 @@ fn check_repertoire(
         if let Some(mark) = value.chars().find(|&c| is_combining_mark(c)) {
             return refuse(COMBINING_MARK, mark, "is a combining mark, which cannot be placed");
         }
-        // A glyph set is a repertoire, not text: each of its characters is checked on its own.
-        // Without combining marks, that is also what decides whether a string is NFC here.
+        // Every character on its own first; then, for text only, the sequence. A glyph set is a
+        // repertoire, so characters that would compose when adjacent are not a fault there.
         if let Some(character) = value
             .chars()
             .find(|&c| !std::iter::once(c).nfc().eq(std::iter::once(c)))
         {
             return refuse(NOT_NFC, character, "is not in Normalization Form C");
         }
-        if !is_nfc(value) {
+        if is_text && !is_nfc(value) {
             let character = value
                 .chars()
                 .zip(value.nfc())
@@ -1752,6 +1752,25 @@ mod tests {
         recipe.approved_strings[0].value = "\u{4E00}".to_string();
         let error = check_repertoire(&recipe, &BTreeSet::new(), &index).expect_err("no glyph");
         assert_eq!(error.code(), Some(NOT_IN_FONT), "{error}");
+    }
+
+    #[test]
+    fn only_text_is_checked_as_a_sequence() {
+        // HANGUL CHOSEONG KIYEOK and JUNGSEONG A are each NFC and compose when adjacent.
+        let jamo = "\u{1100}\u{1161}";
+        let index = jamo.chars().zip(1u16..).collect();
+        let mut recipe = minimal_recipe();
+        recipe.approved_strings[0].value = jamo.to_string();
+        let error = check_repertoire(&recipe, &BTreeSet::new(), &index).expect_err("not NFC");
+        assert_eq!(error.code(), Some(NOT_NFC), "{error}");
+
+        recipe.approved_strings.clear();
+        recipe.numeric_glyph_sets.push(NumericGlyphSetRecipe {
+            id: "SET".to_string(),
+            locale: "en-US".to_string(),
+            characters: jamo.to_string(),
+        });
+        check_repertoire(&recipe, &BTreeSet::new(), &index).expect("a repertoire");
     }
 
     #[test]
