@@ -45,3 +45,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ))
         .run_from_env()
 }
+
+#[cfg(test)]
+mod tests {
+    include!("../../../crates/trustsc/test-support/press_agreement.rs");
+
+    #[test]
+    fn every_control_of_the_screen_is_reached_and_unobscured() {
+        assert_presses_agree_with_paint(super::medui_screen::screen());
+    }
+}

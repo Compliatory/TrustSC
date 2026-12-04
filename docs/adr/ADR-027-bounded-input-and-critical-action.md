@@ -4,9 +4,13 @@
 
 Proposed.
 
-§3, and the integer half-open containment of §4, are implemented
-([#82](https://github.com/Compliatory/TrustSC/issues/82)). Until the platform queue of §2 exists,
-the adapter's "pointer `Cancel`" is forgetting the pointer position and the pending press.
+§3 is implemented ([#82](https://github.com/Compliatory/TrustSC/issues/82)); §1, §2, §4, §5 and
+the windowed adapter's order of §7 are implemented
+([#83](https://github.com/Compliatory/TrustSC/issues/83)), with two parts left to later issues:
+`CriticalButton` still yields `CriticalButtonPressed` and the adapter still executes `TriggerHalt`,
+now from the resolved batch, until §8 ([#84](https://github.com/Compliatory/TrustSC/issues/84)); and
+a typed character is checked against the node's character set and length only, until §6
+([#85](https://github.com/Compliatory/TrustSC/issues/85)).
 
 The change that added this record changed no code. It is delivered by
 [#82](https://github.com/Compliatory/TrustSC/issues/82) to
@@ -82,7 +86,9 @@ the field cannot accept (§6) produces no `CharTyped`.
 
 Platform events enter a queue of caller-chosen capacity, `DEFAULT_FRAME_EVENT_CAPACITY` (64) by
 default, allocated once. A push into a full queue drops the **newest** event and increments a
-saturating drop counter, as `FrameEvents` does today.
+saturating drop counter, as `FrameEvents` does today. One exception to its effect: a dropped surface
+focus `Leave` is still applied, after the accepted events, so that no field stays focused after the
+window lost focus; `FrameEvents` has one slot more for it.
 
 New: an overflow **cancels the pending press**, and **no activation is emitted for the whole
 batch** that overflowed, including a `Down`/`Up` pair queued before the drop and consumed after it.
@@ -91,7 +97,8 @@ enough: a `Down` still in the queue would arm it again. Focus changes and edits 
 part of the batch are still applied.
 
 Consecutive pointer `Move` events are merged into the latest one at push time, so that mouse motion
-alone does not fill the queue.
+alone does not fill the queue. With no valid coordinate mapping the adapter queues its `Cancel` once,
+when the mapping is refused, not on each motion, for the same reason.
 
 `FrameEvents` remains the bounded queue of widget events. One platform event yields at most two
 widget events, so the adapter gives `FrameEvents` twice the platform queue's capacity and an
@@ -145,6 +152,12 @@ never block them. The renderer does **not** draw strictly in declaration order: 
 (panels, viewports, images, traces, control faces, text). The compiler's overlap rule makes the two
 agree today. Any change that allows another overlap (an overlay or modal layer) must first make
 paint order and hit order the same, and must not rely on this clause as it stands.
+
+So that the synthesised panels never block a control drawn over them, the compiler lists them
+before every other node ([#83](https://github.com/Compliatory/TrustSC/issues/83)); a row's own
+declaration order would leave a positioned node declared before that row visible but blocked. A test
+over each committed example screen checks that only an earlier panel is overlapped and that every
+control is reached at its corners.
 
 ```json
 {

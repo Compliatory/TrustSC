@@ -1,7 +1,11 @@
-//! Bounded outbound event plane (ADR-015): the mirror image of
+//! The operator input path (ADR-015, ADR-027): platform [`InputEvent`]s enter a bounded
+//! [`InputQueue`]; once per update [`InputResolver`] turns them into [`WidgetEvent`]s through
+//! [`resolve_press`], [`PressLatch`] and the single focus slot.
+//!
+//! Outbound, [`FrameEvents`] is the bounded event plane, the mirror image of
 //! [`crate::realtime::FrameInputs`]. Where `FrameInputs` carries application data one way *into*
 //! the frame, [`FrameEvents`] carries operator interaction one way *out* of it — by data, not by
-//! callback. The adapter fills the queue from hit-tested platform events; the application drains
+//! callback. The resolver fills the queue from hit-tested platform events; the application drains
 //! it exactly once per frame and applies what it drained to its own state (for text entry,
 //! typically through [`TextInputModel`]), then echoes the result back through
 //! `FrameInputs::set_text`. The renderer stores nothing.
@@ -9,7 +13,7 @@
 //! Everything is sized at construction: the queue never reallocates, and on overflow the newest
 //! event is dropped and counted — a visible, auditable fact, never a silent one.
 
-use trustsc_ui::SystemEvent;
+use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, Rect, SystemEvent};
 
 /// Default [`FrameEvents`] capacity: comfortably above what one frame of human interaction can
 /// produce, small enough that the queue stays cache-resident.
@@ -160,8 +164,9 @@ impl SurfaceMapping {
 pub enum WidgetEvent {
     /// A `Button` was pressed and released inside its bounds.
     ButtonPressed { source: &'static str },
-    /// A `CriticalButton` was pressed. `TriggerHalt` is dispatched by the framework itself
-    /// (audited orderly shutdown); the application only ever observes `NoOp` here.
+    /// A `CriticalButton` was pressed and released. The windowed adapter dispatches
+    /// `TriggerHalt` itself (audited orderly shutdown) and does not forward it, so an application
+    /// only ever observes `NoOp` here.
     CriticalButtonPressed {
         node_id: &'static str,
         action: SystemEvent,
@@ -181,6 +186,646 @@ pub enum WidgetEvent {
     TextCommitted { source: &'static str },
     /// Focus moved to `source`, or cleared (`None`).
     FocusChanged { source: Option<&'static str> },
+}
+
+/// A pointer transition or motion (ADR-027 §1).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PointerKind {
+    Down,
+    Up,
+    Move,
+    /// The gesture is void: the cursor left the surface or its position cannot be known.
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeyKind {
+    Down,
+    Up,
+}
+
+/// The closed set of keys the toolkit gives a meaning to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeyCode {
+    CaretLeft,
+    CaretRight,
+    CaretHome,
+    CaretEnd,
+    DeleteBack,
+    DeleteForward,
+    FocusNext,
+    FocusPrev,
+    Commit,
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusKind {
+    Enter,
+    Leave,
+}
+
+/// One platform event, as an adapter queues it. Coordinates are authored pixels.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputEvent {
+    /// `x` and `y` carry no meaning for [`PointerKind::Cancel`].
+    Pointer { kind: PointerKind, x: i32, y: i32 },
+    Key { kind: KeyKind, code: KeyCode },
+    /// One Unicode scalar the platform has already composed.
+    Text(char),
+    /// Focus of one node, or of the whole surface when `node` is `None`.
+    Focus {
+        kind: FocusKind,
+        node: Option<&'static str>,
+    },
+}
+
+/// The bounded platform event queue (ADR-027 §2), allocated once. A push into a full queue drops
+/// the newest event, counts it (saturating) and marks the batch as overflowed. A pointer `Move`
+/// following a queued `Move` replaces it. A dropped surface focus `Leave` is still remembered and
+/// applied after the accepted events: a field must not stay focused behind the operator's back.
+#[derive(Clone, Debug)]
+pub struct InputQueue {
+    events: Vec<InputEvent>,
+    capacity: usize,
+    dropped: u32,
+    overflowed: bool,
+    surface_left: bool,
+}
+
+impl InputQueue {
+    pub fn new() -> Self {
+        Self::with_capacity(DEFAULT_FRAME_EVENT_CAPACITY)
+    }
+
+    /// A capacity of zero is raised to one, as for [`FrameEvents`].
+    pub fn with_capacity(capacity: usize) -> Self {
+        let capacity = capacity.max(1);
+        Self {
+            events: Vec::with_capacity(capacity),
+            capacity,
+            dropped: 0,
+            overflowed: false,
+            surface_left: false,
+        }
+    }
+
+    /// Queues `event`; `false` means it was dropped.
+    pub fn push(&mut self, event: InputEvent) -> bool {
+        let is_move = |event: &InputEvent| {
+            matches!(
+                event,
+                InputEvent::Pointer {
+                    kind: PointerKind::Move,
+                    ..
+                }
+            )
+        };
+        if is_move(&event) {
+            if let Some(last) = self.events.last_mut() {
+                if is_move(last) {
+                    *last = event;
+                    return true;
+                }
+            }
+        }
+        if self.events.len() == self.capacity {
+            self.dropped = self.dropped.saturating_add(1);
+            self.overflowed = true;
+            self.surface_left |= matches!(
+                event,
+                InputEvent::Focus {
+                    kind: FocusKind::Leave,
+                    node: None
+                }
+            );
+            return false;
+        }
+        self.events.push(event);
+        true
+    }
+
+    /// The batch not yet resolved, in arrival order.
+    pub fn events(&self) -> &[InputEvent] {
+        &self.events
+    }
+
+    pub fn len(&self) -> usize {
+        self.events.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.events.is_empty()
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Whether the batch not yet resolved has lost an event.
+    pub fn overflowed(&self) -> bool {
+        self.overflowed
+    }
+
+    /// Total events dropped since construction (saturating).
+    pub fn dropped_events(&self) -> u32 {
+        self.dropped
+    }
+}
+
+impl Default for InputQueue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Half-open containment in authored pixels, computed with 64-bit sums (ADR-027 §4).
+pub fn rect_contains_point(bounds: &Rect, (x, y): (i32, i32)) -> bool {
+    let (x, y) = (i64::from(x), i64::from(y));
+    let (left, top) = (i64::from(bounds.x), i64::from(bounds.y));
+    x >= left
+        && y >= top
+        && x < left + i64::from(bounds.width)
+        && y < top + i64::from(bounds.height)
+}
+
+/// The control a point resolves to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PressTarget<'a> {
+    Button {
+        node_id: &'a str,
+        source: &'a str,
+        requirement: Option<&'a str>,
+    },
+    Critical {
+        node_id: &'a str,
+        requirement: &'a str,
+        event: SystemEvent,
+    },
+    TextInput {
+        node_id: &'a str,
+    },
+}
+
+/// Why a control that covers the point is refused. A refusal is not "no target": the caller arms
+/// nothing and reports it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PressError {
+    /// An event outside the closed [`SystemEvent`] set. Every value of today's enum is inside it,
+    /// so this is not produced.
+    UnimplementedEvent,
+    /// A `CriticalButton` with an empty requirement.
+    UntracedCriticalControl,
+}
+
+impl core::fmt::Display for PressError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            Self::UnimplementedEvent => "critical control with an unimplemented event",
+            Self::UntracedCriticalControl => "critical control without a requirement",
+        })
+    }
+}
+
+impl std::error::Error for PressError {}
+
+/// Resolves an authored point to a control (ADR-027 §4).
+///
+/// Nodes are searched from the last declared to the first, and the first one covering the point
+/// wins whatever its kind: a label, image, panel, trace or viewport blocks the press.
+///
+/// Node order is **not** by itself the paint order: the Vulkan renderer draws by pass (panels,
+/// viewports, images, traces, control faces, text). The two agree on a compiled screen because
+/// the MedUI compiler lists every `Panel` (the synthesised `<row>-background` underlays) before
+/// all other nodes, and refuses every overlap between other nodes that involves a positioned one.
+/// A screen built by hand must keep the same two properties, and a change that allows any other
+/// overlap must first make paint order and hit order the same.
+pub fn resolve_press<'a>(
+    screen: &'a CompiledScreenPackage,
+    x: i32,
+    y: i32,
+) -> Result<Option<PressTarget<'a>>, PressError> {
+    let Some(node) = screen
+        .nodes
+        .iter()
+        .rev()
+        .find(|node| rect_contains_point(&node.bounds, (x, y)))
+    else {
+        return Ok(None);
+    };
+    Ok(match node.kind {
+        CompiledNodeKind::Button(spec) => Some(PressTarget::Button {
+            node_id: node.id,
+            source: spec.source,
+            requirement: spec.requirement_id,
+        }),
+        CompiledNodeKind::CriticalButton(spec) => {
+            if spec.requirement_id.is_empty() {
+                return Err(PressError::UntracedCriticalControl);
+            }
+            match spec.on_press {
+                SystemEvent::NoOp | SystemEvent::TriggerHalt => Some(PressTarget::Critical {
+                    node_id: node.id,
+                    requirement: spec.requirement_id,
+                    event: spec.on_press,
+                }),
+            }
+        }
+        CompiledNodeKind::TextInput(_) => Some(PressTarget::TextInput { node_id: node.id }),
+        _ => None,
+    })
+}
+
+/// The one-slot press state machine (ADR-027 §5). Node ids are unique in a compiled screen.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PressLatch<'a> {
+    armed: Option<&'a str>,
+}
+
+impl<'a> PressLatch<'a> {
+    pub fn new() -> Self {
+        Self { armed: None }
+    }
+
+    /// Arms `node_id`, replacing any earlier arm. An empty id arms nothing.
+    pub fn arm(&mut self, node_id: &'a str) {
+        self.armed = (!node_id.is_empty()).then_some(node_id);
+    }
+
+    pub fn cancel(&mut self) {
+        self.armed = None;
+    }
+
+    pub fn armed(&self) -> Option<&'a str> {
+        self.armed
+    }
+
+    /// A release on `node_id` (empty for no control). `true` only when that id is armed. The
+    /// latch is disarmed either way.
+    #[must_use]
+    pub fn release(&mut self, node_id: &str) -> bool {
+        self.armed.take() == Some(node_id)
+    }
+}
+
+/// What the resolver needs to know about the application's text fields.
+pub trait TextFields {
+    /// Character count of the content last echoed for `source`.
+    fn content_len(&self, source: &str) -> u16;
+    /// Whether the text input `node_id` can take `character`, length aside.
+    fn accepts(&self, node_id: &str, character: char) -> bool;
+}
+
+/// One result of resolving a batch.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Resolution {
+    Widget(WidgetEvent),
+    /// A press or release fell on a refused control: report it and keep running.
+    Refused { x: i32, y: i32, error: PressError },
+}
+
+#[derive(Clone, Copy, Debug)]
+struct FocusedInput {
+    node_id: &'static str,
+    source: &'static str,
+    max_length: u16,
+}
+
+fn text_inputs(
+    screen: &'static CompiledScreenPackage,
+) -> impl DoubleEndedIterator<Item = FocusedInput> {
+    screen.nodes.iter().filter_map(|node| match node.kind {
+        CompiledNodeKind::TextInput(spec) => Some(FocusedInput {
+            node_id: node.id,
+            source: spec.source,
+            max_length: spec.max_length,
+        }),
+        _ => None,
+    })
+}
+
+/// Interaction state of one screen: pointer position, pending press, the single focus slot and
+/// the caret. Presentation state; the application's `TextInputModel` stays authoritative.
+#[derive(Clone, Debug)]
+pub struct InputResolver {
+    pointer: Option<(i32, i32)>,
+    latch: PressLatch<'static>,
+    focused: Option<FocusedInput>,
+    caret: u16,
+    /// Predicted length of the focused content, so that no `CharTyped` is emitted into a full
+    /// field.
+    text_length: u16,
+    /// Predicted length of each source edited in the batch being resolved, whose echo is
+    /// therefore stale if focus comes back to it.
+    pending: Vec<(&'static str, u16)>,
+}
+
+impl InputResolver {
+    pub fn new() -> Self {
+        Self {
+            pointer: None,
+            latch: PressLatch::new(),
+            focused: None,
+            caret: 0,
+            text_length: 0,
+            // One entry per edited source: a default batch cannot edit more.
+            pending: Vec::with_capacity(DEFAULT_FRAME_EVENT_CAPACITY),
+        }
+    }
+
+    /// Consumes the whole queued batch in order. One platform event yields at most two widget
+    /// events, plus one if a surface focus `Leave` was dropped. An overflowed batch emits no activation and ends unarmed; its focus changes and
+    /// edits still apply.
+    pub fn resolve(
+        &mut self,
+        queue: &mut InputQueue,
+        screen: &'static CompiledScreenPackage,
+        fields: &impl TextFields,
+        mut emit: impl FnMut(Resolution),
+    ) {
+        let suppressed = std::mem::take(&mut queue.overflowed);
+        if suppressed {
+            self.latch.cancel();
+        }
+        for event in queue.events.drain(..) {
+            match event {
+                InputEvent::Pointer { kind, x, y } => {
+                    self.pointer_event(kind, (x, y), suppressed, screen, fields, &mut emit)
+                }
+                InputEvent::Key {
+                    kind: KeyKind::Down,
+                    code,
+                } => self.key_down(code, screen, fields, &mut emit),
+                InputEvent::Key {
+                    kind: KeyKind::Up, ..
+                } => {}
+                InputEvent::Text(character) => self.typed(character, fields, &mut emit),
+                InputEvent::Focus { kind, node } => match (kind, node) {
+                    (FocusKind::Leave, None) => self.leave_surface(&mut emit),
+                    (FocusKind::Leave, Some(id)) => {
+                        if self.latch.armed() == Some(id) {
+                            self.latch.cancel();
+                        }
+                        if self.focused_node() == Some(id) {
+                            self.blur(&mut emit);
+                        }
+                    }
+                    (FocusKind::Enter, Some(id)) => {
+                        if let Some(input) = text_inputs(screen).find(|input| input.node_id == id) {
+                            self.focus(input, fields, &mut emit);
+                        }
+                    }
+                    (FocusKind::Enter, None) => {}
+                },
+            }
+        }
+        // Everything accepted came before the dropped `Leave`.
+        if std::mem::take(&mut queue.surface_left) {
+            self.leave_surface(&mut emit);
+        }
+        if suppressed {
+            self.latch.cancel();
+        }
+        // The application applies the batch next, and its echo is authoritative again.
+        self.pending.clear();
+    }
+
+    fn leave_surface(&mut self, emit: &mut impl FnMut(Resolution)) {
+        self.pointer = None;
+        self.latch.cancel();
+        self.blur(emit);
+    }
+
+    /// Records the predicted length of the focused source after an edit.
+    fn predict(&mut self, source: &'static str) {
+        match self.pending.iter_mut().find(|entry| entry.0 == source) {
+            Some(entry) => entry.1 = self.text_length,
+            None => self.pending.push((source, self.text_length)),
+        }
+    }
+
+    /// Re-reads the echoed content after the application has applied a batch: it is
+    /// authoritative, and the caret is clamped to it.
+    pub fn resync(&mut self, fields: &impl TextFields) {
+        if let Some(input) = self.focused {
+            self.text_length = fields.content_len(input.source);
+            self.caret = self.caret.min(self.text_length);
+        }
+    }
+
+    /// The node id of the focused text input.
+    pub fn focused_node(&self) -> Option<&'static str> {
+        self.focused.map(|input| input.node_id)
+    }
+
+    pub fn caret(&self) -> u16 {
+        self.caret
+    }
+
+    /// The control to draw pressed: armed, and still the target under the pointer.
+    pub fn pressed_node(&self, screen: &'static CompiledScreenPackage) -> Option<&'static str> {
+        let armed = self.latch.armed()?;
+        let (x, y) = self.pointer?;
+        match resolve_press(screen, x, y) {
+            Ok(Some(
+                PressTarget::Button { node_id, .. } | PressTarget::Critical { node_id, .. },
+            )) if node_id == armed => Some(armed),
+            _ => None,
+        }
+    }
+
+    fn pointer_event(
+        &mut self,
+        kind: PointerKind,
+        (x, y): (i32, i32),
+        suppressed: bool,
+        screen: &'static CompiledScreenPackage,
+        fields: &impl TextFields,
+        emit: &mut impl FnMut(Resolution),
+    ) {
+        match kind {
+            PointerKind::Move => self.pointer = Some((x, y)),
+            PointerKind::Cancel => {
+                self.pointer = None;
+                self.latch.cancel();
+            }
+            PointerKind::Down => {
+                self.pointer = Some((x, y));
+                self.latch.cancel();
+                match resolve_press(screen, x, y) {
+                    Ok(Some(
+                        PressTarget::Button { node_id, .. }
+                        | PressTarget::Critical { node_id, .. },
+                    )) => {
+                        self.latch.arm(node_id);
+                        self.blur(emit);
+                    }
+                    Ok(Some(PressTarget::TextInput { node_id })) => {
+                        if let Some(input) =
+                            text_inputs(screen).find(|input| input.node_id == node_id)
+                        {
+                            self.focus(input, fields, emit);
+                        }
+                    }
+                    Ok(None) => self.blur(emit),
+                    Err(error) => {
+                        self.blur(emit);
+                        emit(Resolution::Refused { x, y, error });
+                    }
+                }
+            }
+            PointerKind::Up => {
+                self.pointer = Some((x, y));
+                let (node_id, activation) = match resolve_press(screen, x, y) {
+                    Ok(Some(PressTarget::Button {
+                        node_id, source, ..
+                    })) => (node_id, Some(WidgetEvent::ButtonPressed { source })),
+                    Ok(Some(PressTarget::Critical { node_id, event, .. })) => (
+                        node_id,
+                        Some(WidgetEvent::CriticalButtonPressed {
+                            node_id,
+                            action: event,
+                        }),
+                    ),
+                    Ok(_) => ("", None),
+                    Err(error) => {
+                        emit(Resolution::Refused { x, y, error });
+                        ("", None)
+                    }
+                };
+                if self.latch.release(node_id) && !suppressed {
+                    if let Some(activation) = activation {
+                        emit(Resolution::Widget(activation));
+                    }
+                }
+            }
+        }
+    }
+
+    fn key_down(
+        &mut self,
+        code: KeyCode,
+        screen: &'static CompiledScreenPackage,
+        fields: &impl TextFields,
+        emit: &mut impl FnMut(Resolution),
+    ) {
+        match code {
+            KeyCode::FocusNext | KeyCode::FocusPrev => {
+                self.latch.cancel();
+                let forward = code == KeyCode::FocusNext;
+                let current = self.focused_node();
+                let inputs = || text_inputs(screen);
+                let wrapped = if forward {
+                    inputs().next()
+                } else {
+                    inputs().next_back()
+                };
+                let neighbour = current.and_then(|id| {
+                    if forward {
+                        inputs().skip_while(|input| input.node_id != id).nth(1)
+                    } else {
+                        inputs().rev().skip_while(|input| input.node_id != id).nth(1)
+                    }
+                });
+                if let Some(input) = neighbour.or(wrapped) {
+                    self.focus(input, fields, emit);
+                }
+                return;
+            }
+            KeyCode::Cancel => {
+                self.latch.cancel();
+                self.blur(emit);
+                return;
+            }
+            _ => {}
+        }
+        let Some(input) = self.focused else {
+            return;
+        };
+        let source = input.source;
+        let event = match code {
+            KeyCode::DeleteBack => {
+                if self.caret > 0 {
+                    self.caret -= 1;
+                    self.text_length = self.text_length.saturating_sub(1);
+                }
+                self.predict(source);
+                WidgetEvent::Backspace { source }
+            }
+            KeyCode::DeleteForward => {
+                if self.text_length > self.caret {
+                    self.text_length -= 1;
+                }
+                self.predict(source);
+                WidgetEvent::Delete { source }
+            }
+            KeyCode::Commit => WidgetEvent::TextCommitted { source },
+            _ => {
+                // Clamped to `max_length` only: the echoed length may be stale, and clamping to
+                // the content is `CaretMoved`'s consumer contract.
+                self.caret = match code {
+                    KeyCode::CaretLeft => self.caret.saturating_sub(1),
+                    KeyCode::CaretRight => self.caret.saturating_add(1).min(input.max_length),
+                    KeyCode::CaretHome => 0,
+                    _ => input.max_length,
+                };
+                WidgetEvent::CaretMoved {
+                    source,
+                    position: self.caret,
+                }
+            }
+        };
+        emit(Resolution::Widget(event));
+    }
+
+    fn typed(
+        &mut self,
+        character: char,
+        fields: &impl TextFields,
+        emit: &mut impl FnMut(Resolution),
+    ) {
+        let Some(input) = self.focused else {
+            return;
+        };
+        if !fields.accepts(input.node_id, character) || self.text_length >= input.max_length {
+            return;
+        }
+        self.text_length += 1;
+        self.caret = self.caret.saturating_add(1).min(input.max_length);
+        self.predict(input.source);
+        emit(Resolution::Widget(WidgetEvent::CharTyped {
+            source: input.source,
+            character,
+        }));
+    }
+
+    fn focus(
+        &mut self,
+        input: FocusedInput,
+        fields: &impl TextFields,
+        emit: &mut impl FnMut(Resolution),
+    ) {
+        self.focused = Some(input);
+        self.text_length = self
+            .pending
+            .iter()
+            .find(|entry| entry.0 == input.source)
+            .map_or_else(|| fields.content_len(input.source), |entry| entry.1);
+        self.caret = self.text_length;
+        emit(Resolution::Widget(WidgetEvent::FocusChanged {
+            source: Some(input.source),
+        }));
+        emit(Resolution::Widget(WidgetEvent::CaretMoved {
+            source: input.source,
+            position: self.caret,
+        }));
+    }
+
+    fn blur(&mut self, emit: &mut impl FnMut(Resolution)) {
+        if self.focused.take().is_some() {
+            emit(Resolution::Widget(WidgetEvent::FocusChanged { source: None }));
+        }
+    }
 }
 
 /// The bounded event queue. Capacity is allocated once at construction and never grows; pushing
@@ -544,5 +1189,547 @@ mod tests {
         assert!(!model.apply(&WidgetEvent::FocusChanged { source: Some("PATIENT_ID") }));
         assert!(model.is_empty());
         assert_eq!(model.caret(), 0);
+    }
+
+    use trustsc_ui::{
+        ButtonSpec, CompiledNode, CriticalButtonSpec, LabelSpec, LayoutKind, LayoutSpec,
+        PanelSpec, TextInputSpec,
+    };
+
+    const fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    const fn button(id: &'static str, bounds: Rect) -> CompiledNode {
+        CompiledNode {
+            id,
+            bounds,
+            kind: CompiledNodeKind::Button(ButtonSpec {
+                text_key: "key",
+                color_token: "token",
+                source: "confirm",
+                requirement_id: None,
+            }),
+        }
+    }
+
+    const fn critical(
+        id: &'static str,
+        bounds: Rect,
+        requirement_id: &'static str,
+        on_press: SystemEvent,
+    ) -> CompiledNode {
+        CompiledNode {
+            id,
+            bounds,
+            kind: CompiledNodeKind::CriticalButton(CriticalButtonSpec {
+                requirement_id,
+                text_key: "key",
+                color_token: "token",
+                on_press,
+            }),
+        }
+    }
+
+    const fn label(id: &'static str, bounds: Rect) -> CompiledNode {
+        CompiledNode {
+            id,
+            bounds,
+            kind: CompiledNodeKind::Label(LabelSpec {
+                text_key: "key",
+                color_token: "token",
+            }),
+        }
+    }
+
+    const fn panel(id: &'static str, bounds: Rect) -> CompiledNode {
+        CompiledNode {
+            id,
+            bounds,
+            kind: CompiledNodeKind::Panel(PanelSpec {
+                color_token: "token",
+            }),
+        }
+    }
+
+    const fn input(id: &'static str, source: &'static str, bounds: Rect) -> CompiledNode {
+        CompiledNode {
+            id,
+            bounds,
+            kind: CompiledNodeKind::TextInput(TextInputSpec {
+                source,
+                max_length: 3,
+                glyph_set_id: "set",
+                color_token: "token",
+                requirement_id: None,
+            }),
+        }
+    }
+
+    fn screen(nodes: Vec<CompiledNode>) -> &'static CompiledScreenPackage {
+        Box::leak(Box::new(CompiledScreenPackage {
+            screen_id: "InputTest",
+            layout: LayoutSpec {
+                kind: LayoutKind::Vertical,
+                spacing: 0,
+                padding: 0,
+            },
+            nodes: nodes.leak(),
+            golden_references: &[],
+            approved_text_packages: &[],
+            approved_font_packages: &[],
+            approved_image_packages: &[],
+        }))
+    }
+
+    const BUTTON: Rect = rect(0, 0, 10, 10);
+
+    fn target_id(screen: &'static CompiledScreenPackage, x: i32, y: i32) -> Option<&'static str> {
+        resolve_press(screen, x, y).unwrap().map(|target| match target {
+            PressTarget::Button { node_id, .. }
+            | PressTarget::Critical { node_id, .. }
+            | PressTarget::TextInput { node_id } => node_id,
+        })
+    }
+
+    #[test]
+    fn hit_edges_are_half_open() {
+        let screen = screen(vec![button("button", BUTTON)]);
+        // hit-origin, hit-interior
+        assert_eq!(target_id(screen, 0, 0), Some("button"));
+        assert_eq!(target_id(screen, 9, 9), Some("button"));
+        // hit-right, hit-bottom, hit-negative, hit-surface
+        for (x, y) in [(10, 5), (5, 10), (-1, 0), (20, 0), (i32::MIN, i32::MAX)] {
+            assert_eq!(target_id(screen, x, y), None, "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn the_last_declared_node_covering_the_point_wins_whatever_its_kind() {
+        // occlusion-control
+        let controls = screen(vec![button("button", BUTTON), button("top", BUTTON)]);
+        assert_eq!(target_id(controls, 2, 2), Some("top"));
+        // occlusion-decoration, and a panel deliberately placed over a button
+        for cover in [label("cover", BUTTON), panel("cover", BUTTON)] {
+            let covered = screen(vec![button("button", BUTTON), cover]);
+            assert_eq!(target_id(covered, 2, 2), None);
+            let critical = screen(vec![
+                critical("halt", BUTTON, "REQ-1", SystemEvent::TriggerHalt),
+                cover,
+            ]);
+            assert_eq!(target_id(critical, 2, 2), None);
+        }
+        // A background declared before its row's children does not block them.
+        let underlay = screen(vec![panel("row-background", BUTTON), button("button", BUTTON)]);
+        assert_eq!(target_id(underlay, 2, 2), Some("button"));
+        // occlusion-clipped, occlusion-disabled: not applicable, no clip or eligibility exists.
+    }
+
+    #[test]
+    fn an_untraced_critical_control_is_a_refusal_and_covers_what_is_below() {
+        let screen = screen(vec![
+            button("button", BUTTON),
+            critical("halt", BUTTON, "", SystemEvent::NoOp),
+        ]);
+        assert_eq!(
+            resolve_press(screen, 2, 2),
+            Err(PressError::UntracedCriticalControl)
+        );
+        // A press arms nothing and is reported; the next batch is unaffected.
+        let mut session = Session::new(screen);
+        let refused = Resolution::Refused {
+            x: 2,
+            y: 2,
+            error: PressError::UntracedCriticalControl,
+        };
+        assert_eq!(session.run(&[down(2, 2), up(2, 2)]), [refused, refused]);
+        assert_eq!(session.resolver.latch.armed(), None);
+    }
+
+    #[test]
+    fn the_latch_activates_only_on_a_release_of_the_armed_id() {
+        let mut latch = PressLatch::new();
+        assert!(!latch.release("a"));
+        latch.arm("a");
+        assert!(latch.release("a"));
+        assert!(!latch.release("a"), "release always disarms");
+        latch.arm("a");
+        assert!(!latch.release("b"));
+        assert_eq!(latch.armed(), None);
+        latch.arm("a");
+        latch.cancel();
+        assert!(!latch.release("a"));
+        latch.arm("a");
+        latch.arm("a");
+        assert!(latch.release("a"));
+        latch.arm("");
+        assert!(!latch.release(""));
+    }
+
+    struct Fields(u16);
+
+    impl TextFields for Fields {
+        fn content_len(&self, _source: &str) -> u16 {
+            self.0
+        }
+
+        fn accepts(&self, _node_id: &str, character: char) -> bool {
+            character.is_ascii_digit()
+        }
+    }
+
+    struct Session {
+        screen: &'static CompiledScreenPackage,
+        resolver: InputResolver,
+        queue: InputQueue,
+        content: u16,
+    }
+
+    impl Session {
+        fn new(screen: &'static CompiledScreenPackage) -> Self {
+            Self {
+                screen,
+                resolver: InputResolver::new(),
+                queue: InputQueue::new(),
+                content: 0,
+            }
+        }
+
+        fn run(&mut self, events: &[InputEvent]) -> Vec<Resolution> {
+            for event in events {
+                self.queue.push(*event);
+            }
+            let mut results = Vec::new();
+            self.resolver.resolve(
+                &mut self.queue,
+                self.screen,
+                &Fields(self.content),
+                |result| results.push(result),
+            );
+            results
+        }
+    }
+
+    fn pointer(kind: PointerKind, x: i32, y: i32) -> InputEvent {
+        InputEvent::Pointer { kind, x, y }
+    }
+
+    fn down(x: i32, y: i32) -> InputEvent {
+        pointer(PointerKind::Down, x, y)
+    }
+
+    fn up(x: i32, y: i32) -> InputEvent {
+        pointer(PointerKind::Up, x, y)
+    }
+
+    fn key(code: KeyCode) -> InputEvent {
+        InputEvent::Key {
+            kind: KeyKind::Down,
+            code,
+        }
+    }
+
+    const SURFACE_LEAVE: InputEvent = InputEvent::Focus {
+        kind: FocusKind::Leave,
+        node: None,
+    };
+
+    const PRESSED: Resolution = Resolution::Widget(WidgetEvent::ButtonPressed { source: "confirm" });
+
+    fn focused(source: &'static str, position: u16) -> [Resolution; 2] {
+        [
+            Resolution::Widget(WidgetEvent::FocusChanged {
+                source: Some(source),
+            }),
+            Resolution::Widget(WidgetEvent::CaretMoved { source, position }),
+        ]
+    }
+
+    const BLURRED: Resolution = Resolution::Widget(WidgetEvent::FocusChanged { source: None });
+
+    fn two_buttons() -> &'static CompiledScreenPackage {
+        screen(vec![
+            button("button", BUTTON),
+            button("other", rect(20, 0, 10, 10)),
+        ])
+    }
+
+    #[test]
+    fn press_and_release_follow_the_shared_activation_vectors() {
+        let cancel = pointer(PointerKind::Cancel, 0, 0);
+        let cases: &[(&str, &[InputEvent], &[Resolution])] = &[
+            ("activation-activate", &[down(2, 2), up(2, 2)], &[PRESSED]),
+            ("activation-cancel", &[down(2, 2), cancel, up(2, 2)], &[]),
+            ("activation-focus-loss", &[down(2, 2), SURFACE_LEAVE, up(2, 2)], &[]),
+            ("activation-release-outside", &[down(2, 2), up(12, 12)], &[]),
+            (
+                "activation-repeated-press",
+                &[down(2, 2), down(2, 2), up(2, 2)],
+                &[PRESSED],
+            ),
+            (
+                "activation-repress-outside",
+                &[down(2, 2), down(12, 12), up(2, 2)],
+                &[],
+            ),
+            ("activation-unarmed", &[up(2, 2)], &[]),
+            // activation-disabled, activation-removed: not applicable, neither state exists.
+            ("release on a different control", &[down(2, 2), up(22, 2)], &[]),
+            (
+                "an outside release disarms",
+                &[down(2, 2), up(12, 12), up(2, 2)],
+                &[],
+            ),
+            ("focus next", &[down(2, 2), key(KeyCode::FocusNext), up(2, 2)], &[]),
+            ("focus prev", &[down(2, 2), key(KeyCode::FocusPrev), up(2, 2)], &[]),
+            ("escape", &[down(2, 2), key(KeyCode::Cancel), up(2, 2)], &[]),
+            (
+                "node focus leave",
+                &[
+                    down(2, 2),
+                    InputEvent::Focus {
+                        kind: FocusKind::Leave,
+                        node: Some("button"),
+                    },
+                    up(2, 2),
+                ],
+                &[],
+            ),
+        ];
+        for (name, events, expected) in cases {
+            let mut session = Session::new(two_buttons());
+            assert_eq!(session.run(events), *expected, "{name}");
+            assert_eq!(session.resolver.latch.armed(), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_press_stays_armed_across_batches_and_renders_pressed_only_under_the_pointer() {
+        let mut session = Session::new(two_buttons());
+        assert_eq!(session.run(&[down(2, 2)]), []);
+        assert_eq!(session.resolver.pressed_node(session.screen), Some("button"));
+        session.run(&[pointer(PointerKind::Move, 22, 2)]);
+        assert_eq!(session.resolver.pressed_node(session.screen), None);
+        session.run(&[pointer(PointerKind::Move, 3, 3)]);
+        assert_eq!(session.resolver.pressed_node(session.screen), Some("button"));
+        assert_eq!(session.run(&[up(3, 3)]), [PRESSED]);
+        assert_eq!(session.resolver.pressed_node(session.screen), None);
+    }
+
+    #[test]
+    fn a_critical_release_carries_its_node_and_event() {
+        for action in [SystemEvent::NoOp, SystemEvent::TriggerHalt] {
+            let mut session =
+                Session::new(screen(vec![critical("halt", BUTTON, "REQ-1", action)]));
+            assert_eq!(
+                session.run(&[down(2, 2), up(2, 2)]),
+                [Resolution::Widget(WidgetEvent::CriticalButtonPressed {
+                    node_id: "halt",
+                    action,
+                })]
+            );
+        }
+    }
+
+    #[test]
+    fn the_queue_drops_the_newest_counts_saturating_and_merges_moves() {
+        let mut queue = InputQueue::with_capacity(2);
+        for x in 0..5 {
+            assert!(queue.push(pointer(PointerKind::Move, x, 0)));
+        }
+        assert_eq!(queue.events(), [pointer(PointerKind::Move, 4, 0)]);
+        assert!(queue.push(down(4, 0)));
+        assert!(!queue.push(up(4, 0)));
+        assert_eq!((queue.len(), queue.dropped_events()), (2, 1));
+        assert!(queue.overflowed());
+        queue.dropped = u32::MAX;
+        assert!(!queue.push(up(4, 0)));
+        assert_eq!(queue.dropped_events(), u32::MAX);
+        // A Move merges only with an immediately preceding Move.
+        let mut queue = InputQueue::new();
+        for event in [
+            pointer(PointerKind::Move, 1, 1),
+            down(1, 1),
+            pointer(PointerKind::Move, 2, 2),
+        ] {
+            queue.push(event);
+        }
+        assert_eq!(queue.len(), 3);
+        assert_eq!(queue.capacity(), DEFAULT_FRAME_EVENT_CAPACITY);
+        assert_eq!(InputQueue::with_capacity(0).capacity(), 1);
+    }
+
+    #[test]
+    fn an_overflowed_batch_activates_nothing_and_the_next_one_is_normal() {
+        // queue-overflow, queue-queued-activation-overflow, queue-reset
+        for (capacity, batch) in [
+            (1, vec![down(2, 2), up(2, 2)]),
+            (2, vec![down(2, 2), up(2, 2), down(2, 2)]),
+        ] {
+            let mut session = Session::new(two_buttons());
+            session.queue = InputQueue::with_capacity(capacity);
+            assert_eq!(session.run(&batch), []);
+            assert_eq!(session.resolver.latch.armed(), None);
+            assert_eq!(session.queue.dropped_events(), 1);
+            session.queue.capacity = 2;
+            assert_eq!(session.run(&[up(2, 2)]), []);
+            assert_eq!(session.run(&[down(2, 2), up(2, 2)]), [PRESSED]);
+        }
+        // A press armed by an earlier batch is cancelled too.
+        let mut session = Session::new(two_buttons());
+        session.queue = InputQueue::with_capacity(1);
+        session.run(&[down(2, 2)]);
+        assert_eq!(session.run(&[up(2, 2), up(2, 2)]), []);
+    }
+
+    fn two_inputs() -> &'static CompiledScreenPackage {
+        screen(vec![
+            input("first", "A", BUTTON),
+            button("button", rect(20, 0, 10, 10)),
+            input("second", "B", rect(40, 0, 10, 10)),
+        ])
+    }
+
+    #[test]
+    fn an_overflowed_batch_still_applies_focus_and_edits() {
+        let mut session = Session::new(two_inputs());
+        session.queue = InputQueue::with_capacity(2);
+        let results = session.run(&[down(2, 2), InputEvent::Text('1'), InputEvent::Text('2')]);
+        let mut expected = focused("A", 0).to_vec();
+        expected.push(Resolution::Widget(WidgetEvent::CharTyped {
+            source: "A",
+            character: '1',
+        }));
+        assert_eq!(results, expected);
+    }
+
+    #[test]
+    fn a_focus_loss_dropped_by_a_full_queue_still_blurs() {
+        let mut session = Session::new(two_inputs());
+        session.queue = InputQueue::with_capacity(1);
+        let mut expected = focused("A", 0).to_vec();
+        expected.push(BLURRED);
+        assert_eq!(session.run(&[down(2, 2), SURFACE_LEAVE]), expected);
+        assert_eq!(session.resolver.focused_node(), None);
+        assert_eq!(session.run(&[InputEvent::Text('1')]), []);
+        // It applies once.
+        session.run(&[down(2, 2)]);
+        assert_eq!(session.resolver.focused_node(), Some("first"));
+    }
+
+    #[test]
+    fn focus_follows_press_traversal_and_loss() {
+        let mut session = Session::new(two_inputs());
+        session.content = 2;
+        // Editing with no focus produces nothing.
+        assert_eq!(
+            session.run(&[InputEvent::Text('1'), key(KeyCode::DeleteBack)]),
+            []
+        );
+        // focus-press, with the caret at the end (ADR-027 §6).
+        assert_eq!(session.run(&[down(2, 2)]), focused("A", 2));
+        assert_eq!(session.resolver.focused_node(), Some("first"));
+        // focus-traversal: document order, wrapping, both ways.
+        assert_eq!(session.run(&[key(KeyCode::FocusNext)]), focused("B", 2));
+        assert_eq!(session.run(&[key(KeyCode::FocusNext)]), focused("A", 2));
+        assert_eq!(session.run(&[key(KeyCode::FocusPrev)]), focused("B", 2));
+        assert_eq!(session.run(&[key(KeyCode::FocusPrev)]), focused("A", 2));
+        // focus-loss-editing, focus-outside (a button is "elsewhere" too), Escape.
+        for leave in [SURFACE_LEAVE, down(15, 15), down(22, 2), key(KeyCode::Cancel)] {
+            session.run(&[down(2, 2)]);
+            assert_eq!(session.run(&[leave]), [BLURRED]);
+            assert_eq!(session.resolver.focused_node(), None);
+        }
+        // focus-initial: from nothing, Next takes the first and Prev the last.
+        assert_eq!(session.run(&[key(KeyCode::FocusNext)]), focused("A", 2));
+        session.run(&[SURFACE_LEAVE]);
+        assert_eq!(session.run(&[key(KeyCode::FocusPrev)]), focused("B", 2));
+    }
+
+    #[test]
+    fn pending_edits_survive_a_refocus_within_one_batch() {
+        let mut session = Session::new(two_inputs());
+        let results = session.run(&[
+            down(2, 2),
+            InputEvent::Text('1'),
+            InputEvent::Text('2'),
+            key(KeyCode::FocusNext),
+            key(KeyCode::FocusPrev),
+            InputEvent::Text('3'),
+            InputEvent::Text('4'),
+            down(2, 2),
+        ]);
+        let typed = |character| {
+            Resolution::Widget(WidgetEvent::CharTyped {
+                source: "A",
+                character,
+            })
+        };
+        let mut expected = focused("A", 0).to_vec();
+        expected.extend([typed('1'), typed('2')]);
+        expected.extend(focused("B", 0));
+        expected.extend(focused("A", 2));
+        // The field holds three: the fourth is not emitted, and a re-press keeps the end.
+        expected.push(typed('3'));
+        expected.extend(focused("A", 3));
+        assert_eq!(results, expected);
+        // The next batch trusts the echo again.
+        session.content = 1;
+        assert_eq!(session.run(&[down(2, 2)]), focused("A", 1));
+    }
+
+    #[test]
+    fn editing_is_bounded_by_length_and_the_accepted_set() {
+        let mut session = Session::new(two_inputs());
+        session.content = 2;
+        session.run(&[down(2, 2)]);
+        let widget = Resolution::Widget;
+        assert_eq!(
+            session.run(&[
+                InputEvent::Text('x'),
+                InputEvent::Text('1'),
+                InputEvent::Text('2'),
+                key(KeyCode::CaretLeft),
+                key(KeyCode::DeleteForward),
+                key(KeyCode::CaretHome),
+                key(KeyCode::CaretRight),
+                key(KeyCode::CaretEnd),
+                key(KeyCode::DeleteBack),
+                key(KeyCode::Commit),
+            ]),
+            [
+                widget(WidgetEvent::CharTyped {
+                    source: "A",
+                    character: '1'
+                }),
+                widget(WidgetEvent::CaretMoved {
+                    source: "A",
+                    position: 2
+                }),
+                widget(WidgetEvent::Delete { source: "A" }),
+                widget(WidgetEvent::CaretMoved {
+                    source: "A",
+                    position: 0
+                }),
+                widget(WidgetEvent::CaretMoved {
+                    source: "A",
+                    position: 1
+                }),
+                widget(WidgetEvent::CaretMoved {
+                    source: "A",
+                    position: 3
+                }),
+                widget(WidgetEvent::Backspace { source: "A" }),
+                widget(WidgetEvent::TextCommitted { source: "A" }),
+            ]
+        );
+        // The echo is authoritative.
+        session.resolver.resync(&Fields(1));
+        assert_eq!(session.resolver.caret(), 1);
     }
 }

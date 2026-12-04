@@ -74,7 +74,7 @@ absolute bounds (ADR-008 intact).
 
 Required properties: `id`, `height`. Optional: `spacing` (defaults to `0px`), `background`
 (a theme color token — emits a synthetic `Panel` node with id `{row_id}-background` spanning
-the content width beneath the row's children; Panels carry no requirement or text and are
+the content width beneath the row's children, listed before every other compiled node; Panels carry no requirement or text and are
 exempt from the overlap rule).
 
 Notes:

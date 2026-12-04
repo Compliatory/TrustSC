@@ -86,12 +86,12 @@ verification evidence exists for the unimplemented ones, and none is an entry of
 
 | Id | Proposed requirement | Delivered by |
 |---|---|---|
-| REQ-TSC-INPUT-001 | Platform input is a closed event vocabulary, queued with a fixed capacity; overflow drops the newest event, counts it and suppresses activation for that batch. | #83 |
+| REQ-TSC-INPUT-001 | Platform input is a closed event vocabulary, queued with a fixed capacity; overflow drops the newest event, counts it and suppresses activation for that batch. | #83 (implemented; unit tests in `crates/trustsc/src/input.rs` and `adapters/trustsc-vulkan-winit`) |
 | REQ-TSC-INPUT-002 | Pointer coordinates are mapped once by integer floor arithmetic; an invalid or per-axis-different scale is refused. | #82 (implemented; unit tests in `crates/trustsc/src/input.rs` and `adapters/trustsc-vulkan-winit`) |
-| REQ-TSC-INPUT-003 | A press resolves through every node in reverse paint order; an untraced critical control is refused. | #83 |
-| REQ-TSC-INPUT-004 | A control activates only on release over the armed target; the listed cancellation causes disarm it. | #83 |
+| REQ-TSC-INPUT-003 | A press resolves through every node in reverse paint order; an untraced critical control is refused. | #83 (implemented; unit tests in `crates/trustsc/src/input.rs`, screen checks in `examples/`) |
+| REQ-TSC-INPUT-004 | A control activates only on release over the armed target; the listed cancellation causes disarm it. | #83 (implemented; unit tests in `crates/trustsc/src/input.rs`; the window events that cause cancellation are translated in `adapters/trustsc-vulkan-winit`, not exercised with a real window) |
 | REQ-TSC-INPUT-005 | Text editing is scalar-indexed, bounded by length, font repertoire and node set, with no partial change. | #85 |
-| REQ-TSC-INPUT-006 | Input is resolved and applied before one snapshot is bound, rendered and captured. | #83 |
+| REQ-TSC-INPUT-006 | Input is resolved and applied before one snapshot is bound, rendered and captured. | #83 (implemented in the windowed event loop; no automated test of the loop) |
 | REQ-TSC-INPUT-007 | A critical activation is returned to the host with node, requirement, event and sequence; the toolkit executes no device action. | #84 |
 | REQ-TSC-INPUT-008 | The input path allocates nothing after construction. | #86 |
 

@@ -130,9 +130,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "A press resolves to a closed SystemEvent, but occlusion is not resolved, the adapter executes TriggerHalt itself, and there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "note": "A press resolves to a closed SystemEvent with occlusion, but the adapter executes TriggerHalt itself, and there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
           "closedBy": [
-            "#83",
             "#84",
             "#64"
           ],
@@ -916,9 +915,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "A press resolves to its source, but occlusion is not resolved and there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "note": "A press resolves to its source with occlusion, but there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
           "closedBy": [
-            "#83",
             "#64"
           ],
           "evidence": [
@@ -1024,9 +1022,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "Pointer focus, bounded editing and keyboard entry exist; occlusion is not resolved and focus cannot be reached without a pointer. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
+          "note": "Pointer focus, bounded editing and keyboard entry exist; Tab and Shift+Tab move focus and occlusion is resolved, but the font repertoire is not checked. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
           "closedBy": [
-            "#83",
             "#85",
             "#64"
           ],

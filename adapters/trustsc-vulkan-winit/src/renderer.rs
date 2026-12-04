@@ -4591,7 +4591,7 @@ mod tests {
                         && centre_y < bottom;
                     let point = mapping.normalize(i64::from(x), i64::from(y)).unwrap();
                     assert_eq!(
-                        crate::rect_contains_point(&bounds, point),
+                        trustsc::rect_contains_point(&bounds, point),
                         filled,
                         "scale {scale}, physical ({x}, {y})"
                     );
