@@ -458,3 +458,6 @@ fn remove_previous_images(locale_dir: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod recipe_schema_tests;

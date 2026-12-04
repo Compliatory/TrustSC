@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/recipes/shader.schema.json",
+  "title": "trustsc-shader-baker recipe",
+  "type": "object",
+  "description": "A shader bake manifest. This schema describes the parsed TOML; the tool also checks rules between keys that it cannot express.",
+  "additionalProperties": false,
+  "required": [
+    "shader_dir",
+    "shaders"
+  ],
+  "properties": {
+    "shader_dir": {
+      "type": "string",
+      "description": "Directory of the sources and includes, relative to the recipe file; not absolute."
+    },
+    "shaders": {
+      "type": "array",
+      "description": "The shaders to compile, in report order.",
+      "items": {
+        "type": "object",
+        "description": "One shader.",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "kind",
+          "output"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "GLSL file inside shader_dir, without '..'."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "vertex",
+              "fragment"
+            ],
+            "description": "Shader stage."
+          },
+          "output": {
+            "type": "string",
+            "description": "SPIR-V file inside the output directory, without '..'."
+          }
+        }
+      }
+    }
+  }
+}

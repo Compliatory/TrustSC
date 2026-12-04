@@ -1,5 +1,7 @@
 //! A validator for the JSON Schema subset the contract's schemas use: a port of the contract's own
 //! reference checker, `tools/schema_check.py`. It validates documents, not implementations.
+//! `"type": "number"` and a schema-valued `additionalProperties` go beyond that checker, for the
+//! recipe schemas under `docs/recipes/`.
 //!
 //! It fails closed. A keyword, keyword shape, type, reference or pattern it does not implement is
 //! reported as a problem, so a constraint the contract adds cannot silently stop being checked.
@@ -102,10 +104,17 @@ fn check<'a>(
                 _ => false,
             },
             "type" => matches!(argument, Json::Str(kind)
-                if ["object", "array", "string", "boolean", "null", "integer"]
+                if ["object", "array", "string", "boolean", "null", "integer", "number"]
                     .contains(&kind.as_str())),
-            // The schema-valued form is not implemented.
-            "additionalProperties" | "uniqueItems" => matches!(argument, Json::Bool(_)),
+            // A schema here describes every member `properties` does not name (a TOML map).
+            "additionalProperties" => match argument {
+                Json::Bool(_) => true,
+                _ => {
+                    check(argument, root, referenced, problems);
+                    true
+                }
+            },
+            "uniqueItems" => matches!(argument, Json::Bool(_)),
             "required" => matches!(argument, Json::Arr(names)
                 if names.iter().all(|name| matches!(name, Json::Str(_)))),
             "minItems" | "maxItems" | "minLength" => matches!(argument, Json::Int(0..)),
@@ -151,6 +160,7 @@ fn errors(value: &Json, schema: &Json, root: &Json, at: &str, references: usize)
             "string" => matches!(value, Json::Str(_)),
             "boolean" => matches!(value, Json::Bool(_)),
             "null" => matches!(value, Json::Null),
+            "number" => matches!(value, Json::Int(_) | Json::Float(_)),
             "integer" => match value {
                 Json::Int(_) => true,
                 Json::Float(number) => number.fract() == 0.0,
@@ -186,7 +196,7 @@ fn errors(value: &Json, schema: &Json, root: &Json, at: &str, references: usize)
                     }
                 }
             }
-            let closed = keyword("additionalProperties") == Some(&Json::Bool(false));
+            let additional = keyword("additionalProperties");
             for (name, member) in members {
                 match keyword("properties").and_then(|properties| properties.optional(name)) {
                     Some(child) => found.extend(errors(
@@ -197,8 +207,17 @@ fn errors(value: &Json, schema: &Json, root: &Json, at: &str, references: usize)
                         // A smaller value: recursion through it terminates.
                         0,
                     )),
-                    None if closed => found.push(format!("{at}: unknown {name}")),
-                    None => {}
+                    None => match additional {
+                        Some(Json::Bool(false)) => found.push(format!("{at}: unknown {name}")),
+                        Some(child @ Json::Obj(_)) => found.extend(errors(
+                            member,
+                            child,
+                            root,
+                            &format!("{at}.{name}"),
+                            0,
+                        )),
+                        _ => {}
+                    },
                 }
             }
         }
@@ -329,9 +348,10 @@ mod tests {
             r##"{"$ref": "#/enum/0", "enum": [{"oneOf": []}]}"##,
             r##"{"$ref": "#/$defs/missing"}"##,
             r#"{"$ref": "other.schema.json"}"#,
-            r#"{"type": "number"}"#,
+            r#"{"type": "float"}"#,
             r#"{"type": ["string", "null"]}"#,
-            r#"{"additionalProperties": {"type": "string"}}"#,
+            r#"{"additionalProperties": {"oneOf": []}}"#,
+            r#"{"additionalProperties": 1}"#,
             r#"{"items": [{}]}"#,
             r#"{"minItems": "1"}"#,
             r#"{"pattern": "^a+$"}"#,
@@ -352,6 +372,12 @@ mod tests {
             (r#"{"type": "integer"}"#, "1.0", "1.5"),
             (r#"{"type": "integer"}"#, "-1", "true"),
             (r#"{"type": "null"}"#, "null", "0"),
+            (r#"{"type": "number"}"#, "1.5", r#""1.5""#),
+            (
+                r#"{"properties": {"a": {}}, "additionalProperties": {"type": "string"}}"#,
+                r#"{"a": 1, "b": "x"}"#,
+                r#"{"b": 1}"#,
+            ),
             (r#"{"type": "boolean"}"#, "false", "0"),
             (r#"{"required": ["a"]}"#, r#"{"a": null}"#, "{}"),
             (

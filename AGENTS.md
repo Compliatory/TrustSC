@@ -57,6 +57,7 @@ cargo test --locked --quiet
 cargo build --locked -p trustsc-text-static -p trustsc-ml-static -p trustsc-draw --target thumbv7em-none-eabi  # needs: rustup target add
 cargo test --locked --release -p trustsc-draw           # pinned vertex bits, optimised build
 cargo run --locked -q -p trustsc-docs-lint -- check
+cargo run --locked -q -p trustsc-docs-lint -- tool-manifest --check
 cargo run --locked -q -p trustsc-font-baker -- verify tools/trustsc-font-baker/fixtures/roboto-demo.toml generated/fonts/roboto-regular-16px/package.json generated/fonts/roboto-regular-16px/report.json
 cargo run --locked -q -p trustsc-font-baker -- verify tools/trustsc-font-baker/fixtures/roboto-display-48px.toml generated/fonts/roboto-display-48px/package.json generated/fonts/roboto-display-48px/report.json
 cargo run --locked -q -p trustsc-font-baker -- verify tools/trustsc-font-baker/fixtures/roboto-display-160px.toml generated/fonts/roboto-display-160px/package.json generated/fonts/roboto-display-160px/report.json
@@ -78,6 +79,18 @@ cargo run --locked -q -p class_c_monitor -- --manual-capture=generated/manual-ca
 cargo run --locked -q -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml generated/manual-capture/neurosense-ui generated/manual-regenerated
 diff -r generated/manual/class_c_monitor generated/manual-regenerated   # byte-identical on lavapipe only
 ```
+
+### Host tools and their recipes
+
+[`docs/tools/manifest.json`](docs/tools/manifest.json) lists every crate under `tools/` with its
+commands, options, diagnostic codes, recipe schema and the committed directories it bakes. It is
+generated (`cargo run -p trustsc-docs-lint -- tool-manifest`), never hand-edited, so a tool's
+`--help` must stay complete. The JSON Schemas of the TOML recipes are under
+[`docs/recipes/`](docs/recipes/): [font](docs/recipes/font.schema.json),
+[image](docs/recipes/image.schema.json), [shader](docs/recipes/shader.schema.json),
+[model](docs/recipes/model.schema.json), [screen](docs/recipes/screen.schema.json),
+[manual](docs/recipes/manual.schema.json) and [scenario](docs/recipes/scenario.schema.json). Tests
+compare each schema with the Rust types, so a new recipe key needs its schema entry.
 
 ## The regulatory reference corpus — how to use `docs/`
 

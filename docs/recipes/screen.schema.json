@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/recipes/screen.schema.json",
+  "title": "trustsc-screen-baker recipe",
+  "type": "object",
+  "description": "A compiled-screen bake recipe. This schema describes the parsed TOML; the tool also checks rules between keys that it cannot express.",
+  "additionalProperties": false,
+  "required": [
+    "toolchain_id",
+    "screen_id",
+    "source",
+    "surface_width",
+    "surface_height"
+  ],
+  "properties": {
+    "toolchain_id": {
+      "type": "string",
+      "description": "Must name the screen baker's own toolchain id."
+    },
+    "screen_id": {
+      "type": "string",
+      "description": "Screen the source declares."
+    },
+    "source": {
+      "type": "string",
+      "description": "The .medui file, relative to the working directory."
+    },
+    "surface_width": {
+      "type": "integer",
+      "description": "Surface width in pixels.",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "surface_height": {
+      "type": "integer",
+      "description": "Surface height in pixels.",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  }
+}

@@ -18,6 +18,7 @@
 
 mod inventory;
 mod local_extensions;
+mod tool_manifest;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -38,13 +39,43 @@ const SCANNED_DIRS: [&str; 2] = ["docs", "software_development_file"];
 /// corpus-wide `justification_id` uniqueness rule (it intentionally mirrors a real entry).
 const UNIQUENESS_EXEMPT: &str = "docs/governance/citation-convention.md";
 
+const HELP: &str = r#"Usage: trustsc-docs-lint check [repo-root]
+       trustsc-docs-lint tool-manifest [--check]
+
+Commands:
+  check          lint the citations, Justification blocks and component inventory
+  tool-manifest  generate docs/tools/manifest.json
+
+Options:
+  --check    with tool-manifest: fail when the committed manifest is stale, write nothing
+  --help     print this text
+"#;
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let manifest_check = match args.as_slice() {
+        [cmd] if cmd == "--help" => {
+            print!("{HELP}");
+            return ExitCode::SUCCESS;
+        }
+        [cmd] if cmd == "tool-manifest" => Some(false),
+        [cmd, option] if cmd == "tool-manifest" && option == "--check" => Some(true),
+        _ => None,
+    };
+    if let Some(check) = manifest_check {
+        return match tool_manifest::run(&repo_root(), check, HELP) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                eprintln!("trustsc-docs-lint: {message}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let root = match args.as_slice() {
         [cmd] if cmd == "check" => repo_root(),
         [cmd, root] if cmd == "check" => PathBuf::from(root),
         _ => {
-            eprintln!("usage: trustsc-docs-lint check [repo-root]");
+            eprint!("{HELP}");
             return ExitCode::from(2);
         }
     };

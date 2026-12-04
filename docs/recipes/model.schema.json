@@ -1,0 +1,420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/recipes/model.schema.json",
+  "title": "trustsc-ml-baker recipe",
+  "type": "object",
+  "description": "A model bake recipe. This schema describes the parsed TOML; the tool also checks rules between keys that it cannot express.",
+  "additionalProperties": false,
+  "required": [
+    "model_id",
+    "toolchain_id",
+    "golden_seed",
+    "golden_vector_count",
+    "input",
+    "output",
+    "layers",
+    "weights"
+  ],
+  "properties": {
+    "model_id": {
+      "type": "string",
+      "description": "Model id."
+    },
+    "toolchain_id": {
+      "type": "string",
+      "description": "Identity of the toolchain, recorded in the package evidence."
+    },
+    "golden_seed": {
+      "type": "integer",
+      "description": "Seed of the golden self-test vectors.",
+      "minimum": 0
+    },
+    "golden_vector_count": {
+      "type": "integer",
+      "description": "Number of golden vectors.",
+      "minimum": 1
+    },
+    "input": {
+      "type": "object",
+      "description": "Input shape.",
+      "additionalProperties": false,
+      "required": [
+        "length",
+        "channels"
+      ],
+      "properties": {
+        "length": {
+          "type": "integer",
+          "description": "Samples per channel.",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "channels": {
+          "type": "integer",
+          "description": "Channels.",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "description": "Classifier output.",
+      "additionalProperties": false,
+      "required": [
+        "classes",
+        "labels"
+      ],
+      "properties": {
+        "classes": {
+          "type": "integer",
+          "description": "Number of classes.",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "labels": {
+          "type": "array",
+          "description": "One label per class.",
+          "items": {
+            "type": "string",
+            "description": "A label."
+          }
+        }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "description": "The layers in evaluation order.",
+      "items": {
+        "description": "One layer, selected by kind.",
+        "anyOf": [
+          {
+            "type": "object",
+            "description": "One-dimensional convolution.",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "weights_id",
+              "bias_id",
+              "in_channels",
+              "out_channels",
+              "kernel",
+              "stride",
+              "padding"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "conv1d",
+                "description": "Layer kind."
+              },
+              "weights_id": {
+                "type": "string",
+                "description": "Id of the weight tensor."
+              },
+              "bias_id": {
+                "type": "string",
+                "description": "Id of the bias tensor."
+              },
+              "in_channels": {
+                "type": "integer",
+                "description": "Input channels.",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "out_channels": {
+                "type": "integer",
+                "description": "Output channels.",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "kernel": {
+                "type": "integer",
+                "description": "Kernel length.",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "stride": {
+                "type": "integer",
+                "description": "Stride.",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "padding": {
+                "type": "integer",
+                "description": "Padding.",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Maximum pooling.",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "window",
+              "stride"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "max_pool1d",
+                "description": "Layer kind."
+              },
+              "window": {
+                "type": "integer",
+                "description": "Window length.",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "stride": {
+                "type": "integer",
+                "description": "Stride.",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Average pooling.",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "window",
+              "stride"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "avg_pool1d",
+                "description": "Layer kind."
+              },
+              "window": {
+                "type": "integer",
+                "description": "Window length.",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "stride": {
+                "type": "integer",
+                "description": "Stride.",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Flattens the activations.",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "flatten",
+                "description": "Layer kind."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Fully connected layer.",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "weights_id",
+              "bias_id",
+              "in_features",
+              "out_features"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "dense",
+                "description": "Layer kind."
+              },
+              "weights_id": {
+                "type": "string",
+                "description": "Id of the weight tensor."
+              },
+              "bias_id": {
+                "type": "string",
+                "description": "Id of the bias tensor."
+              },
+              "in_features": {
+                "type": "integer",
+                "description": "Input features.",
+                "minimum": 0,
+                "maximum": 4294967295
+              },
+              "out_features": {
+                "type": "integer",
+                "description": "Output features.",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Rectified linear unit.",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "relu",
+                "description": "Layer kind."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Logistic function.",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "sigmoid",
+                "description": "Layer kind."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Softmax.",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "softmax",
+                "description": "Layer kind."
+              }
+            }
+          }
+        ]
+      }
+    },
+    "weights": {
+      "description": "Where the tensors come from, selected by source.",
+      "anyOf": [
+        {
+          "type": "object",
+          "description": "Tensors written in the recipe.",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "tensors"
+          ],
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "inline",
+              "description": "Weight source."
+            },
+            "tensors": {
+              "type": "array",
+              "description": "The tensors.",
+              "items": {
+                "type": "object",
+                "description": "One tensor written in the recipe.",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "shape",
+                  "data"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Tensor id."
+                  },
+                  "shape": {
+                    "type": "array",
+                    "description": "Dimensions.",
+                    "items": {
+                      "type": "integer",
+                      "description": "A dimension.",
+                      "minimum": 0,
+                      "maximum": 4294967295
+                    }
+                  },
+                  "data": {
+                    "type": "array",
+                    "description": "Values in row-major order.",
+                    "items": {
+                      "type": "number",
+                      "description": "An f32 value."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Tensors read from a safetensors file.",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "path",
+            "sha256",
+            "tensor_map"
+          ],
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "safetensors",
+              "description": "Weight source."
+            },
+            "path": {
+              "type": "string",
+              "description": "The file, relative to the recipe file or absolute."
+            },
+            "sha256": {
+              "type": "string",
+              "description": "Expected SHA-256 of the file, lower-case hex."
+            },
+            "tensor_map": {
+              "type": "array",
+              "description": "Which tensor is which.",
+              "items": {
+                "type": "object",
+                "description": "Names one safetensors tensor.",
+                "additionalProperties": false,
+                "required": [
+                  "safetensors_name",
+                  "id"
+                ],
+                "properties": {
+                  "safetensors_name": {
+                    "type": "string",
+                    "description": "Name inside the safetensors file."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "Tensor id in the model."
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

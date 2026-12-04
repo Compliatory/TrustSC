@@ -13,4 +13,5 @@ sha2 = "0.10"
 toml = "1.1.2"
 
 [dev-dependencies]
+trustsc-conformance-support = { path = "../trustsc-conformance-support" }
 trustsc-ml-runtime = { version = "0.1.0", path = "../../crates/trustsc-ml-runtime" }

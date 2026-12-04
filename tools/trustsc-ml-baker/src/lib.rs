@@ -368,16 +368,18 @@ enum LayerRecipe {
         window: u16,
         stride: u16,
     },
-    Flatten,
+    // Empty struct variants: serde ignores `deny_unknown_fields` for a unit variant of a tagged
+    // enum.
+    Flatten {},
     Dense {
         weights_id: String,
         bias_id: String,
         in_features: u32,
         out_features: u32,
     },
-    Relu,
-    Sigmoid,
-    Softmax,
+    Relu {},
+    Sigmoid {},
+    Softmax {},
 }
 
 impl From<&LayerRecipe> for Layer {
@@ -402,7 +404,7 @@ impl From<&LayerRecipe> for Layer {
             },
             LayerRecipe::MaxPool1d { window, stride } => Layer::MaxPool1D { window, stride },
             LayerRecipe::AvgPool1d { window, stride } => Layer::AvgPool1D { window, stride },
-            LayerRecipe::Flatten => Layer::Flatten,
+            LayerRecipe::Flatten {} => Layer::Flatten,
             LayerRecipe::Dense {
                 weights_id,
                 bias_id,
@@ -414,9 +416,9 @@ impl From<&LayerRecipe> for Layer {
                 in_features,
                 out_features,
             },
-            LayerRecipe::Relu => Layer::Relu,
-            LayerRecipe::Sigmoid => Layer::Sigmoid,
-            LayerRecipe::Softmax => Layer::Softmax,
+            LayerRecipe::Relu {} => Layer::Relu,
+            LayerRecipe::Sigmoid {} => Layer::Sigmoid,
+            LayerRecipe::Softmax {} => Layer::Softmax,
         }
     }
 }
@@ -745,3 +747,6 @@ mod tests {
         assert_eq!(awake_prediction.class, 0, "high-energy window must read AWAKE");
     }
 }
+
+#[cfg(test)]
+mod recipe_schema_tests;

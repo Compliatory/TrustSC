@@ -1841,6 +1841,7 @@ dependencies = [
  "serde_json",
  "toml",
  "trustsc",
+ "trustsc-conformance-support",
  "trustsc-core",
  "trustsc-ui-dsl-authoring",
 ]
@@ -1857,6 +1858,7 @@ version = "0.1.0"
 name = "trustsc-docs-lint"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "trustsc-ui-dsl-authoring",
 ]
@@ -1877,6 +1879,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml",
+ "trustsc-conformance-support",
  "trustsc-core",
  "trustsc-text-authoring",
  "trustsc-text-schema",
@@ -1898,6 +1901,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml",
+ "trustsc-conformance-support",
  "trustsc-core",
  "trustsc-image-schema",
 ]
@@ -1918,6 +1922,7 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+ "trustsc-conformance-support",
 ]
 
 [[package]]
@@ -1966,6 +1971,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml",
+ "trustsc-conformance-support",
  "trustsc-core",
  "trustsc-ml-authoring",
  "trustsc-ml-runtime",
@@ -2001,6 +2007,7 @@ dependencies = [
  "serde_json",
  "toml",
  "trustsc",
+ "trustsc-conformance-support",
  "trustsc-ui-dsl-authoring",
  "trustsc-ui-verify",
 ]
@@ -2014,6 +2021,7 @@ dependencies = [
  "sha2",
  "shaderc",
  "toml",
+ "trustsc-conformance-support",
  "trustsc-core",
 ]
 

@@ -2,9 +2,28 @@ use std::env;
 use std::path::Path;
 use std::process;
 
-use trustsc_font_baker::{CliInvocation, bake, verify};
+use trustsc_font_baker::{CliInvocation, DIAGNOSTIC_CODES, bake, verify};
+
+const HELP: &str = r#"Usage: trustsc-font-baker <bake|verify> <recipe.toml> <package.json> <report.json>
+
+Commands:
+  bake      write the artifacts
+  verify    re-bake and compare byte for byte with the committed ones
+
+Options:
+  --help    print this text
+
+Recipe schema: docs/recipes/font.schema.json
+"#;
 
 fn main() {
+    if env::args().skip(1).eq(["--help"]) {
+        print!("{HELP}\nDiagnostic codes:\n");
+        for code in DIAGNOSTIC_CODES {
+            println!("  {code}");
+        }
+        return;
+    }
     if let Err(error) = run() {
         eprintln!("{error}");
         process::exit(1);

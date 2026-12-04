@@ -1,8 +1,23 @@
 use std::path::Path;
 use std::process;
 
+const HELP: &str = r#"Usage: trustsc-manual-gen generate <manual.toml> <capture-dir> <out-dir>
+
+Commands:
+  generate    write the manual of every declared locale
+
+Options:
+  --help    print this text
+
+Recipe schema: docs/recipes/manual.schema.json
+"#;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["--help"] {
+        print!("{HELP}");
+        return;
+    }
     let [command, manual, capture_dir, out_dir] = args.as_slice() else {
         usage();
     };

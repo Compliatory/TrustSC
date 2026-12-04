@@ -18,6 +18,12 @@ quickstart; the pages below go deeper.
 - **[MedUI DSL reference](dsl/overview.md)** — the `.medui` build-time UI description language:
   [language reference](dsl/language-reference.md), [component dictionary](dsl/component-dictionary.md),
   [safety-monitor contract](dsl/safety-monitor-contract.md), [build integration](dsl/build-integration.md).
+- **[Tool manifest](tools/manifest.json)** — generated list of the host tools with their commands,
+  options, diagnostic codes and baked directories. Recipe JSON Schemas:
+  [font](recipes/font.schema.json), [image](recipes/image.schema.json),
+  [shader](recipes/shader.schema.json), [model](recipes/model.schema.json),
+  [screen](recipes/screen.schema.json), [manual](recipes/manual.schema.json),
+  [verify scenario](recipes/scenario.schema.json).
 - **[Automated UI verification](verification/ui-verification.md)** — the `--verify-ui` operator
   guide (ADR-016): run modes, the check vocabulary and their tolerances, the report schema, and the
   lavapipe `ColorHash` baseline bootstrap/refresh procedure.

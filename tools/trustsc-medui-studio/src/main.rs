@@ -37,8 +37,15 @@ fn error_response(status: StatusCode, message: impl Into<String>) -> Response {
 /// binary so the server has no runtime file dependency.
 static FRONTEND_DIST: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/frontend/dist");
 
+/// The compiler diagnostics the API reports, listed after the options.
+fn diagnostic_codes_help() -> String {
+    trustsc_ui_dsl_authoring::diagnostics().fold("Diagnostic codes:".to_string(), |text, info| {
+        text + "\n  " + info.code
+    })
+}
+
 #[derive(Debug, Parser)]
-#[command(name = "trustsc-medui-studio", version)]
+#[command(name = "trustsc-medui-studio", version, after_help = diagnostic_codes_help())]
 struct Cli {
     /// Checkout containing `.medui` files to serve.
     #[arg(long, default_value = ".")]

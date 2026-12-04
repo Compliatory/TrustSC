@@ -24,17 +24,19 @@ use trustsc_ui_dsl_authoring::{
 /// against the same conventional default.
 const DEFAULT_SURFACE: (u32, u32) = (800, 480);
 
-const USAGE: &str = "usage: trustsc-medui-check [--format=text|json] <path/to/screen.medui> | --dump-ir <path/to/screen.medui> | --explain <CODE> | --grammar";
+const USAGE: &str = "Usage: trustsc-medui-check [--format=text|json] <path/to/screen.medui> | --dump-ir <path/to/screen.medui> | --explain <CODE> | --grammar";
 
-const HELP: &str = "\
-  <screen.medui>            check a screen and report its diagnostics
+const HELP: &str = r#"Options:
   --dump-ir <screen.medui>  print what the compiler resolved, as JSON; nothing on a compile error
   --explain <CODE>          what a diagnostic means, with a failing and a corrected example
   --grammar                 the .medui grammar as JSON
   --format=text|json        how diagnostics and --explain are printed (default: text)
   --help                    this text
 
-exit codes: 0 ok, 1 findings, 2 usage";
+Without an option, the screen is checked and its diagnostics reported.
+exit codes: 0 ok, 1 findings, 2 usage
+
+Diagnostic codes:"#;
 
 /// How diagnostics are rendered. `Text` is for a human at a terminal; `Json` is the shared
 /// envelope, which is what a machine should read.
@@ -66,6 +68,9 @@ fn main() -> ExitCode {
             "--format=json" => format = Format::Json,
             "--help" => {
                 println!("{USAGE}\n\n{HELP}");
+                for diagnostic in trustsc_ui_dsl_authoring::diagnostics() {
+                    println!("  {}", diagnostic.code);
+                }
                 return ExitCode::SUCCESS;
             }
             "--dump-ir" => dump_ir = true,

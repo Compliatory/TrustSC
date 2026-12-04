@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/recipes/font.schema.json",
+  "title": "trustsc-font-baker recipe",
+  "type": "object",
+  "description": "A font bake recipe. This schema describes the parsed TOML; the tool also checks rules between keys that it cannot express.",
+  "additionalProperties": false,
+  "required": [
+    "toolchain_id",
+    "unicode_version",
+    "atlas_width",
+    "font",
+    "approved_strings"
+  ],
+  "properties": {
+    "toolchain_id": {
+      "type": "string",
+      "description": "Identity of the toolchain, recorded in the package evidence.",
+      "minLength": 1
+    },
+    "unicode_version": {
+      "type": "string",
+      "description": "Unicode version the text was reviewed against, recorded in the evidence.",
+      "minLength": 1
+    },
+    "atlas_width": {
+      "type": "integer",
+      "description": "Width of the glyph atlas in pixels.",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "atlas_padding": {
+      "type": "integer",
+      "description": "Pixels left between glyphs in the atlas. Default 1.",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "font": {
+      "type": "object",
+      "description": "The face to rasterise.",
+      "additionalProperties": false,
+      "required": [
+        "manifest",
+        "pixel_height",
+        "locales"
+      ],
+      "properties": {
+        "manifest": {
+          "type": "string",
+          "description": "Font asset manifest, relative to the recipe file.",
+          "minLength": 1
+        },
+        "pixel_height": {
+          "type": "integer",
+          "description": "Rasterisation height in pixels; the manifest must list it.",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "locales": {
+          "type": "array",
+          "description": "Approved locale tags.",
+          "items": {
+            "type": "string",
+            "description": "A locale tag such as en-US.",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "charset": {
+      "type": "array",
+      "description": "Declared character set; absent or empty approves only what the strings use.",
+      "items": {
+        "type": "object",
+        "description": "An inclusive range of code points.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "first",
+          "last"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the range, used in messages."
+          },
+          "first": {
+            "type": "integer",
+            "description": "First code point.",
+            "minimum": 0,
+            "maximum": 1114111
+          },
+          "last": {
+            "type": "integer",
+            "description": "Last code point, not below first.",
+            "minimum": 0,
+            "maximum": 1114111
+          }
+        }
+      }
+    },
+    "approved_strings": {
+      "type": "array",
+      "description": "The reviewed strings compiled into runs.",
+      "items": {
+        "type": "object",
+        "description": "One approved string in one locale.",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "locale",
+          "value",
+          "direction"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "String id, unique per locale.",
+            "minLength": 1
+          },
+          "run_id": {
+            "type": "string",
+            "description": "Compiled run id, unique in the recipe. Derived from the id when absent."
+          },
+          "locale": {
+            "type": "string",
+            "description": "A locale of font.locales.",
+            "minLength": 1
+          },
+          "value": {
+            "type": "string",
+            "description": "The text, in NFC without combining marks.",
+            "minLength": 1
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "ltr",
+              "left-to-right",
+              "rtl",
+              "right-to-left"
+            ],
+            "description": "Writing direction. Right-to-left is parsed and then refused: not supported yet."
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "numeric_glyph_sets": {
+      "type": "array",
+      "description": "Glyph repertoires for text composed on the device.",
+      "items": {
+        "type": "object",
+        "description": "One glyph set.",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "locale",
+          "characters"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique glyph set id.",
+            "minLength": 1
+          },
+          "locale": {
+            "type": "string",
+            "description": "A locale of font.locales.",
+            "minLength": 1
+          },
+          "characters": {
+            "type": "string",
+            "description": "The characters of the set, without repeats.",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "numeric_templates": {
+      "type": "array",
+      "description": "Bounded numeric text templates.",
+      "items": {
+        "type": "object",
+        "description": "One template.",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "locale",
+          "glyph_set_id",
+          "max_chars"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique template id.",
+            "minLength": 1
+          },
+          "locale": {
+            "type": "string",
+            "description": "A locale of font.locales.",
+            "minLength": 1
+          },
+          "prefix_run_id": {
+            "type": "string",
+            "description": "Run drawn before the digits.",
+            "minLength": 1
+          },
+          "suffix_run_id": {
+            "type": "string",
+            "description": "Run drawn after the digits.",
+            "minLength": 1
+          },
+          "glyph_set_id": {
+            "type": "string",
+            "description": "Glyph set the digits are drawn from.",
+            "minLength": 1
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "Largest number of characters.",
+            "minimum": 1,
+            "maximum": 255
+          },
+          "allow_negative": {
+            "type": "boolean",
+            "description": "Whether a minus sign is allowed. Default false."
+          }
+        }
+      }
+    },
+    "wrap": {
+      "type": "object",
+      "description": "Strings broken into lines at bake time; keys and maxWidths are parallel.",
+      "additionalProperties": false,
+      "required": [
+        "lineAdvance",
+        "keys",
+        "maxWidths"
+      ],
+      "properties": {
+        "lineAdvance": {
+          "type": "integer",
+          "description": "Pixels between baselines.",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "keys": {
+          "type": "array",
+          "description": "Ids of the approved strings to wrap, in every locale.",
+          "items": {
+            "type": "string",
+            "description": "A string id.",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "maxWidths": {
+          "type": "array",
+          "description": "Line width in pixels for the key at the same index.",
+          "items": {
+            "type": "integer",
+            "description": "A width.",
+            "minimum": 1,
+            "maximum": 32767
+          },
+          "minItems": 1
+        }
+      }
+    }
+  }
+}
