@@ -1,10 +1,10 @@
 {
   "report_kind": "trustsc-screen-baker-report",
-  "toolchain_id": "trustsc-screen-baker-0.1.0",
+  "toolchain_id": "trustsc-screen-baker-0.8.0",
   "screen_id": "HelloWorld",
   "source_path": "examples/hello_world/hello_world.medui",
   "source_sha256": "163e52de6ee3143e73710193bfd5f4c98f8e360be79018dd5f59af3ae9bef507",
-  "recipe_sha256": "aa6020eb40c6041c47cdefea3123e94fc534859ac098a2d9141894b28c529da3",
+  "recipe_sha256": "261ec4e2a107f06fac4664d2ea9b5c290562bfef1a039352c1b95fbd5826db7c",
   "input_packages": [
     {
       "id": "font/roboto-regular-16px",
@@ -20,7 +20,7 @@
     },
     {
       "id": "image/acme-logo",
-      "sha256": "0c7ee1114d41e0c1eeb451f78734ac73b56bf26a8caf706fdc39eef13ae37ea0"
+      "sha256": "e0c907d06a6bfd8a1647705d94519f72556b1562fa9fd07d90db42ffef38c3e1"
     }
   ],
   "package_sha256": "6ae1f9cfde24a2c0d6fc40ca1f445691ea3f57798c4dec6272596dbcbeba700e"

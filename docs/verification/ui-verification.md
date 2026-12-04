@@ -311,7 +311,7 @@ real GPU backend (trimmed to two checks, and predating the ground-based ones and
   "schema_version": 1,
   "report_kind": "trustsc-ui-verification",
   "tool_name": "trustsc-ui-verify",
-  "tool_version": "0.1.0",
+  "tool_version": "0.8.0",
   "software_item": "hello-world-ui",
   "safety_class": "Class B",
   "screen_id": "HelloWorld",

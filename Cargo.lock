@@ -378,14 +378,14 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "class_b_device"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc",
 ]
 
 [[package]]
 name = "class_c_monitor"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc",
  "trustsc-build",
@@ -396,7 +396,7 @@ dependencies = [
 
 [[package]]
 name = "class_c_vulkansc_device"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc",
 ]
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "container_layout"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc",
  "trustsc-build",
@@ -769,7 +769,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hello_world"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc",
  "trustsc-build",
@@ -1801,7 +1801,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "arrayvec",
  "serde",
@@ -1822,7 +1822,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-alloc-check"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc",
  "trustsc-build",
@@ -1835,7 +1835,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-build"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1848,15 +1848,15 @@ dependencies = [
 
 [[package]]
 name = "trustsc-conformance-support"
-version = "0.1.0"
+version = "0.8.0"
 
 [[package]]
 name = "trustsc-core"
-version = "0.1.0"
+version = "0.8.0"
 
 [[package]]
 name = "trustsc-docs-lint"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1865,14 +1865,14 @@ dependencies = [
 
 [[package]]
 name = "trustsc-draw"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc-ui-verify",
 ]
 
 [[package]]
 name = "trustsc-font-baker"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "fontdue",
  "serde",
@@ -1888,14 +1888,14 @@ dependencies = [
 
 [[package]]
 name = "trustsc-governance"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc-core",
 ]
 
 [[package]]
 name = "trustsc-image-baker"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1908,7 +1908,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-image-schema"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "sha2",
  "trustsc-core",
@@ -1917,7 +1917,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-manual-gen"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1927,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-medui-check"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde_json",
  "trustsc",
@@ -1936,7 +1936,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-medui-studio"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "clap",
@@ -1954,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ml-authoring"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -1966,7 +1966,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ml-baker"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ml-runtime"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc-core",
  "trustsc-ml-schema",
@@ -1990,7 +1990,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ml-schema"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc-core",
  "trustsc-ml-static",
@@ -1998,14 +1998,14 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ml-static"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "trustsc-screen-baker"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-shader-baker"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2031,7 +2031,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-text-authoring"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "sha2",
  "trustsc-core",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-text-runtime"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "arrayvec",
  "trustsc-core",
@@ -2050,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-text-schema"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc-core",
  "trustsc-text-static",
@@ -2058,7 +2058,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-text-static"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "arrayvec",
  "sha2",
@@ -2066,7 +2066,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ui"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc-core",
  "trustsc-governance",
@@ -2075,7 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ui-dsl-authoring"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc",
  "trustsc-conformance-support",
@@ -2089,7 +2089,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-ui-verify"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "trustsc-conformance-support",
  "trustsc-ui",
@@ -2097,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "trustsc-vulkan-winit"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "ash",
  "ash-window",

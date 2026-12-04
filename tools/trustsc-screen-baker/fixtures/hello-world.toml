@@ -1,4 +1,4 @@
-toolchain_id = "trustsc-screen-baker-0.1.0"
+toolchain_id = "trustsc-screen-baker-0.8.0"
 screen_id = "HelloWorld"
 source = "examples/hello_world/hello_world.medui"
 surface_width = 800

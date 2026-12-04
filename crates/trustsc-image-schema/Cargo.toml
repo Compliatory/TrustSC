@@ -1,9 +1,9 @@
 [package]
 name = "trustsc-image-schema"
-version = "0.1.0"
+version = "0.8.0"
 edition = "2024"
 
 [dependencies]
 sha2 = { version = "0.10", default-features = false }
 trustsc-text-static = { path = "../trustsc-text-static" }
-trustsc-core = { version = "0.1.0", path = "../trustsc-core" }
+trustsc-core = { version = "0.8.0", path = "../trustsc-core" }

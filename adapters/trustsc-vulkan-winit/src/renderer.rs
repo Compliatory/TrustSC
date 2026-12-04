@@ -2846,7 +2846,12 @@ fn create_instance(
         .application_name(&app_name)
         .application_version(vk::make_api_version(0, 0, 1, 0))
         .engine_name(&engine_name)
-        .engine_version(vk::make_api_version(0, 0, 1, 0))
+        .engine_version(vk::make_api_version(
+            0,
+            env!("CARGO_PKG_VERSION_MAJOR").parse()?,
+            env!("CARGO_PKG_VERSION_MINOR").parse()?,
+            env!("CARGO_PKG_VERSION_PATCH").parse()?,
+        ))
         .api_version(vk::API_VERSION_1_0);
 
     // Headless (offscreen): no WSI extensions at all — there is no surface to present to.
