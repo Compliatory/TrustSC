@@ -1,5 +1,5 @@
 //! `trustsc-docs-lint check` — machine-checks the regulatory citation contract (ADR-020) and the
-//! component inventory (ADR-025, see `inventory.rs`).
+//! component inventory (ADR-025, see `inventory.rs` and `local_extensions.rs`).
 //!
 //! Scans every `*.md` file under `docs/` and `software_development_file/` and fails on:
 //! - a citation-key-shaped string (`<Standard>:<year> §<clause> ...`) whose standard id +
@@ -17,6 +17,7 @@
 //! templates/` may use the literal `JUS-NNN` id and `[ ... ]` evidence placeholders.
 
 mod inventory;
+mod local_extensions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

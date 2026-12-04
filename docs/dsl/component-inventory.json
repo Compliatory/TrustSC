@@ -57,7 +57,36 @@
     "AC-04",
     "AC-05"
   ],
-  "localEntries": [],
+  "localEntries": [
+    {
+      "entry": "TRUSTSC-X001",
+      "proposal": "TrustSC-DRAFT-DIAG"
+    },
+    {
+      "entry": "TRUSTSC-X002",
+      "proposal": "TrustSC-DRAFT-DIAG"
+    },
+    {
+      "entry": "TRUSTSC-X003",
+      "proposal": "TrustSC-DRAFT-DIAG"
+    },
+    {
+      "entry": "TRUSTSC-X004",
+      "proposal": "TrustSC-DRAFT-DIAG"
+    },
+    {
+      "entry": "TRUSTSC-X005",
+      "proposal": "TrustSC-DRAFT-DIAG"
+    },
+    {
+      "entry": "TRUSTSC-X006",
+      "proposal": "TrustSC-DRAFT-DIAG"
+    },
+    {
+      "entry": "TRUSTSC-X007",
+      "proposal": "TrustSC-DRAFT-DIAG"
+    }
+  ],
   "components": [
     {
       "name": "CriticalButton",

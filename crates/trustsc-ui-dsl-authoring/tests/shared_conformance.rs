@@ -37,7 +37,7 @@ use trustsc_ui::ClockFormat;
 use trustsc_ui_dsl_authoring::{
     CLOCK_FORMATS, SYSTEM_EVENTS,
     Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
-    analyze, code, parse, resolve_layout, row_schema, validate_safety, widget_catalog,
+    analyze, code, local_code, parse, resolve_layout, row_schema, validate_safety, widget_catalog,
 };
 
 /// Phases this harness can genuinely observe. Anything else claimed in `medui-conformance.toml`
@@ -1082,6 +1082,16 @@ fn compiler_tables_match_the_pinned_specification() {
     let component_model = read("component-model.md");
     let diagnostics = read("diagnostics.md");
 
+    let mut every_code = code::ALL
+        .iter()
+        .chain(local_code::ALL)
+        .map(|code| (*code).to_string())
+        .collect::<BTreeSet<_>>();
+    assert_no_stale_labels(
+        &extensions,
+        &[&catalog_entries(), &named_value_entries(), &every_code],
+    );
+
     assert_same_entries(
         "components and fields",
         &catalog_entries(),
@@ -1094,21 +1104,17 @@ fn compiler_tables_match_the_pinned_specification() {
         &spec_named_value_entries(&component_model),
         &extensions,
     );
-    let mut declared = code::ALL
-        .iter()
-        .map(|code| (*code).to_string())
-        .collect::<BTreeSet<_>>();
     for code in NOT_APPLICABLE_CODES {
         assert!(
-            declared.insert((*code).to_string()),
+            every_code.insert((*code).to_string()),
             "{code} is declared both implemented and not applicable"
         );
     }
     assert_same_entries(
         "diagnostic codes",
-        &declared,
+        &every_code,
         &spec_code_entries(&diagnostics),
-        &BTreeSet::new(),
+        &extensions,
     );
 }
 
@@ -1232,11 +1238,15 @@ fn spec_code_entries(markdown: &str) -> BTreeSet<String> {
 }
 
 /// Entries labelled `# local-extension: <Entry> <proposal-ref>` in the manifest (#114). A line that
-/// starts like a label but is not one is an error.
+/// mentions a label but is not exactly one is an error.
 fn local_extensions(manifest: &str) -> BTreeSet<String> {
     manifest
         .lines()
-        .filter(|line| line.trim_start().starts_with('#') && line.contains("local-extension:"))
+        .filter(|line| {
+            let comment = line.trim_start().trim_start_matches('#').trim_start();
+            line.contains("local-extension:")
+                || (line.trim_start().starts_with('#') && comment.starts_with("local-extension"))
+        })
         .map(|line| {
             let label = line
                 .strip_prefix("# local-extension: ")
@@ -1258,7 +1268,17 @@ fn is_labelled(entry: &str, extension: &str) -> bool {
         || name
             .strip_prefix(extension)
             .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('='))
-            && !extension.contains('.')
+}
+
+/// A label naming nothing this implementation accepts has outlived its entry.
+fn assert_no_stale_labels(extensions: &BTreeSet<String>, ours: &[&BTreeSet<String>]) {
+    for extension in extensions {
+        assert!(
+            ours.iter()
+                .any(|set| set.iter().any(|entry| is_labelled(entry, extension))),
+            "`{extension}` is labelled a local extension but this implementation does not accept it"
+        );
+    }
 }
 
 fn assert_same_entries(
@@ -1338,6 +1358,38 @@ mod table_gate {
                 "# local-extension: Grid MedUI#32\n# local-extension: Label.tooltip MedUI#32",
             ),
         );
+    }
+
+    #[test]
+    fn a_labelled_field_covers_its_members() {
+        assert!(is_labelled("Label.style=Compact", "Label.style"));
+        assert!(!is_labelled("Label.styles optional", "Label.style"));
+    }
+
+    #[test]
+    #[should_panic(expected = "does not accept it")]
+    fn a_stale_label_fails() {
+        assert_no_stale_labels(&entries(&["Grid"]), &[&label()]);
+    }
+
+    /// A name neither the pin defines nor TrustSC labels gets the code any unknown name gets,
+    /// whatever a newer contract release may say about it (ADR-025).
+    #[test]
+    fn an_unlabelled_newer_name_is_refused_as_unknown() {
+        let clock = |format: &str, extra: &str| {
+            format!("Clock {{\nid: a;\nwidth: 90px;\nheight: 20px;\nformat: {format};\n{extra}}}")
+        };
+        for (component, expected) in [
+            ("Column {\nid: a;\n}".to_string(), code::UNKNOWN_COMPONENT),
+            (clock("TimeSeconds", "style: Wide;\n"), code::UNKNOWN_FIELD),
+            (clock("TimeMillis", ""), code::NAMED_VALUE_OUTSIDE_SET),
+        ] {
+            let source = format!(
+                "Screen S {{\nlayout: Vertical {{ spacing: 0px; padding: 0px; }}\n{component}\n}}\n"
+            );
+            let diagnostics = parse(source.as_bytes()).expect_err(&component);
+            assert_eq!(diagnostics[0].code, expected, "{component}: {diagnostics:?}");
+        }
     }
 
     #[test]
