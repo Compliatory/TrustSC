@@ -6,9 +6,8 @@ Proposed.
 
 §3 is implemented ([#82](https://github.com/Compliatory/TrustSC/issues/82)); §1, §2, §4, §5 and
 the windowed adapter's order of §7 are implemented
-([#83](https://github.com/Compliatory/TrustSC/issues/83)), with two parts left to later issues:
-`CriticalButton` still yields `CriticalButtonPressed` and the adapter still executes `TriggerHalt`,
-now from the resolved batch, until §8 ([#84](https://github.com/Compliatory/TrustSC/issues/84)); and
+([#83](https://github.com/Compliatory/TrustSC/issues/83)); §8 is implemented
+([#84](https://github.com/Compliatory/TrustSC/issues/84)). One part is left to a later issue:
 a typed character is checked against the node's character set and length only, until §6
 ([#85](https://github.com/Compliatory/TrustSC/issues/85)).
 
@@ -269,16 +268,33 @@ critical activation and stops at `u64::MAX`. `NoOp` and `TriggerHalt` take the *
 stay distinguishable by `event`.
 
 The adapter records a `Runtime` audit event for every critical activation, before queueing the
-widget event, and does nothing else. **The adapter no longer exits on `TriggerHalt`.** The input
+widget event, and executes nothing. **The adapter no longer exits on `TriggerHalt`.** The input
 closure returns `AppDirective::Continue` or `AppDirective::RequestStop`; on `RequestStop` the
-adapter finishes the current update, then shuts the renderer down and exits.
+adapter finishes the current update, then shuts the renderer down and exits. `run_scenario` does the
+same: the update completes, and a later step that needs another one fails.
+
+A halt must not disappear unnoticed in an application that did not move to this contract:
+
+- **A screen declaring `TriggerHalt` with no input closure is refused at startup**, in every run
+  mode (`--headless-smoke` included, so a build pipeline sees it), before any window exists. The
+  error names the controls. There is no default that stops the loop: that would be the toolkit
+  executing the halt again.
+- A closure that receives a `TriggerHalt` activation and returns `Continue` is allowed, since the
+  host may act on the halt without stopping the loop. The adapter prints
+  `critical_halt_not_requested` so that an ignored halt is visible.
+- If an application leaves widget events undrained until the queue is full, the lost critical
+  action is printed and recorded on the audit trail.
+
+The refusal cannot tell whether a registered closure handles the action: one that ignores it
+compiles once it returns a directive. And the audit trail is held in memory: the windowed adapter
+neither persists it nor exports it after startup.
 
 What the examples do instead: no committed `.medui` screen declares `TriggerHalt` (`hello_world`
 declares `NoOp` and registers no input closure; `class_c_monitor` has no `CriticalButton`), and
 `class_b_device` and `class_c_vulkansc_device` open no window. The closure of `class_c_monitor`
-returns `Continue`. [#84](https://github.com/Compliatory/TrustSC/issues/84) documents the pattern
-for a `TriggerHalt` application, returning `RequestStop` and labelled as demonstrator behaviour,
-not a clinical policy.
+returns `Continue`. The pattern for a `TriggerHalt` application, returning `RequestStop` and
+labelled as demonstrator behaviour and not a clinical policy, is documented on `App::with_input`
+and in [the safety-monitor contract](../dsl/safety-monitor-contract.md).
 
 **Open for domain review:** what a halt means for a device, who executes it, how its execution and
 failure are audited and persisted, how quickly it must happen, and what an orderly stop is. TrustSC
@@ -302,7 +318,7 @@ decides none of these and claims no clinical behaviour.
 
 | # | Today | After #82 to #85 | Migration |
 |---|---|---|---|
-| 1 | `TriggerHalt` records an audit event and exits the loop. | The application receives `CriticalAction`; the loop continues. | **Silent if missed.** Register an input closure that handles the action and returns `RequestStop`, or performs the device's own policy. Without a closure, nothing stops. |
+| 1 | `TriggerHalt` records an audit event and exits the loop. | The application receives `CriticalAction`; the loop continues. | Register an input closure that handles the action and returns `RequestStop`, or performs the device's own policy. Without a closure the screen is **refused at startup**; a closure that ignores the action leaves the loop running, reported on stderr. |
 | 2 | `CriticalButtonPressed { node_id, action }`, for `NoOp` only. | `CriticalAction(ActionTrace)`, for both events. | Match the new variant (compile error until done). |
 | 3 | Only `TriggerHalt` records a runtime audit event. | Every critical activation does. | Review consumers of the audit export. |
 | 4 | The input closure returns `()`. | It returns `AppDirective`; `run_scenario` takes the same signature. | Return `AppDirective::Continue` (compile error until done). |

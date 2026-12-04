@@ -49,7 +49,7 @@ pub use trustsc_ml_schema::{
     Tensor as MlTensor,
 };
 pub use input::{
-    CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FocusKind, FrameEvents, InputEvent, InputQueue,
+    ActionTrace, AppDirective, trigger_halt_nodes, CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FocusKind, FrameEvents, InputEvent, InputQueue,
     InputResolver, KeyCode, KeyKind, MAX_COORDINATE_SCALE, PointerKind, PressError, PressLatch,
     PressTarget, Resolution, SurfaceMapping, TextFields, TextInputModel, WidgetEvent,
     normalize_surface_point, rect_contains_point, resolve_press,

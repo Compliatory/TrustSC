@@ -203,7 +203,7 @@ impl Default for LocaleSelection {
 }
 
 pub(crate) type ScenarioClosures = (
-    Box<dyn FnMut(&mut FrameEvents, &mut FrameInputs)>,
+    crate::InputClosure,
     Box<dyn FnMut(&mut FrameInputs)>,
 );
 /// A factory [`crate::App::with_scenarios`] calls once per scenario replay to build a *fresh*

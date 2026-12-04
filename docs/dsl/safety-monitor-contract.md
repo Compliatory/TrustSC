@@ -39,6 +39,34 @@ becomes reproducible, machine-checkable evidence. When a positioned node also ca
 never two entries per node id. Synthetic `Panel` background nodes never receive golden
 references (underlays by definition).
 
+## Critical actions: the toolkit traces, the host executes
+
+Activating a `CriticalButton` hands the application `WidgetEvent::CriticalAction(ActionTrace)`: the
+node id, its requirement (never empty), its event (`NoOp` or `TriggerHalt`) and a sequence number
+that increases by one per critical activation of the run
+([ADR-027](../adr/ADR-027-bounded-input-and-critical-action.md) §8). The adapter records a `Runtime`
+audit event and executes nothing. An activation suppressed by a queue overflow yields none of this.
+
+- **`TriggerHalt` does not stop anything by itself.** The input closure registered with
+  `App::with_input` returns `AppDirective::RequestStop` to end the presentation loop after the
+  current update, or `AppDirective::Continue`.
+- A screen declaring `TriggerHalt` with no input closure is refused at startup.
+- A demonstrator may handle it as below. This is demonstrator behaviour, not a clinical policy.
+
+```rust
+for event in events.drain() {
+    if let WidgetEvent::CriticalAction(trace) = event {
+        if trace.event == SystemEvent::TriggerHalt {
+            directive = AppDirective::RequestStop;
+        }
+    }
+}
+```
+
+What a halt means for a device, who executes it, how its execution and failure are audited and
+persisted, how quickly, and what an orderly stop is belong to the integrating manufacturer and are
+**open for domain review**.
+
 ## Current runtime/governance expectation
 
 - `@safety_critical` promotes `requirement` to mandatory: an annotated `Button` or `TextInput`

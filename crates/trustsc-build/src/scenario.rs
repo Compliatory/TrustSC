@@ -176,8 +176,8 @@ enum CompiledStep {
 }
 
 /// Mirrors `trustsc::WidgetEvent` exactly (ADR-015): every variant that can arrive from scripted
-/// interaction, none that the framework dispatches itself (`CriticalButtonPressed` is
-/// framework-governed and has no scenario authoring surface).
+/// interaction, none that only the resolver can produce (`CriticalAction` carries
+/// a requirement and a run sequence, and has no scenario authoring surface).
 #[derive(Debug)]
 enum CompiledEvent {
     ButtonPressed { source: String },

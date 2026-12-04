@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use std::{cell::Cell, rc::Rc};
 
 use trustsc::realtime::FrameInputs;
-use trustsc::{Classifier1D, FrameEvents, TextInputModel, WidgetEvent};
+use trustsc::{AppDirective, Classifier1D, FrameEvents, TextInputModel, WidgetEvent};
 
 /// Sized from the baked `eeg-demo` model's `max_layer_units()` (its widest activation is the
 /// flattened 64-bin input) with headroom; `MAX_OUT` covers the three labels (AWAKE, ADEQUATE,
@@ -115,7 +115,10 @@ impl AppLogic {
     /// a fresh `AppLogic` per run (per windowed session, or per scenario in the test).
     pub fn into_closures(
         self,
-    ) -> (impl FnMut(&mut FrameEvents, &mut FrameInputs), impl FnMut(&mut FrameInputs)) {
+    ) -> (
+        impl FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective,
+        impl FnMut(&mut FrameInputs),
+    ) {
         let AppLogic {
             mut patient_id,
             alert_active,
@@ -137,6 +140,8 @@ impl AppLogic {
                 }
             }
             frame.set_text("PATIENT_ID", patient_id.as_str()).expect("PATIENT_ID wiring");
+            // This screen has no critical control, so nothing here ever asks for a stop.
+            AppDirective::Continue
         };
 
         let realtime = move |frame: &mut FrameInputs| {
