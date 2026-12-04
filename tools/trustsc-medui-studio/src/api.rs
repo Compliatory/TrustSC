@@ -12,7 +12,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use trustsc_ui_dsl_authoring::{
     CompileOptions, CompiledScreenSpec, Diagnostic, ImagePackages, ScreenDefinition,
-    TextPackages, code, compile_screen_definition, enumerate_images, enumerate_numeric_templates,
+    TextPackages, ScreenItem, code, compile_screen_definition, enumerate_images, enumerate_numeric_templates,
     enumerate_text_keys, parse_medui_bytes, parse_medui_source, serialize_screen, widget_catalog,
 };
 
@@ -95,6 +95,7 @@ fn compile_parsed_with_defaults(
 
 fn compile_screen_with_defaults(state: &AppState, screen: ScreenDefinition) -> CompileOutcome {
     let screen_dto = dto::ScreenDefinitionDto::from(screen.clone());
+    let authored = screen.clone();
     let (width, height) = screen.declared_surface.unwrap_or(DEFAULT_SURFACE);
     let display_refs = state.display_texts.iter().collect::<Vec<_>>();
     match compile_screen_definition(
@@ -105,7 +106,13 @@ fn compile_screen_with_defaults(state: &AppState, screen: ScreenDefinition) -> C
     ) {
         Ok(spec) => CompileOutcome {
             screen: Some(screen_dto),
-            compiled: Some(dto::compiled_summary_from_spec(spec)),
+            compiled: Some({
+                let containers = solved_containers(state, authored, &spec);
+                dto::CompiledSummaryDto {
+                    containers,
+                    ..dto::compiled_summary_from_spec(spec)
+                }
+            }),
             diagnostics: vec![],
         },
         Err(diagnostics) => CompileOutcome {
@@ -113,6 +120,32 @@ fn compile_screen_with_defaults(state: &AppState, screen: ScreenDefinition) -> C
             compiled: None,
             diagnostics: dto::diagnostics_to_dto(diagnostics),
         },
+    }
+}
+
+/// The container rectangles of a screen that compiled to `spec`: solved again with a background on
+/// every container, which changes no rectangle. Should that second compile be refused (an added
+/// background can cover an earlier node), only the containers that have a background are listed.
+fn solved_containers(
+    state: &AppState,
+    screen: ScreenDefinition,
+    spec: &CompiledScreenSpec,
+) -> Vec<dto::ContainerSummaryDto> {
+    fn fill(items: &mut [ScreenItem]) {
+        for item in items {
+            if let ScreenItem::Container(container) = item {
+                container
+                    .background
+                    .get_or_insert_with(|| trustsc::THEME_COLORS[0].0.to_string());
+                fill(&mut container.children);
+            }
+        }
+    }
+    let mut filled = screen.clone();
+    fill(&mut filled.items);
+    match compile_for_render(state, filled) {
+        Ok(solved) => dto::container_summaries(&screen, &solved),
+        Err(_) => dto::container_summaries(&screen, spec),
     }
 }
 
@@ -219,6 +252,7 @@ async fn load_medui_source(file_path: PathBuf, id: &str) -> Result<LoadedMeduiSo
 struct CompiledWithDiagnosticsDto {
     surface: (u32, u32),
     nodes: Vec<dto::CompiledNodeSummaryDto>,
+    containers: Vec<dto::ContainerSummaryDto>,
     diagnostics: Vec<dto::DiagnosticDto>,
 }
 
@@ -251,9 +285,9 @@ async fn screen_detail(State(state): State<Arc<AppState>>, Path(id): Path<String
     // report that instead of silently falling back to the 800x480 default, which would give the
     // frontend the wrong canvas size for the diagnostics it's about to show.
     let declared_surface = outcome.screen.as_ref().and_then(|screen| screen.declared_surface);
-    let (surface, nodes) = match outcome.compiled {
-        Some(compiled) => (compiled.surface, compiled.nodes),
-        None => (declared_surface.unwrap_or(DEFAULT_SURFACE), Vec::new()),
+    let (surface, nodes, containers) = match outcome.compiled {
+        Some(compiled) => (compiled.surface, compiled.nodes, compiled.containers),
+        None => (declared_surface.unwrap_or(DEFAULT_SURFACE), Vec::new(), Vec::new()),
     };
 
     Json(ScreenDetailDto {
@@ -263,6 +297,7 @@ async fn screen_detail(State(state): State<Arc<AppState>>, Path(id): Path<String
         compiled: CompiledWithDiagnosticsDto {
             surface,
             nodes,
+            containers,
             diagnostics: outcome.diagnostics,
         },
     })
@@ -1009,6 +1044,82 @@ mod tests {
         assert_eq!(diagnostics[0]["file"], json!("<memory>"));
         assert_eq!(diagnostics[0]["column"], json!(9));
         assert_eq!(diagnostics[0]["severity"], json!("error"));
+    }
+
+    async fn post_compile(body: serde_json::Value) -> serde_json::Value {
+        let response = crate::build_router(test_state())
+            .oneshot(
+                HttpRequest::post("/api/compile")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        json_body(response).await
+    }
+
+    /// The canvas draws and drops into these rectangles (ADR-029).
+    #[tokio::test]
+    async fn compile_lists_the_solved_rectangle_of_every_container() {
+        let source = include_str!("../../../examples/container_layout/container_layout.medui");
+        let listed = |body: &serde_json::Value| -> Vec<(String, u64, serde_json::Value)> {
+            body["compiled"]["containers"]
+                .as_array()
+                .expect("containers")
+                .iter()
+                .map(|c| {
+                    let id = c["id"].as_str().unwrap().to_string();
+                    (id, c["depth"].as_u64().unwrap(), c["bounds"].clone())
+                })
+                .collect()
+        };
+        let expected = vec![
+            ("panel".to_string(), 1, json!({"x": 8, "y": 8, "w": 512, "h": 384})),
+            ("tiles".to_string(), 2, json!({"x": 8, "y": 8, "w": 512, "h": 168})),
+            ("badge".to_string(), 2, json!({"x": 114, "y": 184, "w": 300, "h": 100})),
+        ];
+        assert_eq!(listed(&post_compile(json!({ "source": source })).await), expected);
+
+        // A container without a background has no node, and the same rectangle.
+        let bare: String = source
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("background:"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let body = post_compile(json!({ "source": bare })).await;
+        assert_eq!(body["compiled"]["nodes"].as_array().unwrap().len(), 5);
+        assert_eq!(listed(&body), expected);
+    }
+
+    /// The shape the palette drop sends: no optional field, a leaf child without a `type` tag.
+    #[tokio::test]
+    async fn compile_accepts_a_dropped_container_holding_a_child() {
+        let screen = json!({
+            "id": "Dropped",
+            "layout": { "kind": "Vertical", "spacing": 0, "padding": 0 },
+            "declared_surface": [400, 200],
+            "items": [{
+                "type": "Grid",
+                "id": "grid-1",
+                "width": { "kind": "Fill" },
+                "height": { "kind": "Px", "value": 128 },
+                "columns": 2,
+                "background": null,
+                "children": [{
+                    "id": "viewport-1",
+                    "width": { "kind": "Px", "value": 160 },
+                    "height": { "kind": "Px", "value": 96 },
+                    "position": null,
+                    "kind": { "kind": "VulkanViewport", "stream_source": "A" },
+                    "safety_critical": null
+                }]
+            }]
+        });
+        let body = post_compile(json!({ "screen": screen })).await;
+        assert_eq!(body["ok"], json!(true), "{body}");
+        assert_eq!(body["compiled"]["containers"][0]["bounds"], json!({"x": 0, "y": 0, "w": 400, "h": 128}));
     }
 
     #[tokio::test]

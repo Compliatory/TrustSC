@@ -14,8 +14,12 @@ with ambient `gh` auth.
 
 Open `http://127.0.0.1:8080/` in a browser and work through:
 
-- [ ] **Screen list**: both example screens are listed (`HelloWorld`, `NeuroSense500`), each with
-      its repo-relative path.
+- [ ] **Screen list**: the example screens are listed (`HelloWorld`, `NeuroSense500`,
+      `ContainerLayout`), each with its repo-relative path.
+- [ ] **Containers**: opening `ContainerLayout` outlines `panel`, `tiles` and `badge`, nested;
+      selecting `tiles` shows `columns` and an `align` dropdown; an `Image` dropped on the empty
+      fourth cell becomes a child of `tiles`; a `Column` dropped on the band below `badge`, then an
+      `Image` dropped on it, compiles without diagnostics.
 - [ ] **Screen view — pixel-exact frame**: opening `NeuroSense500` renders the frame at its
       authored 1920×1080 extent (check via "Zoom: 100%" — the image should not be upscaled or
       blurry).

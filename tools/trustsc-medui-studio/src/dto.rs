@@ -876,6 +876,62 @@ fn compiled_node_to_dto(
 pub struct CompiledSummaryDto {
     pub surface: (u32, u32),
     pub nodes: Vec<CompiledNodeSummaryDto>,
+    pub containers: Vec<ContainerSummaryDto>,
+}
+
+/// The rectangle the compiler solved for one container, for the canvas to draw and drop into.
+#[derive(Clone, Debug, Serialize)]
+pub struct ContainerSummaryDto {
+    pub id: String,
+    pub kind: String,
+    /// 1 for a container listed in the screen, one more for each container around it.
+    pub depth: usize,
+    pub bounds: BoundsDto,
+}
+
+/// The compiled package has no containers (ADR-029 §5): a container's rectangle is that of its
+/// `<id>-background` panel. This reads them from `solved`, a compile of `screen` in which every
+/// container has a background; a container without such a panel is left out.
+pub fn container_summaries(
+    screen: &ScreenDefinition,
+    solved: &CompiledScreenSpec,
+) -> Vec<ContainerSummaryDto> {
+    fn walk(
+        items: &[ScreenItem],
+        depth: usize,
+        solved: &CompiledScreenSpec,
+        found: &mut Vec<ContainerSummaryDto>,
+    ) {
+        for item in items {
+            let ScreenItem::Container(container) = item else {
+                continue;
+            };
+            let panel = format!("{}-background", container.id);
+            if let Some(node) = solved.nodes.iter().find(|node| node.id == panel) {
+                let kind = match container.kind {
+                    ContainerKind::Row { .. } => "Row",
+                    ContainerKind::Column { .. } => "Column",
+                    ContainerKind::Grid { .. } => "Grid",
+                    ContainerKind::Overlay { .. } => "Overlay",
+                };
+                found.push(ContainerSummaryDto {
+                    id: container.id.clone(),
+                    kind: kind.to_string(),
+                    depth,
+                    bounds: BoundsDto {
+                        x: node.bounds.x,
+                        y: node.bounds.y,
+                        w: node.bounds.width,
+                        h: node.bounds.height,
+                    },
+                });
+            }
+            walk(&container.children, depth + 1, solved, found);
+        }
+    }
+    let mut found = Vec::new();
+    walk(&screen.items, 1, solved, &mut found);
+    found
 }
 
 pub fn compiled_summary_from_spec(spec: CompiledScreenSpec) -> CompiledSummaryDto {
@@ -886,7 +942,11 @@ pub fn compiled_summary_from_spec(spec: CompiledScreenSpec) -> CompiledSummaryDt
         .into_iter()
         .map(|node| compiled_node_to_dto(node, &golden))
         .collect();
-    CompiledSummaryDto { surface, nodes }
+    CompiledSummaryDto {
+        surface,
+        nodes,
+        containers: Vec::new(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
