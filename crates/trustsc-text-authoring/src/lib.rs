@@ -10,6 +10,9 @@ use trustsc_text_schema::{
 };
 use sha2::{Digest, Sha256};
 
+mod wrap;
+pub use wrap::{BreakError, break_lines, starts_word};
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FontFingerprint {
     pub path: PathBuf,

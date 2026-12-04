@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use fontdue::{Font, FontSettings, Metrics};
 use trustsc_core::{TrustScResult, ValidationError, validate_non_empty};
 use trustsc_text_authoring::{
-    RasterizedGlyph, TextCompilationInput, compile_text_package, fingerprint_font_file,
-    pipeline_description,
+    BreakError, RasterizedGlyph, TextCompilationInput, break_lines, compile_text_package,
+    fingerprint_font_file, pipeline_description,
 };
 use trustsc_text_schema::{
     ApprovedString, CompiledGlyph, CompiledTextRun, FontAsset, NumericGlyphEntry, NumericGlyphSet,
@@ -57,6 +57,35 @@ pub struct BakeRecipe {
     pub numeric_glyph_sets: Vec<NumericGlyphSetRecipe>,
     #[serde(default)]
     pub numeric_templates: Vec<NumericTemplateRecipe>,
+    /// The optional `[wrap]` table, kept untyped so that a malformed one is refused with
+    /// [`WRAP_MALFORMED`] and not as a recipe that fails to parse. See [`WrapRecipe`].
+    #[serde(default)]
+    pub wrap: Option<toml::Value>,
+}
+
+/// [`ValidationError::code`] of a `[wrap]` table that cannot be honoured.
+pub const WRAP_MALFORMED: &str = "WrapMalformed";
+/// [`ValidationError::code`] of a word wider than the line it has to fit.
+pub const WRAP_WORD_TOO_WIDE: &str = "WrapWordTooWide";
+/// [`ValidationError::code`] of a line whose baseline offset does not fit a glyph record.
+pub const WRAP_RUN_TOO_TALL: &str = "WrapRunTooTall";
+
+/// `[wrap]`: the strings broken into lines at bake time. `keys` and `maxWidths` are parallel; a
+/// key applies to every locale of that string id.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct WrapRecipe {
+    /// Pixels between baselines, 1 to 1024.
+    pub line_advance: i64,
+    pub keys: Vec<String>,
+    /// One line width in pixels per key, 1 to 32767.
+    pub max_widths: Vec<i64>,
+}
+
+#[derive(Debug, Default)]
+struct Wrap {
+    line_advance: i32,
+    max_widths: BTreeMap<String, i64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -214,8 +243,10 @@ pub fn compile_recipe(recipe_path: impl AsRef<Path>) -> TrustScResult<BakeArtifa
         &glyph_index_by_character,
     )?;
     let approved_strings = build_approved_strings(&loaded_recipe.recipe);
+    let wrap = parse_wrap(&loaded_recipe.recipe)?;
     let runs = build_runs(
         &loaded_recipe.recipe,
+        &wrap,
         &font_context.font,
         &glyph_index_by_character,
     )?;
@@ -646,8 +677,86 @@ fn build_approved_strings(recipe: &BakeRecipe) -> Vec<ApprovedString> {
         .collect()
 }
 
+fn parse_wrap(recipe: &BakeRecipe) -> TrustScResult<Wrap> {
+    let malformed =
+        |message: String| ValidationError::with_code(WRAP_MALFORMED, format!("[wrap] {message}"));
+    let Some(table) = &recipe.wrap else {
+        return Ok(Wrap::default());
+    };
+    let table: WrapRecipe = table
+        .clone()
+        .try_into()
+        .map_err(|error| malformed(format!("is malformed: {error}")))?;
+    if !(1..=1024).contains(&table.line_advance) {
+        return Err(malformed(format!(
+            "lineAdvance is {}, which is not in 1..=1024",
+            table.line_advance
+        )));
+    }
+    if table.keys.is_empty() || table.keys.len() != table.max_widths.len() {
+        return Err(malformed(format!(
+            "has {} keys and {} maxWidths; the two arrays are parallel and non-empty",
+            table.keys.len(),
+            table.max_widths.len()
+        )));
+    }
+
+    let mut max_widths = BTreeMap::new();
+    for (key, &max_width) in table.keys.iter().zip(&table.max_widths) {
+        let strings = || recipe.approved_strings.iter().filter(|entry| entry.id == *key);
+        if strings().next().is_none() {
+            return Err(malformed(format!("names {key:?}, which is not an approved string id")));
+        }
+        if !(1..=i64::from(i16::MAX)).contains(&max_width) {
+            return Err(malformed(format!(
+                "maxWidth for {key:?} is {max_width}, which is not in 1..=32767"
+            )));
+        }
+        if strings().any(|entry| entry.value.starts_with(' ')) {
+            return Err(malformed(format!("the value of {key:?} begins with a space")));
+        }
+        // A numeric display draws its digits after the affix's cursor, on one baseline.
+        let affixes: BTreeSet<_> = recipe
+            .numeric_templates
+            .iter()
+            .flat_map(|template| [&template.prefix_run_id, &template.suffix_run_id])
+            .flatten()
+            .collect();
+        if strings().any(|entry| affixes.contains(&run_id_for(entry))) {
+            return Err(malformed(format!("{key:?} is a numeric template affix")));
+        }
+        if max_widths.insert(key.clone(), max_width).is_some() {
+            return Err(malformed(format!("names the key {key:?} twice")));
+        }
+    }
+    Ok(Wrap {
+        // Checked above.
+        line_advance: table.line_advance as i32,
+        max_widths,
+    })
+}
+
+/// The width of `shapes` set as one line: the larger of the pen advance and the right edge of the
+/// ink, less any ink left of the origin. It is what the compiler's text budget measures, so a
+/// line accepted here fits a box of the same width.
+fn line_width(shapes: &[GlyphShape], kern_to_next: &[i32]) -> i64 {
+    let mut pen = 0i64;
+    let (mut left, mut right) = (0i64, 0i64);
+    for (index, shape) in shapes.iter().enumerate() {
+        let ink_left = pen + i64::from(shape.metrics.xmin);
+        left = left.min(ink_left);
+        right = right.max(ink_left + shape.metrics.width as i64);
+        pen += i64::from(shape.advance_x);
+        if index + 1 < shapes.len() {
+            pen += i64::from(kern_to_next[index]);
+        }
+    }
+    right.max(pen) - left
+}
+
 fn build_runs(
     recipe: &BakeRecipe,
+    wrap: &Wrap,
     font: &Font,
     glyph_index_by_character: &BTreeMap<char, u16>,
 ) -> TrustScResult<Vec<CompiledTextRun>> {
@@ -677,20 +786,68 @@ fn build_runs(
             kern_to_next[index] = round_to_i32(kerning, "pair kerning")?;
         }
 
-        let mut cursor_x = 0i32;
+        // One range of scalars per line: the whole string unless its key is wrapped.
+        let lines = match wrap.max_widths.get(&approved_string.id) {
+            None => vec![0..shapes.len()],
+            Some(&max_width) => {
+                let scalars: Vec<char> = approved_string.value.chars().collect();
+                break_lines(&scalars, max_width, |range| {
+                    line_width(&shapes[range.clone()], &kern_to_next[range])
+                })
+                .map_err(|error| match error {
+                    BreakError::LeadingSpace => ValidationError::with_code(
+                        WRAP_MALFORMED,
+                        format!("{} begins with a space", approved_string.id),
+                    ),
+                    BreakError::WordTooWide { start, width } => ValidationError::with_code(
+                        WRAP_WORD_TOO_WIDE,
+                        format!(
+                            "{} in locale {}: the word at scalar {start} needs {width}px and the line is {max_width}px",
+                            approved_string.id, approved_string.locale
+                        ),
+                    ),
+                })?
+            }
+        };
+
         let mut glyphs = Vec::with_capacity(shapes.len());
-        for (index, shape) in shapes.iter().enumerate() {
-            let width_i32 = i32::try_from(shape.metrics.height)
-                .map_err(|_| ValidationError::new("glyph height exceeds i32 range"))?;
-            let advance_x = shape.advance_x + kern_to_next[index];
-            glyphs.push(CompiledGlyph {
-                atlas_index: 0,
-                glyph_id: u32::from(shape.glyph_id),
-                x: cursor_x + shape.metrics.xmin,
-                y: -(shape.metrics.ymin + width_i32),
-                advance_x,
-            });
-            cursor_x += advance_x;
+        let line_count = lines.len();
+        for (line_index, line) in lines.into_iter().enumerate() {
+            let line_y = i32::try_from(line_index)
+                .ok()
+                .and_then(|index| index.checked_mul(wrap.line_advance))
+                .ok_or_else(|| {
+                    ValidationError::with_code(
+                        WRAP_RUN_TOO_TALL,
+                        format!("{} has too many lines for a glyph record", approved_string.id),
+                    )
+                })?;
+            let mut cursor_x = 0i32;
+            for index in line.clone() {
+                let shape = &shapes[index];
+                let height = i32::try_from(shape.metrics.height)
+                    .map_err(|_| ValidationError::new("glyph height exceeds i32 range"))?;
+                let last_of_line = index + 1 == line.end;
+                let mut advance_x = shape.advance_x;
+                if !last_of_line {
+                    advance_x += kern_to_next[index];
+                }
+                // The record has no line break: the last glyph of a broken line takes the pen
+                // back to zero, so the advances of a run still sum to where its pen ends.
+                let recorded_advance = if last_of_line && line_index + 1 < line_count {
+                    -cursor_x
+                } else {
+                    advance_x
+                };
+                glyphs.push(CompiledGlyph {
+                    atlas_index: 0,
+                    glyph_id: u32::from(shape.glyph_id),
+                    x: cursor_x + shape.metrics.xmin,
+                    y: line_y - (shape.metrics.ymin + height),
+                    advance_x: recorded_advance,
+                });
+                cursor_x += advance_x;
+            }
         }
 
         runs.push(CompiledTextRun {
@@ -1165,6 +1322,7 @@ mod tests {
             }],
             numeric_glyph_sets: Vec::new(),
             numeric_templates: Vec::new(),
+            wrap: None,
         }
     }
 
@@ -1322,5 +1480,105 @@ mod tests {
         write_result.expect("writing a plain filename should succeed");
         assert_eq!(written, b"{}");
         fs::remove_dir_all(root).expect("temporary workspace should be removable");
+    }
+
+    /// The runs of `value` in the Roboto 16px face, wrapped by `wrap`.
+    fn wrapped(value: &str, wrap: &str) -> TrustScResult<Vec<CompiledGlyph>> {
+        let mut recipe = minimal_recipe();
+        recipe.approved_strings[0].value = value.to_string();
+        recipe.wrap = Some(toml::Value::Table(wrap.parse().expect("test table")));
+        let loaded = LoadedRecipe {
+            recipe,
+            recipe_path: fixture_recipe_path(),
+            recipe_text: String::new(),
+        };
+        let mut loaded_font = load_recipe(&fixture_recipe_path())?;
+        loaded_font.recipe_path = loaded.recipe_path.clone();
+        let context = load_font_context(&loaded_font)?;
+        let index = glyph_index_by_character(&context.font);
+        let wrap = parse_wrap(&loaded.recipe)?;
+        let mut runs = build_runs(&loaded.recipe, &wrap, &context.font, &index)?;
+        Ok(runs.remove(0).glyphs)
+    }
+
+    const AB: &str = "lineAdvance = 20\nkeys = [\"STR-A\"]\nmaxWidths = [30]";
+
+    #[test]
+    fn a_wrapped_run_restarts_the_pen_one_line_advance_lower() {
+        let one_line = wrapped("AB", AB).expect("one line");
+        let two_lines = wrapped("AB AB", AB).expect("two lines");
+        // The space at the break is dropped.
+        assert_eq!(two_lines.len(), 4);
+        for (first, second) in two_lines[..2].iter().zip(&two_lines[2..]) {
+            assert_eq!((second.x, second.y), (first.x, first.y + 20));
+        }
+        // Advances sum to the pen at the end of the last line.
+        let pen = |glyphs: &[CompiledGlyph]| glyphs.iter().map(|g| g.advance_x).sum::<i32>();
+        assert_eq!(pen(&two_lines), pen(&one_line));
+        assert_eq!(pen(&two_lines[..2]), 0);
+    }
+
+    #[test]
+    fn refuses_a_word_wider_than_its_line() {
+        let error = wrapped("ABABABABAB", AB).expect_err("too wide");
+        assert_eq!(error.code(), Some(WRAP_WORD_TOO_WIDE));
+    }
+
+    #[test]
+    fn each_malformed_wrap_table_is_refused() {
+        let table = |advance: &str, keys: &str, widths: &str| {
+            format!("lineAdvance = {advance}\nkeys = {keys}\nmaxWidths = {widths}")
+        };
+        let key = "[\"STR-A\"]";
+        for (what, value, wrap) in [
+            ("zero advance", "AB", table("0", key, "[30]")),
+            ("large advance", "AB", table("1025", key, "[30]")),
+            ("mismatched arrays", "AB", table("20", key, "[30, 40]")),
+            ("empty arrays", "AB", table("20", "[]", "[]")),
+            ("unknown key", "AB", table("20", "[\"NOPE\"]", "[30]")),
+            ("repeated key", "AB", table("20", "[\"STR-A\", \"STR-A\"]", "[30, 30]")),
+            ("zero width", "AB", table("20", key, "[0]")),
+            ("huge width", "AB", table("20", key, "[32768]")),
+            ("wrong type", "AB", table("\"20\"", key, "[30]")),
+            ("missing field", "AB", "lineAdvance = 20".to_string()),
+            ("misspelt field", "AB", format!("{}\nmaxWidth = 3", table("20", key, "[30]"))),
+            ("leading space", " AB", table("20", key, "[30]")),
+        ] {
+            let error = wrapped(value, &wrap).expect_err(what);
+            assert_eq!(error.code(), Some(WRAP_MALFORMED), "{what}: {error}");
+        }
+    }
+
+    #[test]
+    fn refuses_to_wrap_a_numeric_template_affix() {
+        let mut recipe = minimal_recipe();
+        recipe.numeric_templates.push(NumericTemplateRecipe {
+            id: "TPL".to_string(),
+            locale: "en-US".to_string(),
+            prefix_run_id: Some("RUN-STR-A".to_string()),
+            suffix_run_id: None,
+            glyph_set_id: "SET".to_string(),
+            max_chars: 3,
+            allow_negative: false,
+        });
+        recipe.wrap = Some(toml::Value::Table(AB.parse().expect("test table")));
+        let error = parse_wrap(&recipe).expect_err("affix");
+        assert_eq!(error.code(), Some(WRAP_MALFORMED));
+    }
+
+    #[test]
+    fn the_fixture_notice_wraps_differently_per_locale_within_its_width() {
+        let package = compile_recipe(fixture_recipe_path()).expect("fixture").package;
+        for (locale, lines) in [("en-US", 2), ("fr-FR", 3)] {
+            let run = package
+                .find_run_for_string("STR-HELLO-NOTICE", locale)
+                .expect("notice run");
+            let measure = package.measure_run(run).expect("measure");
+            assert_eq!(measure.lines, lines, "{locale}");
+            assert!(measure.width <= 320, "{locale}: {}", measure.width);
+            // (lines - 1) advances of 20px, plus one line of the 16px face.
+            let line_height = measure.height - 20 * (lines - 1);
+            assert!((12..=20).contains(&line_height), "{locale}: {line_height}");
+        }
     }
 }
