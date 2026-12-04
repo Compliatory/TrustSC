@@ -37,7 +37,7 @@ whether the dependency is even permissible without a new ADR.
 | `trustsc-core` | governed | Device metadata (`DeviceContext`), `SafetyClass` (B/C), `DeterminismPolicy`, `ValidationError`/`TrustScResult`. |
 | `trustsc-governance` | governed | `Requirement`/`Hazard`/`VerificationCase`/`ProblemReport`, `AuditEvent` trail, `ComplianceProgram` tying requirements to verifications and exporting a trace matrix. |
 | `trustsc-ui` | governed | Vulkan/Vulkan SC UI policy: `UiSdkConfig`, `GraphicsProfile`, `MedicalUiRuntime`, deterministic `FrameStatistics`, `CompiledScreenPackage`/`CompiledNode` types. |
-| `trustsc-draw` | governed | `no_std`, dependency-free draw list over caller-owned storage, with typed refusals and declared primitive costs ([ADR-028](adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)); not yet consumed by the renderer. |
+| `trustsc-draw` | governed | `no_std`, dependency-free draw list over caller-owned storage, with typed refusals and declared primitive costs ([ADR-028](adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)); the adapter draws panels and interactive chrome from it. |
 | `trustsc-ui-verify` | governed | Offscreen rendering / rendered-truth verification engine behind `--verify-ui` ([ADR-016](adr/ADR-016-automated-ui-verification-and-manual-generation.md)). |
 | `trustsc-ui-dsl-authoring` | host-side, feeds governed | Host-side compiler for the `.medui` DSL, used from `build.rs`. |
 | `trustsc-text-schema` / `trustsc-text-authoring` / `trustsc-text-runtime` | governed | Text pipeline: shared manifest/compiled-package schema, host-side font intake and atlas compilation, no-allocation runtime consumer. |
@@ -94,6 +94,21 @@ The toolkit resolves a press on a `CriticalButton` and traces it; it executes no
 application receives the trace and asks the adapter to stop if its own policy says so
 ([ADR-027](adr/ADR-027-bounded-input-and-critical-action.md) §8,
 [safety-monitor contract](dsl/safety-monitor-contract.md#critical-actions-the-toolkit-traces-the-host-executes)).
+
+## Drawing
+
+Paint is by pass: panel underlays, waterfalls, governed images, signal traces, interactive chrome,
+then text. The panel and chrome passes are two `trustsc-draw` lists
+([ADR-028](adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)): the adapter fills them,
+converts positions to NDC at upload and records one indexed draw per command with the pipeline of
+its mode and the scissor of its clip. `trustsc::screen_draw_cost` states each list's worst case; the
+buffers are sized from it once, a screen above the adapter's list capacity is refused at bind, and a
+refused primitive or upload fails the frame. The underlay is filled once, the chrome every frame.
+
+Text, images, the signal trace and the waterfall do not go through a list yet.
+
+The primitive pixel tests need a Vulkan device. Without one they report that they were skipped;
+with `TRUSTSC_REQUIRE_VULKAN` set, as in CI, they fail.
 
 ## What is proven allocation-free
 

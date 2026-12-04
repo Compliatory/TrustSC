@@ -1791,6 +1791,7 @@ dependencies = [
  "serde",
  "serde_json",
  "trustsc-core",
+ "trustsc-draw",
  "trustsc-governance",
  "trustsc-image-schema",
  "trustsc-ml-authoring",
@@ -2073,6 +2074,7 @@ dependencies = [
  "ash-window",
  "raw-window-handle",
  "trustsc",
+ "trustsc-draw",
  "trustsc-ui-verify",
  "winit",
 ]

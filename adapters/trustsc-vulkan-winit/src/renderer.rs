@@ -13,10 +13,16 @@ use std::{
 
 use ash::{khr, util::read_spv, vk, Entry, Instance};
 use trustsc::realtime::{FrameInputs, ScreenBindings};
+use trustsc::SolidList;
+use trustsc_draw::{DrawError, DrawList, DrawMode, RectI};
 use trustsc::screen_text::ScreenTextLayout;
 use trustsc::TextRuntime;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::Window;
+
+use crate::draw_list::{
+    command_scissor, quantise, GpuList, ListStorage, ListVertex, SOLID_LIST_CAPACITY,
+};
 
 pub type BoxError = Box<dyn Error>;
 
@@ -200,7 +206,7 @@ struct WaterfallResources {
     row_offset: u32,
 }
 
-/// Vertex of the flat solid-color pipeline (Panel underlays): NDC position + straight RGBA.
+/// Vertex of the signal-trace pipeline (the flat shaders): NDC position + straight RGBA.
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct FlatVertex {
@@ -400,13 +406,14 @@ pub struct VulkanRenderer {
     waterfalls: Vec<WaterfallResources>,
     waterfall_pipeline_layout: vk::PipelineLayout,
     waterfall_pipeline: vk::Pipeline,
-    // Panel underlays (ADR-014): one static vertex buffer for ALL panels, one draw, drawn
-    // first. Pipeline layout is empty (no descriptors, no push constants).
+    // Draw lists (ADR-028): one pipeline per mode. The solid layout is empty (no descriptors,
+    // no push constants); coverage and sampled commands use the text and image layouts.
     flat_pipeline_layout: vk::PipelineLayout,
-    flat_pipeline: vk::Pipeline,
-    flat_vertex_buffer: vk::Buffer,
-    flat_vertex_buffer_memory: vk::DeviceMemory,
-    flat_vertex_count: u32,
+    solid_list_pipeline: vk::Pipeline,
+    coverage_list_pipeline: vk::Pipeline,
+    sampled_list_pipeline: vk::Pipeline,
+    // Panel underlays (ADR-014): filled once at bind, drawn first.
+    underlay_list: GpuList,
     // Governed images (ADR-014): textures uploaded once; quads drawn after the waterfalls,
     // before the text overlay.
     images: Vec<ImageResources>,
@@ -419,15 +426,10 @@ pub struct VulkanRenderer {
     trace_pipeline_layout: vk::PipelineLayout,
     trace_pipeline: vk::Pipeline,
     authored_surface_extent: vk::Extent2D,
-    // Interactive widget chrome (ADR-015): button faces, text-input fields and the caret — a
-    // small persistently mapped flat-rect region rewritten each frame through the same flat
-    // pipeline as the panel underlays, drawn between the images and the text overlay.
-    interactive_rect_buffer: vk::Buffer,
-    interactive_rect_memory: vk::DeviceMemory,
-    interactive_rect_ptr: Option<std::ptr::NonNull<FlatVertex>>,
-    interactive_rect_capacity_vertices: usize,
-    interactive_rect_written_vertices: u32,
-    interactive_rect_staging: Vec<FlatVertex>,
+    // Interactive widget chrome (ADR-015): button faces, text-input fields and the caret,
+    // refilled each frame into CPU storage sized once, drawn between the images and the text.
+    chrome_storage: ListStorage,
+    chrome_list: GpuList,
     // Per-text-input chrome, derived once from the theme table (ADR-015 §6): no color is
     // computed per frame.
     text_input_chrome: Vec<TextInputChrome>,
@@ -495,6 +497,8 @@ impl VulkanRenderer {
         authored_surface_width: u32,
         authored_surface_height: u32,
     ) -> Result<Self, BoxError> {
+        // Before any Vulkan object exists: a screen that cannot fit never reaches a frame.
+        bindings.draw_cost().check(SOLID_LIST_CAPACITY)?;
         let entry = unsafe { Entry::load()? };
         let instance = create_instance(&entry, Some(window), app_name)?;
         let surface = unsafe {
@@ -551,7 +555,7 @@ impl VulkanRenderer {
         renderer.create_dynamic_text_resources()?;
         renderer.create_waterfall_resources()?;
         renderer.create_panel_and_image_static_resources()?;
-        renderer.create_interactive_rect_resources()?;
+        renderer.create_draw_list_resources()?;
         renderer.create_trace_resources()?;
         renderer.recreate_swapchain(window)?;
         Ok(renderer)
@@ -570,6 +574,7 @@ impl VulkanRenderer {
         authored_surface_width: u32,
         authored_surface_height: u32,
     ) -> Result<Self, BoxError> {
+        bindings.draw_cost().check(SOLID_LIST_CAPACITY)?;
         let entry = unsafe { Entry::load()? };
         let instance = create_instance(&entry, None, app_name)?;
         let surface_loader = khr::surface::Instance::new(&entry, &instance);
@@ -615,7 +620,7 @@ impl VulkanRenderer {
         renderer.create_dynamic_text_resources()?;
         renderer.create_waterfall_resources()?;
         renderer.create_panel_and_image_static_resources()?;
-        renderer.create_interactive_rect_resources()?;
+        renderer.create_draw_list_resources()?;
         renderer.create_trace_resources()?;
         renderer.create_offscreen_target()?;
         Ok(renderer)
@@ -677,10 +682,10 @@ impl VulkanRenderer {
             waterfall_pipeline_layout: vk::PipelineLayout::null(),
             waterfall_pipeline: vk::Pipeline::null(),
             flat_pipeline_layout: vk::PipelineLayout::null(),
-            flat_pipeline: vk::Pipeline::null(),
-            flat_vertex_buffer: vk::Buffer::null(),
-            flat_vertex_buffer_memory: vk::DeviceMemory::null(),
-            flat_vertex_count: 0,
+            solid_list_pipeline: vk::Pipeline::null(),
+            coverage_list_pipeline: vk::Pipeline::null(),
+            sampled_list_pipeline: vk::Pipeline::null(),
+            underlay_list: GpuList::empty(SolidList::Underlay),
             images: Vec::new(),
             image_pipeline_layout: vk::PipelineLayout::null(),
             image_pipeline: vk::Pipeline::null(),
@@ -691,12 +696,8 @@ impl VulkanRenderer {
                 width: built.authored_surface_width.max(1),
                 height: built.authored_surface_height.max(1),
             },
-            interactive_rect_buffer: vk::Buffer::null(),
-            interactive_rect_memory: vk::DeviceMemory::null(),
-            interactive_rect_ptr: None,
-            interactive_rect_capacity_vertices: 0,
-            interactive_rect_written_vertices: 0,
-            interactive_rect_staging: Vec::new(),
+            chrome_storage: ListStorage::default(),
+            chrome_list: GpuList::empty(SolidList::Chrome),
             text_input_chrome: Vec::new(),
             offscreen_image: vk::Image::null(),
             offscreen_image_memory: vk::DeviceMemory::null(),
@@ -769,7 +770,7 @@ impl VulkanRenderer {
         self.write_waterfall_heights(inputs)?;
         self.write_traces(inputs)?;
         let dynamic_standard_vertices = self.write_dynamic_vertices(inputs, clock)?;
-        self.write_interactive_rects(inputs, interaction)?;
+        self.write_chrome_list(inputs, interaction)?;
         self.record_command_buffer(image_index as usize, dynamic_standard_vertices)?;
 
         let wait_semaphores = [self.image_available_semaphore];
@@ -975,7 +976,7 @@ impl VulkanRenderer {
         self.write_waterfall_heights(inputs)?;
         self.write_traces(inputs)?;
         let dynamic_standard_vertices = self.write_dynamic_vertices(inputs, clock)?;
-        self.write_interactive_rects(inputs, interaction)?;
+        self.write_chrome_list(inputs, interaction)?;
         self.record_command_buffer(0, dynamic_standard_vertices)?;
 
         let command_buffers = [self.command_buffers[0]];
@@ -1429,15 +1430,9 @@ impl VulkanRenderer {
     /// Uploads every governed image's RGBA texture and builds the panel/image pipeline layouts
     /// once.
     fn create_panel_and_image_static_resources(&mut self) -> Result<(), BoxError> {
-        if !self.bindings.panels.is_empty()
-            || !self.bindings.buttons.is_empty()
-            || !self.bindings.critical_button_chrome.is_empty()
-            || !self.bindings.text_inputs.is_empty()
-        {
-            let layout_info = vk::PipelineLayoutCreateInfo::default();
-            self.flat_pipeline_layout =
-                unsafe { self.device.create_pipeline_layout(&layout_info, None)? };
-        }
+        let layout_info = vk::PipelineLayoutCreateInfo::default();
+        self.flat_pipeline_layout =
+            unsafe { self.device.create_pipeline_layout(&layout_info, None)? };
 
         if self.bindings.images.is_empty() {
             return Ok(());
@@ -1480,41 +1475,25 @@ impl VulkanRenderer {
     fn create_panel_and_image_swapchain_resources(&mut self) -> Result<(), BoxError> {
         let (surface_width, surface_height) = self.authored_surface_size();
 
-        if !self.bindings.panels.is_empty() {
-            let mut vertices = Vec::with_capacity(self.bindings.panels.len() * 6);
-            for panel in &self.bindings.panels {
-                push_flat_quad(
-                    &mut vertices,
-                    panel.bounds,
-                    panel.rgba,
-                    surface_width,
-                    surface_height,
-                );
-            }
-            let buffer_size = vk::DeviceSize::try_from(std::mem::size_of_val(vertices.as_slice()))?;
-            let (buffer, memory) = create_buffer(
-                &self.instance,
+        self.solid_list_pipeline = create_list_pipeline(
+            &self.device,
+            self.render_pass,
+            self.flat_pipeline_layout,
+            DrawMode::Solid,
+        )?;
+        self.coverage_list_pipeline = create_list_pipeline(
+            &self.device,
+            self.render_pass,
+            self.text_pipeline_layout,
+            DrawMode::Coverage,
+        )?;
+        if !self.images.is_empty() {
+            self.sampled_list_pipeline = create_list_pipeline(
                 &self.device,
-                self.physical_device,
-                buffer_size,
-                vk::BufferUsageFlags::VERTEX_BUFFER,
-                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+                self.render_pass,
+                self.image_pipeline_layout,
+                DrawMode::Sampled,
             )?;
-            write_buffer(&self.device, memory, bytes_of_slice(&vertices))?;
-            self.flat_vertex_buffer = buffer;
-            self.flat_vertex_buffer_memory = memory;
-            self.flat_vertex_count = vertices.len() as u32;
-        }
-
-        // The flat pipeline serves both the static panel underlays and the per-frame
-        // interactive chrome (ADR-015), so it exists whenever any of those does.
-        if !self.bindings.panels.is_empty()
-            || !self.bindings.buttons.is_empty()
-            || !self.bindings.critical_button_chrome.is_empty()
-            || !self.bindings.text_inputs.is_empty()
-        {
-            self.flat_pipeline =
-                create_flat_pipeline(&self.device, self.render_pass, self.flat_pipeline_layout)?;
         }
 
         if !self.images.is_empty() {
@@ -1546,20 +1525,10 @@ impl VulkanRenderer {
         Ok(())
     }
 
-    /// Allocates the interactive-chrome machinery once (ADR-015): a persistently mapped
-    /// flat-rect region sized for every button face, every text-input field and one caret, plus
-    /// each input's chrome colors derived from the governed theme table. Nothing here runs per
-    /// frame.
-    fn create_interactive_rect_resources(&mut self) -> Result<(), BoxError> {
-        let quad_count = self.bindings.buttons.len()
-            + self.bindings.critical_button_chrome.len()
-            + self.bindings.text_inputs.len();
-        if quad_count == 0 {
-            return Ok(());
-        }
-        // +1 quad for the caret of the focused input.
-        let capacity_vertices = (quad_count + 1) * 6;
-
+    /// Allocates both solid draw lists once (ADR-028 §3), sized from the screen's worst-case
+    /// cost, fills the static underlay, and derives each input's chrome colors from the governed
+    /// theme table. Nothing here runs per frame.
+    fn create_draw_list_resources(&mut self) -> Result<(), BoxError> {
         for binding in &self.bindings.text_inputs {
             let neutral =
                 trustsc::resolve_color_token("Theme.Colors.Neutral").unwrap_or([0.5, 0.5, 0.5, 1.0]);
@@ -1592,43 +1561,40 @@ impl VulkanRenderer {
             });
         }
 
-        let buffer_size = vk::DeviceSize::try_from(capacity_vertices * size_of::<FlatVertex>())?;
-        let (buffer, memory) = create_buffer(
+        let cost = self.bindings.draw_cost();
+        self.underlay_list.allocate(
             &self.instance,
             &self.device,
             self.physical_device,
-            buffer_size,
-            vk::BufferUsageFlags::VERTEX_BUFFER,
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            cost.underlay,
         )?;
-        let mapped = unsafe {
-            self.device
-                .map_memory(memory, 0, buffer_size, vk::MemoryMapFlags::empty())?
-        };
-        self.interactive_rect_buffer = buffer;
-        self.interactive_rect_memory = memory;
-        self.interactive_rect_ptr = std::ptr::NonNull::new(mapped.cast::<FlatVertex>());
-        self.interactive_rect_capacity_vertices = capacity_vertices;
-        self.interactive_rect_staging = Vec::with_capacity(capacity_vertices);
-        Ok(())
+        self.chrome_list.allocate(
+            &self.instance,
+            &self.device,
+            self.physical_device,
+            cost.chrome,
+        )?;
+        self.chrome_storage = ListStorage::new(cost.chrome);
+
+        let mut underlay_storage = ListStorage::new(cost.underlay);
+        let mut underlay = underlay_storage.list();
+        for panel in &self.bindings.panels {
+            add_face(&mut underlay, panel.bounds, panel.rgba)?;
+        }
+        let surface = self.authored_surface_size();
+        self.underlay_list.upload(&underlay, surface, 0, 0)
     }
 
-    /// Rewrites the interactive-chrome region from this frame's presentation snapshot: button
-    /// faces (pressed tint when armed), text-input fields (focus highlight) and the focused
-    /// input's caret at its character position. Staging capacity is reserved once; no per-frame
-    /// allocation.
-    fn write_interactive_rects(
+    /// Refills the chrome list from this frame's presentation snapshot: button faces (pressed
+    /// tint when armed), text-input fields (focus highlight) and the focused input's caret at its
+    /// character position. A refused primitive fails the frame. No per-frame allocation.
+    fn write_chrome_list(
         &mut self,
         inputs: &FrameInputs,
         interaction: InteractionSnapshot,
     ) -> Result<(), BoxError> {
-        let Some(pointer) = self.interactive_rect_ptr else {
-            self.interactive_rect_written_vertices = 0;
-            return Ok(());
-        };
-        let (surface_width, surface_height) = self.authored_surface_size();
-        let mut staging = std::mem::take(&mut self.interactive_rect_staging);
-        staging.clear();
+        let surface = self.authored_surface_size();
+        let mut list = self.chrome_storage.list();
 
         for (index, binding) in self.bindings.buttons.iter().enumerate() {
             let rgba = if interaction.pressed_button == Some(index) {
@@ -1636,14 +1602,14 @@ impl VulkanRenderer {
             } else {
                 binding.rgba
             };
-            push_flat_quad(&mut staging, binding.bounds, rgba, surface_width, surface_height);
+            add_face(&mut list, binding.bounds, rgba)?;
         }
 
         // CriticalButtons have no rendering-visible pressed state here: their press is
         // dispatched through the adapter's separate framework-governed path (ADR-015 §4), which
         // does not feed this presentation snapshot. Only the static face renders.
         for binding in &self.bindings.critical_button_chrome {
-            push_flat_quad(&mut staging, binding.bounds, binding.rgba, surface_width, surface_height);
+            add_face(&mut list, binding.bounds, binding.rgba)?;
         }
 
         for (index, binding) in self.bindings.text_inputs.iter().enumerate() {
@@ -1653,7 +1619,7 @@ impl VulkanRenderer {
             } else {
                 chrome.field_rgba
             };
-            push_flat_quad(&mut staging, binding.bounds, rgba, surface_width, surface_height);
+            add_face(&mut list, binding.bounds, rgba)?;
         }
 
         if let Some(index) = interaction.focused_input {
@@ -1675,33 +1641,130 @@ impl VulkanRenderer {
                     width: 2,
                     height: chrome.caret_height,
                 };
-                push_flat_quad(
-                    &mut staging,
-                    caret_bounds,
-                    chrome.caret_rgba,
-                    surface_width,
-                    surface_height,
-                );
+                add_face(&mut list, caret_bounds, chrome.caret_rgba)?;
             }
         }
 
-        if staging.len() > self.interactive_rect_capacity_vertices {
-            let written = staging.len();
-            self.interactive_rect_staging = staging;
-            return Err(box_error(format!(
-                "interactive chrome wrote {written} vertices, above the fixed capacity of {}",
-                self.interactive_rect_capacity_vertices
-            )));
-        }
+        // The in-flight fence waited in draw_frame guarantees the GPU is done reading.
+        self.chrome_list.upload(&list, surface, 0, 0)
+    }
 
-        // Safety: mapped once at creation with exactly this capacity; the in-flight fence waited
-        // in draw_frame guarantees the GPU is done reading the previous frame's contents.
-        unsafe {
-            std::ptr::copy_nonoverlapping(staging.as_ptr(), pointer.as_ptr(), staging.len());
+    /// Records one indexed draw per command of `list`, each with its mode's pipeline and its own
+    /// scissor. Coverage atlas 0 is the standard package's, then one per display package; sampled
+    /// texture numbers index the governed images.
+    ///
+    /// # Safety
+    /// `command_buffer` must be recording inside this renderer's render pass.
+    unsafe fn record_draw_list(&self, command_buffer: vk::CommandBuffer, list: &GpuList) {
+        if list.commands().is_empty() {
+            return;
         }
-        self.interactive_rect_written_vertices = staging.len() as u32;
-        self.interactive_rect_staging = staging;
-        Ok(())
+        let extent = self.current_extent;
+        let viewport = vk::Viewport {
+            x: 0.0,
+            y: 0.0,
+            width: extent.width as f32,
+            height: extent.height as f32,
+            min_depth: 0.0,
+            max_depth: 1.0,
+        };
+        unsafe {
+            self.device
+                .cmd_bind_vertex_buffers(command_buffer, 0, &[list.vertex_buffer], &[0]);
+            self.device.cmd_bind_index_buffer(
+                command_buffer,
+                list.index_buffer,
+                0,
+                vk::IndexType::UINT32,
+            );
+        }
+        for command in list.commands() {
+            let texture = usize::from(command.texture);
+            // `upload` refused any texture number without a resource.
+            let (pipeline, descriptor) = match command.mode {
+                DrawMode::Solid => (self.solid_list_pipeline, None),
+                DrawMode::Coverage => {
+                    let set = match texture.checked_sub(1) {
+                        None => self.text_descriptor_set,
+                        Some(display) => self.display_resources[display].descriptor_set,
+                    };
+                    (
+                        self.coverage_list_pipeline,
+                        Some((self.text_pipeline_layout, set)),
+                    )
+                }
+                DrawMode::Sampled => (
+                    self.sampled_list_pipeline,
+                    Some((self.image_pipeline_layout, self.images[texture].descriptor_set)),
+                ),
+            };
+            let scissor = command_scissor(command.clip, self.authored_surface_extent, extent);
+            unsafe {
+                self.device.cmd_bind_pipeline(
+                    command_buffer,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    pipeline,
+                );
+                self.device.cmd_set_viewport(command_buffer, 0, &[viewport]);
+                self.device.cmd_set_scissor(command_buffer, 0, &[scissor]);
+                if let Some((layout, set)) = descriptor {
+                    self.device.cmd_bind_descriptor_sets(
+                        command_buffer,
+                        vk::PipelineBindPoint::GRAPHICS,
+                        layout,
+                        0,
+                        &[set],
+                        &[],
+                    );
+                }
+                if let Some(color) = command.color {
+                    let color = color.map(|byte| f32::from(byte) / 255.0);
+                    self.push_text_color(command_buffer, color);
+                }
+                self.device.cmd_draw_indexed(
+                    command_buffer,
+                    command.index_count,
+                    1,
+                    command.first_index,
+                    0,
+                    0,
+                );
+            }
+        }
+    }
+
+    /// Draws `list` alone through the upload and recording paths frames use, and returns the
+    /// pixels. Offscreen renderers only.
+    #[cfg(test)]
+    pub(crate) fn render_list_offscreen(
+        &mut self,
+        list: &DrawList<'_>,
+    ) -> Result<Vec<u8>, BoxError> {
+        unsafe {
+            self.device.device_wait_idle()?;
+        }
+        self.chrome_list.destroy(&self.device);
+        self.chrome_list.allocate(
+            &self.instance,
+            &self.device,
+            self.physical_device,
+            SOLID_LIST_CAPACITY,
+        )?;
+        let surface = self.authored_surface_size();
+        let atlases = 1 + self.display_resources.len();
+        self.chrome_list
+            .upload(list, surface, atlases, self.images.len())?;
+        self.record_command_buffer(0, 0)?;
+        let command_buffers = [self.command_buffers[0]];
+        let submit_info = vk::SubmitInfo::default().command_buffers(&command_buffers);
+        unsafe {
+            self.device.reset_fences(&[self.in_flight_fence])?;
+            self.device
+                .queue_submit(self.graphics_queue, &[submit_info], self.in_flight_fence)?;
+            self.device
+                .wait_for_fences(&[self.in_flight_fence], true, u64::MAX)?;
+        }
+        self.read_offscreen_pixels()
     }
 
     /// Allocates the per-stream waterfall machinery once: the persistently mapped height array
@@ -2018,33 +2081,7 @@ impl VulkanRenderer {
             // Draw order (ADR-014, extended by ADR-018): panel underlays -> 3D waterfalls
             // (depth-tested) -> governed images -> signal traces -> interactive chrome -> text
             // overlay.
-            if self.flat_pipeline != vk::Pipeline::null() && self.flat_vertex_count > 0 {
-                let viewport = vk::Viewport {
-                    x: 0.0,
-                    y: 0.0,
-                    width: extent.width as f32,
-                    height: extent.height as f32,
-                    min_depth: 0.0,
-                    max_depth: 1.0,
-                };
-                let scissor = vk::Rect2D {
-                    offset: vk::Offset2D { x: 0, y: 0 },
-                    extent,
-                };
-                let vertex_buffers = [self.flat_vertex_buffer];
-                let offsets = [0];
-                self.device.cmd_bind_pipeline(
-                    command_buffer,
-                    vk::PipelineBindPoint::GRAPHICS,
-                    self.flat_pipeline,
-                );
-                self.device.cmd_set_viewport(command_buffer, 0, &[viewport]);
-                self.device.cmd_set_scissor(command_buffer, 0, &[scissor]);
-                self.device
-                    .cmd_bind_vertex_buffers(command_buffer, 0, &vertex_buffers, &offsets);
-                self.device
-                    .cmd_draw(command_buffer, self.flat_vertex_count, 1, 0, 0);
-            }
+            self.record_draw_list(command_buffer, &self.underlay_list);
 
             if self.waterfall_pipeline != vk::Pipeline::null() {
                 self.device.cmd_bind_pipeline(
@@ -2186,35 +2223,7 @@ impl VulkanRenderer {
             // Interactive chrome (ADR-015): button faces, text-input fields and the caret —
             // above panels/waterfalls/images, beneath the text overlay so labels and echoed
             // content render on top of their faces.
-            if self.flat_pipeline != vk::Pipeline::null()
-                && self.interactive_rect_written_vertices > 0
-            {
-                let viewport = vk::Viewport {
-                    x: 0.0,
-                    y: 0.0,
-                    width: extent.width as f32,
-                    height: extent.height as f32,
-                    min_depth: 0.0,
-                    max_depth: 1.0,
-                };
-                let scissor = vk::Rect2D {
-                    offset: vk::Offset2D { x: 0, y: 0 },
-                    extent,
-                };
-                let vertex_buffers = [self.interactive_rect_buffer];
-                let offsets = [0];
-                self.device.cmd_bind_pipeline(
-                    command_buffer,
-                    vk::PipelineBindPoint::GRAPHICS,
-                    self.flat_pipeline,
-                );
-                self.device.cmd_set_viewport(command_buffer, 0, &[viewport]);
-                self.device.cmd_set_scissor(command_buffer, 0, &[scissor]);
-                self.device
-                    .cmd_bind_vertex_buffers(command_buffer, 0, &vertex_buffers, &offsets);
-                self.device
-                    .cmd_draw(command_buffer, self.interactive_rect_written_vertices, 1, 0, 0);
-            }
+            self.record_draw_list(command_buffer, &self.chrome_list);
 
             let has_static =
                 self.text_pipeline != vk::Pipeline::null() && self.text_vertex_count > 0;
@@ -2415,20 +2424,15 @@ impl VulkanRenderer {
                 self.device.destroy_pipeline(self.waterfall_pipeline, None);
                 self.waterfall_pipeline = vk::Pipeline::null();
             }
-            if self.flat_pipeline != vk::Pipeline::null() {
-                self.device.destroy_pipeline(self.flat_pipeline, None);
-                self.flat_pipeline = vk::Pipeline::null();
+            for pipeline in [
+                &mut self.solid_list_pipeline,
+                &mut self.coverage_list_pipeline,
+                &mut self.sampled_list_pipeline,
+            ] {
+                if *pipeline != vk::Pipeline::null() {
+                    self.device.destroy_pipeline(std::mem::take(pipeline), None);
+                }
             }
-            if self.flat_vertex_buffer != vk::Buffer::null() {
-                self.device.destroy_buffer(self.flat_vertex_buffer, None);
-                self.flat_vertex_buffer = vk::Buffer::null();
-            }
-            if self.flat_vertex_buffer_memory != vk::DeviceMemory::null() {
-                self.device
-                    .free_memory(self.flat_vertex_buffer_memory, None);
-                self.flat_vertex_buffer_memory = vk::DeviceMemory::null();
-            }
-            self.flat_vertex_count = 0;
             if self.image_pipeline != vk::Pipeline::null() {
                 self.device.destroy_pipeline(self.image_pipeline, None);
                 self.image_pipeline = vk::Pipeline::null();
@@ -2484,17 +2488,8 @@ impl VulkanRenderer {
 
     fn destroy_text_static_objects(&mut self) {
         unsafe {
-            if self.interactive_rect_ptr.take().is_some() {
-                self.device.unmap_memory(self.interactive_rect_memory);
-            }
-            if self.interactive_rect_buffer != vk::Buffer::null() {
-                self.device.destroy_buffer(self.interactive_rect_buffer, None);
-                self.interactive_rect_buffer = vk::Buffer::null();
-            }
-            if self.interactive_rect_memory != vk::DeviceMemory::null() {
-                self.device.free_memory(self.interactive_rect_memory, None);
-                self.interactive_rect_memory = vk::DeviceMemory::null();
-            }
+            self.underlay_list.destroy(&self.device);
+            self.chrome_list.destroy(&self.device);
             if self.dynamic_vertex_ptr.take().is_some() {
                 self.device.unmap_memory(self.dynamic_vertex_buffer_memory);
             }
@@ -2722,6 +2717,18 @@ fn create_instance(
 
     let instance = unsafe { entry.create_instance(&instance_info, None)? };
     Ok(instance)
+}
+
+/// Whether a headless renderer could find a device at all, so that a test can tell "no Vulkan
+/// here" from a renderer that fails to build.
+#[cfg(test)]
+pub(crate) fn probe_vulkan_device() -> Result<(), BoxError> {
+    let entry = unsafe { Entry::load()? };
+    let instance = create_instance(&entry, None, "probe")?;
+    let surface_loader = khr::surface::Instance::new(&entry, &instance);
+    let found = pick_physical_device(&instance, &surface_loader, None).map(drop);
+    unsafe { instance.destroy_instance(None) };
+    found
 }
 
 /// Picks a physical device. `surface` is `Some` for a windowed renderer — a queue family must
@@ -3543,30 +3550,23 @@ fn build_text_vertices(
     Ok(vertices)
 }
 
-/// Appends one panel's 6 solid-color vertices (two CCW triangles) in NDC.
-fn push_flat_quad(
-    vertices: &mut Vec<FlatVertex>,
+/// Records one solid face. Bounds without area paint nothing and are skipped.
+fn add_face(
+    list: &mut DrawList<'_>,
     bounds: trustsc::Rect,
-    color: [f32; 4],
-    surface_width: f32,
-    surface_height: f32,
-) {
-    let left = (2.0 * bounds.x as f32 / surface_width) - 1.0;
-    let right = (2.0 * (bounds.x + bounds.width as i32) as f32 / surface_width) - 1.0;
-    let top = -1.0 + (2.0 * bounds.y as f32 / surface_height);
-    let bottom = -1.0 + (2.0 * (bounds.y + bounds.height as i32) as f32 / surface_height);
-    let vertex = |x: f32, y: f32| FlatVertex {
-        position: [x, y],
-        color,
+    rgba: [f32; 4],
+) -> Result<(), DrawError> {
+    if bounds.width == 0 || bounds.height == 0 {
+        return Ok(());
+    }
+    let extent = |length: u32| i32::try_from(length).map_err(|_| DrawError::DegenerateShape);
+    let rect = RectI {
+        x: bounds.x,
+        y: bounds.y,
+        w: extent(bounds.width)?,
+        h: extent(bounds.height)?,
     };
-    vertices.extend_from_slice(&[
-        vertex(left, top),
-        vertex(right, top),
-        vertex(right, bottom),
-        vertex(left, top),
-        vertex(right, bottom),
-        vertex(left, bottom),
-    ]);
+    list.add_solid_rect(rect, quantise(rgba))
 }
 
 /// RGB scaled once at construction (alpha untouched) — pressed/field tint derivation.
@@ -3619,15 +3619,22 @@ fn image_quad_vertices(
     ]
 }
 
-/// The Panel underlay pipeline: FlatVertex input, opaque, depth off, dynamic viewport/scissor.
-fn create_flat_pipeline(
+/// A draw-list pipeline (ADR-028 §2): the existing shaders of `mode` reading [`ListVertex`],
+/// alpha-blended with the text pipeline's factors, without which opacity would have no effect.
+fn create_list_pipeline(
     device: &ash::Device,
     render_pass: vk::RenderPass,
     pipeline_layout: vk::PipelineLayout,
+    mode: DrawMode,
 ) -> Result<vk::Pipeline, BoxError> {
+    let (vert_spv, frag_spv, format, offset) = match mode {
+        DrawMode::Solid => (FLAT_VERT_SPV, FLAT_FRAG_SPV, vk::Format::R8G8B8A8_UNORM, 16),
+        DrawMode::Coverage => (TEXT_VERT_SPV, TEXT_FRAG_SPV, vk::Format::R32G32_SFLOAT, 8),
+        DrawMode::Sampled => (IMAGE_VERT_SPV, IMAGE_FRAG_SPV, vk::Format::R32G32_SFLOAT, 8),
+    };
     let binding_description = vk::VertexInputBindingDescription::default()
         .binding(0)
-        .stride(size_of::<FlatVertex>() as u32)
+        .stride(size_of::<ListVertex>() as u32)
         .input_rate(vk::VertexInputRate::VERTEX);
     let attribute_descriptions = [
         vk::VertexInputAttributeDescription::default()
@@ -3638,25 +3645,24 @@ fn create_flat_pipeline(
         vk::VertexInputAttributeDescription::default()
             .binding(0)
             .location(1)
-            .format(vk::Format::R32G32B32A32_SFLOAT)
-            .offset(8),
+            .format(format)
+            .offset(offset),
     ];
     create_overlay_pipeline(
         device,
         render_pass,
         pipeline_layout,
-        FLAT_VERT_SPV,
-        FLAT_FRAG_SPV,
+        vert_spv,
+        frag_spv,
         binding_description,
         &attribute_descriptions,
-        false,
+        true,
         vk::PrimitiveTopology::TRIANGLE_LIST,
     )
 }
 
 /// The `SignalTrace` pipeline (ADR-018): reuses the flat solid-color shaders and `FlatVertex`
-/// layout verbatim — the only difference from [`create_flat_pipeline`] is `LINE_STRIP`
-/// topology, since the shaders themselves are topology-agnostic (they just pass through
+/// layout verbatim, unblended, as a `LINE_STRIP`, since the shaders themselves are topology-agnostic (they just pass through
 /// position and interpolate color).
 fn create_trace_pipeline(
     device: &ash::Device,
@@ -4222,7 +4228,7 @@ fn create_shader_module(device: &ash::Device, bytes: &[u8]) -> Result<vk::Shader
     Ok(shader_module)
 }
 
-fn create_buffer(
+pub(crate) fn create_buffer(
     instance: &Instance,
     device: &ash::Device,
     physical_device: vk::PhysicalDevice,
@@ -4521,7 +4527,7 @@ fn bytes_of_slice<T>(slice: &[T]) -> &[u8] {
     unsafe { std::slice::from_raw_parts(slice.as_ptr().cast::<u8>(), size_of_val(slice)) }
 }
 
-fn box_error(message: impl Into<String>) -> BoxError {
+pub(crate) fn box_error(message: impl Into<String>) -> BoxError {
     std::io::Error::other(message.into()).into()
 }
 
@@ -4553,6 +4559,7 @@ fn extension_property_matches(
 mod tests {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/trustsc/test-support/approved.rs"));
     use super::*;
+    use crate::draw_list::list_vertex;
 
     /// Hit testing and drawing agree at integer scales: the physical pixels that map into a
     /// button are exactly those whose centre its quad covers over a full-extent viewport.
@@ -4562,14 +4569,14 @@ mod tests {
         let bounds = trustsc::Rect { x: 5, y: 7, width: 11, height: 9 };
         for scale in [1_u32, 2] {
             let extent = (authored.0 * scale, authored.1 * scale);
-            let mut vertices = Vec::new();
-            push_flat_quad(
-                &mut vertices,
-                bounds,
-                [1.0; 4],
-                authored.0 as f32,
-                authored.1 as f32,
-            );
+            let mut storage = ListStorage::new(trustsc_draw::QUAD_COST);
+            let mut list = storage.list();
+            add_face(&mut list, bounds, [1.0; 4]).unwrap();
+            let vertices: Vec<_> = list
+                .vertices()
+                .iter()
+                .map(|vertex| list_vertex(vertex, authored.0 as f32, authored.1 as f32))
+                .collect();
             // Vulkan's viewport transform of the quad's extreme corners.
             let edge = |axis: usize, size: u32, pick: fn(f32, f32) -> f32| {
                 let ndc = vertices
