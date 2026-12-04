@@ -180,22 +180,26 @@ superseded.
 
 > `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`
 
-A safety-critical value or control hidden by a later `Overlay` child is a hazardous situation that
+A safety-critical value or control hidden by something painted over it is a hazardous situation that
 correct hit testing does not remove. The reference has no rule against it. TrustSC adds one, as a
 local diagnostic `TRUSTSC-X008` (#106): **a node that has a golden reference is not overlapped, even
-partially, by any later node of another branch of a common `Overlay`**, background panels included.
-This covers every `@safety_critical` node, and also positioned nodes with their automatic `Bounds`
-reference, whose rendered evidence would otherwise be measured on whatever covers them. A
-container's own descendants do not count as covering its annotated background.
+partially, by any later node**, background panels included. The one exception is a container's
+annotated background, which that container's own descendants paint over by design. In practice the
+cover is a later branch of an `Overlay`, or a node outside a container positioned over its background
+(§7 rule 2). The rule covers every `@safety_critical` node, and also positioned nodes with their
+automatic `Bounds` reference, whose rendered evidence would otherwise be measured on whatever covers
+them.
 
 The rule is geometric, so it also refuses a cover whose pixels would be transparent. It does not
 speak about run-time content, and there is no run-time show or hide. #106 records the hazard and
 this control in the risk management file.
 
-A golden node *over* other content stays legal. Its ground is what is painted beneath it: the last
-earlier panel containing its rectangle, which for a nested container is the nearest painted ancestor.
-Where non-panel content lies beneath, a check that assumes a uniform ground proves nothing and must
-not be claimed; #106 and #107 decide how that is reported.
+A golden node *over* other content stays legal. Its ground is uniform only if every earlier node
+overlapping its rectangle is a panel and the last of them contains the whole rectangle; that panel's
+colour is then the ground, and for a nested container it is the nearest painted ancestor. With no
+earlier overlapping node the ground is the clear colour. Otherwise (non-panel content beneath, or a
+last panel covering only part of the rectangle) a check that assumes a uniform ground proves nothing
+and must not be claimed; #106 and #107 decide how that is reported.
 
 ### 9. Contract status
 
