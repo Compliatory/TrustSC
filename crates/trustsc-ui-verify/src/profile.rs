@@ -51,7 +51,7 @@ impl CheckKind {
     /// The profile of the arithmetic this build runs for the check.
     pub fn observation_profile(&self) -> ObservationProfile {
         let version = match self {
-            CheckKind::ChromeColor => 2,
+            CheckKind::ChromeColor | CheckKind::TextPresence => 2,
             _ => 1,
         };
         let id = match self {
@@ -89,6 +89,30 @@ mod tests {
         let mut profile = CheckKind::TintComposition.observation_profile();
         profile.version = 2;
         assert_eq!(canonical_rendered_check_for(profile), None);
+    }
+
+    /// ADR-026 §1: a published pair never changes meaning, so this table only moves with an
+    /// amendment.
+    #[test]
+    fn every_check_names_its_published_version() {
+        let published = CheckKind::ALL.map(|kind| {
+            let profile = kind.observation_profile();
+            (profile.id.trim_start_matches("trustsc.local/"), profile.version)
+        });
+        assert_eq!(
+            published,
+            [
+                ("ink-in-bounds", 1),
+                ("chrome-colour", 2),
+                ("glyph-area-coverage", 2),
+                ("ink-containment", 1),
+                ("text-contrast", 1),
+                ("raw-image-digest", 1),
+                ("extent-equality", 1),
+                ("tint-composition", 1),
+                ("region-painted", 1),
+            ]
+        );
     }
 
     #[test]

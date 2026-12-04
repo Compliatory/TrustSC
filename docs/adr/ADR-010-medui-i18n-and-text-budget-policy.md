@@ -95,5 +95,7 @@ maxWidths = [440]     # one line width in pixels per key, 1..=32767
   the widest line and `(lines - 1) * lineAdvance` plus the line height. The compiler requires both
   to fit the box in every approved locale; otherwise `MEDUI-E050`.
 - **Verification**: the ink coverage band of `text_presence` assumed one line filling the box. It
-  now divides the height by the number of lines. One-line text is banded as before.
+  now divides the height by the number of lines. One-line text is banded as before. The changed
+  arithmetic is `trustsc.local/glyph-area-coverage` version 2
+  ([ADR-026](ADR-026-locally-versioned-observation-profiles.md), amendment for #72).
 
