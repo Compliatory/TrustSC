@@ -11,7 +11,7 @@ use trustsc_ui::{CompiledScreenPackage, PackageApproval};
 use crate::report::{int_value, str_value};
 use crate::{
     CheckKind, CheckOutcome, ObligationKey, ObservationProfile, RequestedScenario, Scope,
-    canonical_rendered_check_for, enumerate_obligations, reconcile, sha256,
+    canonical_rendered_check_for, enumerate_obligations, reconcile, sha256, uniform_ground,
 };
 
 /// The locales a committed file covers: those the screen is approved for, sorted. A screen that
@@ -88,10 +88,29 @@ fn inputs(
     inputs
 }
 
+/// The checks, beside the ground-based ones that are not owed at all, whose verdict rests on
+/// telling a node's pixels from its ground.
+fn assumes_ground(check: CheckKind) -> bool {
+    matches!(
+        check,
+        CheckKind::GoldenBounds
+            | CheckKind::InkContainment
+            | CheckKind::TextPresence
+            | CheckKind::TextContrast
+    )
+}
+
+fn lacks_ground(screen: &CompiledScreenPackage, node_id: &str) -> bool {
+    screen
+        .find_node(node_id)
+        .is_some_and(|node| uniform_ground(screen.nodes, node).is_none())
+}
+
 /// The finding of each obligation, from the outcomes that carry its key.
 ///
-/// A finding is `held`, `failed`, `missing`, `unmeasured`, or `backend_scoped` for `color_hash`,
-/// whose verdict depends on the backend's own baseline.
+/// A finding is `held`, `failed`, `missing`, `unmeasured`, `backend_scoped` for `color_hash`,
+/// whose verdict depends on the backend's own baseline, or `not_claimed`: a check that classifies
+/// pixels against a ground did not fail on a node without a uniform one, which proves nothing.
 fn findings<'a>(
     screen: &CompiledScreenPackage,
     obligations: &[ObligationKey<'a>],
@@ -117,6 +136,8 @@ fn findings<'a>(
                 "missing"
             } else if key.check == CheckKind::ColorHash {
                 "backend_scoped"
+            } else if assumes_ground(key.check) && lacks_ground(screen, key.node) {
+                "not_claimed"
             } else {
                 "held"
             }

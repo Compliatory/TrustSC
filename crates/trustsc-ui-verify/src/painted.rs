@@ -43,6 +43,50 @@ impl Finding {
     }
 }
 
+/// The one colour lying under a node, as the compiled screen states it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Ground {
+    /// Nothing is under the node.
+    Clear,
+    /// The panel under the whole node, with its colour token.
+    Panel { id: &'static str, color_token: &'static str },
+}
+
+/// The ground of `node`, or `None` when it has no uniform one (ADR-029 §8): every earlier node
+/// overlapping it must be a `Panel`, the last of them holding the whole rectangle, and no later
+/// node may overlap it, since the pixels measured would then be the cover's. A node that is not in
+/// `nodes` is taken to come after all of them.
+///
+/// A check that assumes a uniform ground proves nothing about a node without one.
+pub fn uniform_ground(nodes: &[CompiledNode], node: &CompiledNode) -> Option<Ground> {
+    let edges = |rect: Rect| {
+        let (x, y) = (i64::from(rect.x), i64::from(rect.y));
+        (x, y, x + i64::from(rect.width), y + i64::from(rect.height))
+    };
+    let (x0, y0, x1, y1) = edges(node.bounds);
+    let overlaps = |other: &CompiledNode| {
+        let (ox0, oy0, ox1, oy1) = edges(other.bounds);
+        x0 < ox1 && ox0 < x1 && y0 < oy1 && oy0 < y1
+    };
+    let at = nodes.iter().position(|other| other.id == node.id).unwrap_or(nodes.len());
+    if nodes.iter().skip(at + 1).any(overlaps) {
+        return None;
+    }
+    let mut last = None;
+    for other in nodes[..at].iter().filter(|other| overlaps(other)) {
+        let CompiledNodeKind::Panel(spec) = other.kind else {
+            return None;
+        };
+        last = Some((other, spec.color_token));
+    }
+    let Some((panel, color_token)) = last else {
+        return Some(Ground::Clear);
+    };
+    let (px0, py0, px1, py1) = edges(panel.bounds);
+    (x0 >= px0 && y0 >= py0 && x1 <= px1 && y1 <= py1)
+        .then_some(Ground::Panel { id: panel.id, color_token })
+}
+
 /// Whether any ground-based check can apply to `node`, so that its ground has to be resolved.
 /// `driven_captures` says whether the run has captures in which scenarios drive content.
 pub fn needs_ground(screen: &CompiledScreenPackage, node: &CompiledNode, driven_captures: bool) -> bool {
@@ -52,9 +96,10 @@ pub fn needs_ground(screen: &CompiledScreenPackage, node: &CompiledNode, driven_
             .iter()
             .any(|entry| entry.node_id == node.id && entry.cv_checks.contains(&check))
     };
-    (driven_captures && scene_driven(&node.kind))
-        || (asks(CvCheckKind::Bounds) && extent_equality_applies(&node.kind))
-        || (asks(CvCheckKind::ColorHash) && tint_composites(&node.kind).is_some())
+    uniform_ground(screen.nodes, node).is_some()
+        && ((driven_captures && scene_driven(&node.kind))
+            || (asks(CvCheckKind::Bounds) && extent_equality_applies(&node.kind))
+            || (asks(CvCheckKind::ColorHash) && tint_composites(&node.kind).is_some()))
 }
 
 /// Whether `ExtentEquality` applies: the kinds whose static content fills their rectangle.

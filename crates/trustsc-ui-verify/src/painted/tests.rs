@@ -1,7 +1,8 @@
 //! Synthetic-frame tests of the ground-based checks.
 
 use trustsc_ui::{
-    ButtonSpec, CompiledScreenPackage, CvCheckKind, LabelSpec, LayoutKind, LayoutSpec, SignalTraceSpec,
+    ButtonSpec, CompiledScreenPackage, CvCheckKind, LabelSpec, LayoutKind, LayoutSpec, PanelSpec,
+    SignalTraceSpec,
 };
 
 use super::*;
@@ -303,4 +304,61 @@ fn region_painted_needs_one_pixel_off_the_ground() {
         region_painted_check(node, &narrow, GROUND, None).payload,
         CheckPayload::RegionPainted { finding: Some(Finding::RegionOutsideFrame), .. }
     ));
+}
+
+#[test]
+fn a_ground_is_uniform_only_over_panels_and_under_nothing() {
+    const fn at(id: &'static str, x: i32, width: u32, panel: bool) -> CompiledNode {
+        CompiledNode {
+            id,
+            bounds: Rect { x, y: 0, width, height: 4 },
+            kind: if panel {
+                CompiledNodeKind::Panel(PanelSpec { color_token: "Theme.Colors.Title" })
+            } else {
+                CompiledNodeKind::Label(LabelSpec { text_key: "STR", color_token: "Theme.Colors.Title" })
+            },
+        }
+    }
+    let subject = at("subject", 4, 4, false);
+    let under = |panel| Some(Ground::Panel { id: panel, color_token: "Theme.Colors.Title" });
+    let ground = |nodes: &[CompiledNode]| uniform_ground(nodes, &subject);
+
+    assert_eq!(ground(&[subject]), Some(Ground::Clear));
+    assert_eq!(ground(&[at("apart", 8, 4, false), subject]), Some(Ground::Clear));
+    assert_eq!(ground(&[at("wide", 0, 12, true), subject]), under("wide"));
+    // The last panel decides: nested backgrounds give the nearest one.
+    assert_eq!(ground(&[at("wide", 0, 12, true), at("near", 4, 4, true), subject]), under("near"));
+    assert_eq!(ground(&[at("part", 0, 6, true), at("wide", 0, 12, true), subject]), under("wide"));
+    assert_eq!(ground(&[at("wide", 0, 12, true), at("part", 0, 6, true), subject]), None);
+    // Content beneath, even under a panel that hides it, and anything painted over the node.
+    assert_eq!(ground(&[at("text", 6, 4, false), subject]), None);
+    assert_eq!(ground(&[at("text", 6, 4, false), at("wide", 0, 12, true), subject]), None);
+    assert_eq!(ground(&[subject, at("cover", 6, 4, false)]), None);
+    assert_eq!(ground(&[subject, at("veil", 0, 12, true)]), None);
+}
+
+#[test]
+fn no_ground_based_check_is_owed_or_emitted_without_a_uniform_ground() {
+    // The same screen, with an image-like node beneath every other one.
+    const BENEATH: CompiledNode = CompiledNode {
+        id: "beneath",
+        bounds: Rect { x: 0, y: 0, width: 16, height: 16 },
+        kind: CompiledNodeKind::Label(LabelSpec { text_key: "STR", color_token: "Theme.Colors.Title" }),
+    };
+    let nodes: &'static [CompiledNode] =
+        Box::leak([&[BENEATH][..], NODES].concat().into_boxed_slice());
+    let covered = CompiledScreenPackage { nodes, ..SCREEN };
+    let mut expectations = FrameExpectations::new(GROUND);
+    for node in nodes {
+        expectations = expectations.with_ground(node.id, GROUND).with_driven_node(node.id);
+        assert!(!needs_ground(&covered, node, true), "{}", node.id);
+    }
+    let rgba = frame_with(&[]);
+    let emitted = verify_frame(&covered, frame(&rgba), &expectations);
+    let grounded = [CheckKind::ExtentEquality, CheckKind::TintComposition, CheckKind::RegionPainted];
+    assert!(emitted.iter().all(|check| !grounded.contains(&check.kind)));
+    let owed = crate::obligations::capture_checks(&covered, true);
+    assert!(owed.iter().all(|(_, check)| !grounded.contains(check)));
+    // The golden references themselves are still owed.
+    assert!(owed.iter().any(|(_, check)| *check == CheckKind::ColorHash));
 }

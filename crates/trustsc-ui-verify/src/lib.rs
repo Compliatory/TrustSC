@@ -48,7 +48,7 @@ pub use obligations::{
 pub use profile::{CandidateProfile, ObservationProfile, canonical_rendered_check_for};
 pub use report::{ReconciliationSummary, ScenarioTraceRow, TraceRow, VerificationReport, emit_report_json};
 pub use contrast::{MIN_TEXT_CONTRAST_X100, contrast_ratio_x100};
-pub use painted::{Finding, needs_ground, scene_driven};
+pub use painted::{Finding, Ground, needs_ground, scene_driven, uniform_ground};
 pub use verification_file::{emit_scenario_verification, emit_screen_verification, render_scopes, verification_differences};
 pub use sha256::sha256_hex;
 
@@ -409,6 +409,7 @@ pub fn verify_frame(
 
         if let Some(ground) = expectations.ground(node.id)
             && expectations.drives(node)
+            && uniform_ground(screen.nodes, node).is_some()
         {
             results.push(painted::region_painted_check(node, &frame, ground, requirement_id.clone()));
         }
@@ -450,6 +451,9 @@ pub fn verify_frame(
         else {
             continue;
         };
+        if uniform_ground(screen.nodes, node).is_none() {
+            continue;
+        }
         if checks::declares_cv_check(entry, CvCheckKind::Bounds) && painted::extent_equality_applies(&node.kind) {
             results.push(painted::extent_equality_check(entry, &frame, ground, requirement_id.clone()));
         }
