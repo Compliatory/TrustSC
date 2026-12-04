@@ -64,7 +64,9 @@ cargo run --locked -q -p trustsc-ml-baker -- verify tools/trustsc-ml-baker/fixtu
 cargo run --locked -q -p hello_world -- --headless-smoke
 cargo run --locked -q -p class_c_monitor -- --headless-smoke
 cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=en-US
-cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all
+cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence
+# needs MEDUI_CONFORMANCE_DIR (the pinned MedUI checkout)
+TRUSTSC_MEDUI_EVIDENCE=generated/verification/medui-evidence/NeuroSense500.medui-evidence.json cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile derived_envelope -- --ignored --exact
 cargo run --locked -q -p class_c_monitor -- --manual-capture=generated/manual-capture --locales=all
 cargo run --locked -q -p trustsc-manual-gen -- generate examples/class_c_monitor/manual.toml generated/manual-capture/neurosense-ui generated/manual-regenerated
 diff -r generated/manual/class_c_monitor generated/manual-regenerated   # byte-identical on lavapipe only

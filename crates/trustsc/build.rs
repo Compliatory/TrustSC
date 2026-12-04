@@ -43,7 +43,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fs::write(out_dir.join(output_file), rendered)?;
     }
 
-    render_image_packages(&manifest_dir, &out_dir)?;
+    let images = render_image_packages(&manifest_dir, &out_dir)?;
+
+    let fonts = [
+        DEFAULT_STANDARD_PACKAGE_JSON,
+        DEFAULT_DISPLAY_PACKAGE_JSON,
+        DEFAULT_DISPLAY_160_PACKAGE_JSON,
+    ]
+    .map(|path| manifest_dir.join(path));
+    render_package_documents(&out_dir, &fonts, &images)?;
 
     Ok(())
 }
@@ -53,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn render_image_packages(
     manifest_dir: &Path,
     out_dir: &Path,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
     let images_dir = manifest_dir.join(GENERATED_IMAGES_DIR);
     println!("cargo:rerun-if-changed={}", images_dir.display());
 
@@ -113,6 +121,34 @@ fn render_image_packages(
     let _ = writeln!(output, "}}");
 
     fs::write(out_dir.join("default_image_packages.rs"), output)?;
+    Ok(package_paths)
+}
+
+/// Lists the bytes of every embedded `package.json` under `<role>/<directory name>`, so that
+/// evidence can name by digest the documents this build was made from.
+fn render_package_documents(
+    out_dir: &Path,
+    fonts: &[PathBuf],
+    images: &[PathBuf],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut output = String::from("pub const PACKAGE_DOCUMENTS: &[(&str, &[u8])] = &[\n");
+    for (role, paths) in [("font", fonts), ("image", images)] {
+        for path in paths {
+            let name = path
+                .parent()
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| format!("no package directory name in {}", path.display()))?;
+            let _ = writeln!(
+                output,
+                "    ({:?}, include_bytes!({:?})),",
+                format!("{role}/{name}"),
+                path.display().to_string()
+            );
+        }
+    }
+    output.push_str("];\n");
+    fs::write(out_dir.join("package_documents.rs"), output)?;
     Ok(())
 }
 

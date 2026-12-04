@@ -29,6 +29,18 @@ const FLAT_FRAG_SPV: &[u8] = include_bytes!("../shaders/generated/flat.frag.spv"
 const IMAGE_VERT_SPV: &[u8] = include_bytes!("../shaders/generated/image.vert.spv");
 const IMAGE_FRAG_SPV: &[u8] = include_bytes!("../shaders/generated/image.frag.spv");
 
+/// Every shader this renderer embeds, under the asset id evidence names it by.
+pub(crate) const SHADER_ARTIFACTS: [(&str, &[u8]); 8] = [
+    ("shader/hello_text.vert.spv", TEXT_VERT_SPV),
+    ("shader/hello_text.frag.spv", TEXT_FRAG_SPV),
+    ("shader/heightfield.vert.spv", HEIGHTFIELD_VERT_SPV),
+    ("shader/heightfield.frag.spv", HEIGHTFIELD_FRAG_SPV),
+    ("shader/flat.vert.spv", FLAT_VERT_SPV),
+    ("shader/flat.frag.spv", FLAT_FRAG_SPV),
+    ("shader/image.vert.spv", IMAGE_VERT_SPV),
+    ("shader/image.frag.spv", IMAGE_FRAG_SPV),
+];
+
 /// Vertical exaggeration applied to the waterfall's normalized 0..1 samples.
 const WATERFALL_HEIGHT_SCALE: f32 = 0.45;
 

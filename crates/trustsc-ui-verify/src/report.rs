@@ -4,7 +4,10 @@
 //! identical inputs, so a report can be committed and byte-compared like the lavapipe `ColorHash`
 //! baselines it partly exists to carry.
 
-use crate::{CheckKind, CheckOutcome, CheckPayload, CheckResult, Finding, PixelSample};
+use crate::{
+    CheckKind, CheckOutcome, CheckPayload, CheckResult, Finding, ObservationProfile, PixelSample,
+    canonical_rendered_check_for,
+};
 use trustsc_ui::Rect;
 
 const SCHEMA_VERSION: u32 = 1;
@@ -311,18 +314,41 @@ fn check_outcome_str(outcome: CheckOutcome) -> &'static str {
     outcome.as_str()
 }
 
-fn render_check(level: usize, check: &CheckResult) -> String {
+fn profile_value(level: usize, profile: ObservationProfile) -> String {
     render_object(
         level,
         vec![
-            field(level + 1, "check_id", str_value(&check.check_id)),
-            field(level + 1, "node_id", str_value(&check.node_id)),
-            field(level + 1, "kind", str_value(check_kind_str(check.kind))),
-            field(level + 1, "requirement_id", opt_str_value(&check.requirement_id)),
-            field(level + 1, "outcome", str_value(check_outcome_str(check.outcome))),
-            field(level + 1, "payload", render_payload(level + 1, &check.payload)),
+            field(level + 1, "id", str_value(profile.id)),
+            field(level + 1, "version", int_value(profile.version)),
         ],
     )
+}
+
+fn render_check(level: usize, check: &CheckResult) -> String {
+    let profile = check.kind.observation_profile();
+    let mut fields = vec![
+        field(level + 1, "check_id", str_value(&check.check_id)),
+        field(level + 1, "node_id", str_value(&check.node_id)),
+        field(level + 1, "kind", str_value(check_kind_str(check.kind))),
+        field(level + 1, "observation_profile", profile_value(level + 1, profile)),
+    ];
+    // Absent, not null, for a check with no shared mapping.
+    if let Some(candidate) = canonical_rendered_check_for(profile) {
+        let value = render_object(
+            level + 1,
+            vec![
+                field(level + 2, "profile", profile_value(level + 2, candidate.profile)),
+                field(level + 2, "check", profile_value(level + 2, candidate.check)),
+            ],
+        );
+        fields.push(field(level + 1, "candidate_profile", value));
+    }
+    fields.extend([
+        field(level + 1, "requirement_id", opt_str_value(&check.requirement_id)),
+        field(level + 1, "outcome", str_value(check_outcome_str(check.outcome))),
+        field(level + 1, "payload", render_payload(level + 1, &check.payload)),
+    ]);
+    render_object(level, fields)
 }
 
 fn render_scenario_trace_row(level: usize, row: &ScenarioTraceRow) -> String {
@@ -465,6 +491,10 @@ mod tests {
             "      \"check_id\": \"ack-button::chrome_color\",",
             "      \"node_id\": \"ack-button\",",
             "      \"kind\": \"chrome_color\",",
+            "      \"observation_profile\": {",
+            "        \"id\": \"trustsc.local/chrome-colour\",",
+            "        \"version\": 1",
+            "      },",
             "      \"requirement_id\": \"REQ-NS-004\",",
             "      \"outcome\": \"pass\",",
             "      \"payload\": {",
@@ -498,6 +528,31 @@ mod tests {
         for line in emit_report_json(&report).lines() {
             assert_eq!(line, line.trim_end(), "no trailing whitespace: {line:?}");
         }
+    }
+
+    #[test]
+    fn a_mapped_check_also_records_its_candidate_profile() {
+        let check = CheckResult {
+            check_id: "caption::tint_composition".to_string(),
+            node_id: "caption".to_string(),
+            kind: CheckKind::TintComposition,
+            requirement_id: None,
+            outcome: CheckOutcome::Pass,
+            payload: CheckPayload::TintComposition {
+                ground_rgba: [0, 0, 0, 255],
+                tint_rgba: None,
+                composites: 1,
+                foreign_pixel: None,
+                finding: None,
+            },
+        };
+        let json = render_check(0, &check);
+        let squeezed: String = json.split_whitespace().collect();
+        assert!(squeezed.contains(
+            "\"observation_profile\":{\"id\":\"trustsc.local/tint-composition\",\"version\":1},\
+             \"candidate_profile\":{\"profile\":{\"id\":\"MEDUI-PROFILE-RENDERED\",\"version\":1},\
+             \"check\":{\"id\":\"tint-composition\",\"version\":1}}"
+        ), "{json}");
     }
 
     #[test]

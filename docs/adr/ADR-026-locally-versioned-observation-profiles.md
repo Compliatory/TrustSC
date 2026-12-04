@@ -231,7 +231,7 @@ reviewed migration that runs both and keeps both results.
 
 ### 6. What the report records
 
-Delivered by #79, not by this ADR:
+Delivered by [#79](https://github.com/Compliatory/TrustSC/issues/79):
 
 - every check outcome carries `observation_profile { id, version }`;
 - where a mapping to a shared rule exists, the outcome also carries
@@ -242,6 +242,10 @@ Delivered by #79, not by this ADR:
 
 Under the table of §1, none of the six existing checks carries a `candidate_profile`.
 
+The identities and the mapping are in `crates/trustsc-ui-verify/src/profile.rs`. The same mapping
+selects what the derived evidence envelope holds (`src/envelope.rs`, described in the
+[operator guide](../verification/ui-verification.md#shared-evidence-envelope---medui-evidence-out)).
+
 ### 7. Ground-based checks (amendment, #78)
 
 | Check (`CheckKind`) | Report `kind` | Profile | Shared rule mapping |
@@ -251,7 +255,7 @@ Under the table of §1, none of the six existing checks carries a `candidate_pro
 | `RegionPainted` | `region_painted` | `trustsc.local/region-painted` v1 | none |
 
 The one mapping makes R03 a candidate for `candidate_profile` (§6). It is not a claim of
-support for `MEDUI-PROFILE-RENDERED` by the product checks, and #78 writes no identity to reports.
+support for `MEDUI-PROFILE-RENDERED` by the product checks.
 The source is `crates/trustsc-ui-verify/src/painted.rs`.
 
 #### 7.1 Common definitions
