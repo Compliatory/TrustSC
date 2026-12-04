@@ -1,7 +1,7 @@
 //! The rules of `TextPackage::validate`, restated without allocation: uniqueness is checked by
 //! comparing every pair instead of collecting into ordered sets.
 
-use crate::{StaticTextPackage, TextError};
+use crate::{StaticTextPackage, TextError, is_locale_tag};
 
 fn require(condition: bool, rule: &'static str) -> Result<(), TextError> {
     if condition {
@@ -13,6 +13,14 @@ fn require(condition: bool, rule: &'static str) -> Result<(), TextError> {
 
 fn filled(value: &str) -> bool {
     !value.trim().is_empty()
+}
+
+fn locale_tag(value: &str) -> Result<(), TextError> {
+    if is_locale_tag(value) {
+        Ok(())
+    } else {
+        Err(TextError::MalformedLocaleTag)
+    }
 }
 
 fn is_sha256(value: &str) -> bool {
@@ -45,18 +53,19 @@ pub(crate) fn package(package: &StaticTextPackage<'_>) -> Result<(), TextError> 
         )?;
         require(is_sha256(font.sha256), "font sha256 must be a lowercase digest")?;
         require(font.pixel_height > 0, "font pixel_height must be positive")?;
-        require(
-            !font.locales.is_empty() && font.locales.iter().all(|locale| filled(locale)),
-            "font asset must declare approved locales",
-        )?;
+        require(!font.locales.is_empty(), "font asset must declare approved locales")?;
+        for locale in font.locales {
+            locale_tag(locale)?;
+        }
     }
     let declared = |locale: &str| package.fonts.iter().any(|font| font.locales.contains(&locale));
 
     for string in package.approved_strings {
         require(
-            filled(string.id) && filled(string.locale) && filled(string.value),
+            filled(string.id) && filled(string.value),
             "approved string fields must not be empty",
         )?;
+        locale_tag(string.locale)?;
         require(
             declared(string.locale),
             "approved string locale is not declared by any font",
@@ -74,9 +83,10 @@ pub(crate) fn package(package: &StaticTextPackage<'_>) -> Result<(), TextError> 
     }
     for run in package.runs {
         require(
-            filled(run.id) && filled(run.source_string_id) && filled(run.locale),
+            filled(run.id) && filled(run.source_string_id),
             "compiled run fields must not be empty",
         )?;
+        locale_tag(run.locale)?;
         require(!run.glyphs.is_empty(), "compiled run needs a glyph")?;
         require(
             declared(run.locale),
@@ -98,9 +108,10 @@ pub(crate) fn package(package: &StaticTextPackage<'_>) -> Result<(), TextError> 
     }
     for set in package.numeric_glyph_sets {
         require(
-            filled(set.id) && filled(set.locale),
+            filled(set.id),
             "numeric glyph set fields must not be empty",
         )?;
+        locale_tag(set.locale)?;
         require(!set.entries.is_empty(), "numeric glyph set needs an entry")?;
         unique(
             set.entries,
@@ -117,12 +128,12 @@ pub(crate) fn package(package: &StaticTextPackage<'_>) -> Result<(), TextError> 
     for template in package.numeric_templates {
         require(
             filled(template.id)
-                && filled(template.locale)
                 && filled(template.glyph_set_id)
                 && template.prefix_run_id.is_none_or(filled)
                 && template.suffix_run_id.is_none_or(filled),
             "numeric template fields must not be empty",
         )?;
+        locale_tag(template.locale)?;
         require(template.max_chars > 0, "numeric template max_chars must be positive")?;
         require(
             [template.prefix_run_id, template.suffix_run_id]

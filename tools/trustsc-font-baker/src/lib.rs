@@ -12,7 +12,7 @@ use trustsc_text_authoring::{
 };
 use trustsc_text_schema::{
     ApprovedString, CompiledGlyph, CompiledTextRun, FontAsset, NumericGlyphEntry, NumericGlyphSet,
-    NumericTemplate, TextDirection, TextPackage,
+    NumericTemplate, TextDirection, TextPackage, validate_locale_tag,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -333,12 +333,14 @@ fn validate_recipe(recipe: &BakeRecipe) -> TrustScResult<()> {
             "font locales must contain at least one approved locale",
         ));
     }
+    for locale in &recipe.font.locales {
+        validate_locale_tag("font locale", locale)?;
+    }
 
     let mut string_id_locales = BTreeSet::new();
     let mut run_ids = BTreeSet::new();
     for approved_string in &recipe.approved_strings {
         validate_non_empty("approved string id", &approved_string.id)?;
-        validate_non_empty("approved string locale", &approved_string.locale)?;
         validate_non_empty("approved string value", &approved_string.value)?;
         // The (id, locale) uniqueness key below is NUL-delimited; validate_non_empty doesn't
         // reject NULs, so an id/locale containing one could forge a false collision (or a false
@@ -349,6 +351,7 @@ fn validate_recipe(recipe: &BakeRecipe) -> TrustScResult<()> {
                 "approved string id and locale must not contain a NUL character",
             ));
         }
+        validate_locale_tag("approved string locale", &approved_string.locale)?;
         // Uniqueness is per (id, locale), matching TextPackage::validate: the same string id
         // legitimately appears once per translated locale.
         let id_locale = format!(
@@ -371,7 +374,7 @@ fn validate_recipe(recipe: &BakeRecipe) -> TrustScResult<()> {
     let mut glyph_set_ids = BTreeSet::new();
     for glyph_set in &recipe.numeric_glyph_sets {
         validate_non_empty("numeric glyph set id", &glyph_set.id)?;
-        validate_non_empty("numeric glyph set locale", &glyph_set.locale)?;
+        validate_locale_tag("numeric glyph set locale", &glyph_set.locale)?;
         validate_non_empty("numeric glyph set characters", &glyph_set.characters)?;
         if !glyph_set_ids.insert(glyph_set.id.clone()) {
             return Err(ValidationError::new(
@@ -392,7 +395,7 @@ fn validate_recipe(recipe: &BakeRecipe) -> TrustScResult<()> {
     let mut template_ids = BTreeSet::new();
     for template in &recipe.numeric_templates {
         validate_non_empty("numeric template id", &template.id)?;
-        validate_non_empty("numeric template locale", &template.locale)?;
+        validate_locale_tag("numeric template locale", &template.locale)?;
         if let Some(prefix_run_id) = &template.prefix_run_id {
             validate_non_empty("numeric template prefix_run_id", prefix_run_id)?;
         }
@@ -1138,6 +1141,7 @@ impl From<&TextPackage> for PackageDocument {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use trustsc_text_schema::MALFORMED_LOCALE_TAG;
     use std::sync::{Mutex, OnceLock};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1175,6 +1179,21 @@ mod tests {
         recipe.approved_strings[0].locale = "en-US\u{0}evil".to_string();
         let error = validate_recipe(&recipe).expect_err("NUL in locale should be rejected");
         assert!(error.to_string().contains("NUL"));
+    }
+
+    #[test]
+    fn rejects_a_malformed_recipe_locale() {
+        for locale in ["", "en_US", "EN-us "] {
+            let mut recipe = minimal_recipe();
+            recipe.font.locales.push(locale.to_string());
+            let error = validate_recipe(&recipe).expect_err("malformed font locale");
+            assert_eq!(error.code(), Some(MALFORMED_LOCALE_TAG));
+
+            let mut recipe = minimal_recipe();
+            recipe.approved_strings[0].locale = locale.to_string();
+            let error = validate_recipe(&recipe).expect_err("malformed string locale");
+            assert_eq!(error.code(), Some(MALFORMED_LOCALE_TAG));
+        }
     }
 
     fn temp_dir(prefix: &str) -> PathBuf {

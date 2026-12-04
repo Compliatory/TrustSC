@@ -533,6 +533,25 @@ pub(crate) fn select_scenarios(
     Ok(filtered)
 }
 
+/// Parses the value of `--locales=`: the keyword `all`, or a comma-separated list of locale tags.
+/// Entries are taken as written, never trimmed or case-folded; one outside the grammar of
+/// [`trustsc::is_locale_tag`], an empty one included, is a [`trustsc::MALFORMED_LOCALE_TAG`]
+/// [`trustsc::ValidationError`].
+pub(crate) fn parse_locale_selection(value: &str) -> trustsc::TrustScResult<LocaleSelection> {
+    // The keyword comes first: `all` would also pass the grammar.
+    if value == "all" {
+        return Ok(LocaleSelection::All);
+    }
+    value
+        .split(',')
+        .map(|entry| {
+            trustsc::validate_locale_tag("--locales entry", entry)?;
+            Ok(entry.to_string())
+        })
+        .collect::<trustsc::TrustScResult<Vec<_>>>()
+        .map(LocaleSelection::List)
+}
+
 /// Expands a [`LocaleSelection`] into the concrete locale list a run mode loops over.
 pub(crate) fn resolve_locales(
     locales: &LocaleSelection,
@@ -726,6 +745,19 @@ mod tests {
         assert!(resolve_ground(&nodes, &label(rect(40, 40, 20, 20)), clear).is_err());
         let unknown = [panel("bad", rect(0, 0, 10, 10), "Theme.Colors.Nope")];
         assert!(resolve_ground(&unknown, &label(rect(0, 0, 10, 10)), clear).is_err());
+    }
+
+    #[test]
+    fn locales_argument_is_all_or_a_list_of_well_formed_tags() {
+        assert_eq!(parse_locale_selection("all"), Ok(LocaleSelection::All));
+        assert_eq!(
+            parse_locale_selection("en-US,fr-FR"),
+            Ok(LocaleSelection::List(vec!["en-US".into(), "fr-FR".into()]))
+        );
+        for value in ["", "en_US", "en-US,", "en-US, fr-FR", "EN-us ", " all", "en-US,,fr-FR"] {
+            let error = parse_locale_selection(value).expect_err(value);
+            assert_eq!(error.code(), Some(trustsc::MALFORMED_LOCALE_TAG), "{value:?}");
+        }
     }
 
     #[test]
