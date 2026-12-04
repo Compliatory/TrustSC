@@ -119,6 +119,7 @@ mod ast;
 mod canonical;
 mod catalog;
 mod diagnostic;
+mod examples;
 mod grammar;
 mod layout;
 mod safety;
@@ -129,7 +130,8 @@ mod span;
 pub use ast::{
     Align, CompiledNodeSpec, CompiledScreenSpec, ContainerDefinition, ContainerKind, Dimension, Distribute, GoldenReferenceSpec, LayoutDefinition, NodeDefinition, NodeKind, PackageApprovalSpec, RectSpec, SafetyCriticalDefinition, ScreenDefinition, ScreenItem, VAlign,
 };
-pub use canonical::{emit_screen_package_json, screen_digest};
+pub use canonical::{emit_screen_ir_json, emit_screen_package_json, screen_digest};
+pub use examples::{DiagnosticExample, ExampleSetup, diagnostic_example};
 use catalog::container_schemas;
 pub use catalog::{
     ImageInfo, LocaleEntry, NumericTemplateInfo, PropDomain, PropSchema, TextKeyInfo,
@@ -1903,12 +1905,29 @@ fn validate_clock_budget(
     bounds: RectSpec,
     text_package: &TextPackage,
 ) -> TrustScResult<()> {
+    let (required_width, required_height) = clock_extent(&node.id, format, text_package)?;
+
+    if required_width > bounds.width || required_height > bounds.height {
+        return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(
+            "Clock {} does not fit its bounds: required width={required_width} height={required_height}, available width={} height={}",
+            node.id, bounds.width, bounds.height
+        )));
+    }
+
+    Ok(())
+}
+
+/// The pixels the clock's fixed glyph sequence needs, as (width, height).
+fn clock_extent(
+    node_id: &str,
+    format: ClockFormat,
+    text_package: &TextPackage,
+) -> TrustScResult<(u32, u32)> {
     let glyph_set = text_package
         .find_numeric_glyph_set(CLOCK_GLYPH_SET_ID)
         .ok_or_else(|| {
             coded(local_code::UNUSABLE_PACKAGE, format!(
-                "Clock {} requires glyph set {CLOCK_GLYPH_SET_ID} in the approved text package",
-                node.id
+                "Clock {node_id} requires glyph set {CLOCK_GLYPH_SET_ID} in the approved text package"
             ))
         })?;
 
@@ -1920,17 +1939,7 @@ fn validate_clock_budget(
         ],
     };
 
-    let (required_width, required_height) =
-        measure_glyph_run(node, glyph_set, characters, text_package)?;
-
-    if required_width > bounds.width || required_height > bounds.height {
-        return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(
-            "Clock {} does not fit its bounds: required width={required_width} height={required_height}, available width={} height={}",
-            node.id, bounds.width, bounds.height
-        )));
-    }
-
-    Ok(())
+    measure_glyph_run(node_id, glyph_set, characters, text_package)
 }
 
 /// ADR-015: operator-typed content must fit its pinned box in the worst case — `max_length`
@@ -1945,12 +1954,31 @@ fn validate_text_input_budget(
     bounds: RectSpec,
     text_package: &TextPackage,
 ) -> TrustScResult<()> {
+    let (widest, required_width, required_height) =
+        text_input_extent(&node.id, max_length, glyph_set_id, text_package)?;
+
+    if required_width > bounds.width || required_height > bounds.height {
+        return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(
+            "TextInput {} does not fit its bounds: max_length {max_length} of the widest '{widest}' glyph requires width={required_width} height={required_height}, available width={} height={}",
+            node.id, bounds.width, bounds.height
+        )));
+    }
+
+    Ok(())
+}
+
+/// The widest glyph of the charset and the pixels `max_length` of it need.
+fn text_input_extent(
+    node_id: &str,
+    max_length: u16,
+    glyph_set_id: &str,
+    text_package: &TextPackage,
+) -> TrustScResult<(char, u32, u32)> {
     let glyph_set = text_package
         .find_numeric_glyph_set(glyph_set_id)
         .ok_or_else(|| {
             coded(local_code::UNUSABLE_PACKAGE, format!(
-                "TextInput {} requires glyph set {glyph_set_id} in the approved text package",
-                node.id
+                "TextInput {node_id} requires glyph set {glyph_set_id} in the approved text package"
             ))
         })?;
 
@@ -1960,8 +1988,7 @@ fn validate_text_input_budget(
         .max_by_key(|entry| entry.advance_x)
         .ok_or_else(|| {
             coded(local_code::UNUSABLE_PACKAGE, format!(
-                "TextInput {} charset glyph set {glyph_set_id} is empty",
-                node.id
+                "TextInput {node_id} charset glyph set {glyph_set_id} is empty"
             ))
         })?;
     // The worst case is max_length repetitions of one glyph, so it is computed directly from
@@ -1970,21 +1997,14 @@ fn validate_text_input_budget(
         .find_glyph(widest.atlas_index, widest.glyph_id)
         .ok_or_else(|| {
             coded(local_code::UNUSABLE_PACKAGE, format!(
-                "component {} references glyph set {} entry '{}', but atlas index {} glyph {} does not exist in the package — under-measuring height would let an out-of-budget component compile",
-                node.id, glyph_set.id, widest.character, widest.atlas_index, widest.glyph_id
+                "component {node_id} references glyph set {} entry '{}', but atlas index {} glyph {} does not exist in the package — under-measuring height would let an out-of-budget component compile",
+                glyph_set.id, widest.character, widest.atlas_index, widest.glyph_id
             ))
         })?;
     let required_width = (widest.advance_x.max(0) as u32).saturating_mul(u32::from(max_length));
     let required_height = u32::from(atlas_glyph.height);
 
-    if required_width > bounds.width || required_height > bounds.height {
-        return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(
-            "TextInput {} does not fit its bounds: max_length {max_length} of the widest '{}' glyph requires width={required_width} height={required_height}, available width={} height={}",
-            node.id, widest.character, bounds.width, bounds.height
-        )));
-    }
-
-    Ok(())
+    Ok((widest.character, required_width, required_height))
 }
 
 /// A numeric display renders up to `max_chars` digits (plus optional affix runs); the widest
@@ -1995,50 +2015,8 @@ fn validate_numeric_display_budget(
     bounds: RectSpec,
     display_package: &TextPackage,
 ) -> TrustScResult<()> {
-    let template = display_package.find_template(template_id).ok_or_else(|| {
-        coded(code::UNKNOWN_RESOURCE_ID, format!(
-            "NumericDisplay {} references unknown template {template_id} in the display package",
-            node.id
-        ))
-    })?;
-    let glyph_set = display_package
-        .find_numeric_glyph_set(&template.glyph_set_id)
-        .ok_or_else(|| {
-            coded(local_code::UNUSABLE_PACKAGE, format!(
-                "NumericDisplay {} template references unknown glyph set {}",
-                node.id, template.glyph_set_id
-            ))
-        })?;
-
-    // Worst case: max_chars occurrences of the widest digit (advance-wise).
-    let widest = glyph_set
-        .entries
-        .iter()
-        .max_by_key(|entry| entry.advance_x)
-        .ok_or_else(|| {
-            coded(local_code::UNUSABLE_PACKAGE, format!(
-                "NumericDisplay {} template glyph set is empty",
-                node.id
-            ))
-        })?;
-    let characters = vec![widest.character; usize::from(template.max_chars)];
-    let (mut required_width, mut required_height) =
-        measure_glyph_run(node, glyph_set, &characters, display_package)?;
-
-    for affix_run_id in [&template.prefix_run_id, &template.suffix_run_id]
-        .into_iter()
-        .flatten()
-    {
-        let run = display_package.find_run(affix_run_id).ok_or_else(|| {
-            coded(local_code::UNUSABLE_PACKAGE, format!(
-                "NumericDisplay {} template references unknown affix run {affix_run_id}",
-                node.id
-            ))
-        })?;
-        let run_bounds = display_package.measure_run_bounds(run)?;
-        required_width += run_bounds.width();
-        required_height = required_height.max(run_bounds.height());
-    }
+    let (required_width, required_height) =
+        numeric_display_extent(&node.id, template_id, display_package)?;
 
     if required_width > bounds.width || required_height > bounds.height {
         return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(
@@ -2050,10 +2028,61 @@ fn validate_numeric_display_budget(
     Ok(())
 }
 
+/// The pixels `max_chars` of the widest digit and the template's affixes need.
+fn numeric_display_extent(
+    node_id: &str,
+    template_id: &str,
+    display_package: &TextPackage,
+) -> TrustScResult<(u32, u32)> {
+    let template = display_package.find_template(template_id).ok_or_else(|| {
+        coded(code::UNKNOWN_RESOURCE_ID, format!(
+            "NumericDisplay {node_id} references unknown template {template_id} in the display package"
+        ))
+    })?;
+    let glyph_set = display_package
+        .find_numeric_glyph_set(&template.glyph_set_id)
+        .ok_or_else(|| {
+            coded(local_code::UNUSABLE_PACKAGE, format!(
+                "NumericDisplay {node_id} template references unknown glyph set {}",
+                template.glyph_set_id
+            ))
+        })?;
+
+    // Worst case: max_chars occurrences of the widest digit (advance-wise).
+    let widest = glyph_set
+        .entries
+        .iter()
+        .max_by_key(|entry| entry.advance_x)
+        .ok_or_else(|| {
+            coded(local_code::UNUSABLE_PACKAGE, format!(
+                "NumericDisplay {node_id} template glyph set is empty"
+            ))
+        })?;
+    let characters = vec![widest.character; usize::from(template.max_chars)];
+    let (mut required_width, mut required_height) =
+        measure_glyph_run(node_id, glyph_set, &characters, display_package)?;
+
+    for affix_run_id in [&template.prefix_run_id, &template.suffix_run_id]
+        .into_iter()
+        .flatten()
+    {
+        let run = display_package.find_run(affix_run_id).ok_or_else(|| {
+            coded(local_code::UNUSABLE_PACKAGE, format!(
+                "NumericDisplay {node_id} template references unknown affix run {affix_run_id}"
+            ))
+        })?;
+        let run_bounds = display_package.measure_run_bounds(run)?;
+        required_width += run_bounds.width();
+        required_height = required_height.max(run_bounds.height());
+    }
+
+    Ok((required_width, required_height))
+}
+
 /// Measures the pixel extents of a glyph-set character sequence: width is the sum of advances,
 /// height the tallest glyph. Missing characters are compile errors.
 fn measure_glyph_run(
-    node: &NodeDefinition,
+    node_id: &str,
     glyph_set: &NumericGlyphSet,
     characters: &[char],
     text_package: &TextPackage,
@@ -2068,8 +2097,8 @@ fn measure_glyph_run(
             .find(|entry| entry.character == *character)
             .ok_or_else(|| {
                 coded(code::CHARSET_ESCAPE, format!(
-                    "component {} requires character '{character}' missing from glyph set {}",
-                    node.id, glyph_set.id
+                    "component {node_id} requires character '{character}' missing from glyph set {}",
+                    glyph_set.id
                 ))
             })?;
         width = width.saturating_add(entry.advance_x.max(0) as u32);
@@ -2077,14 +2106,120 @@ fn measure_glyph_run(
             .find_glyph(entry.atlas_index, entry.glyph_id)
             .ok_or_else(|| {
                 coded(local_code::UNUSABLE_PACKAGE, format!(
-                    "component {} references glyph set {} entry '{character}', but atlas index {} glyph {} does not exist in the package — under-measuring height would let an out-of-budget component compile",
-                    node.id, glyph_set.id, entry.atlas_index, entry.glyph_id
+                    "component {node_id} references glyph set {} entry '{character}', but atlas index {} glyph {} does not exist in the package — under-measuring height would let an out-of-budget component compile",
+                    glyph_set.id, entry.atlas_index, entry.glyph_id
                 ))
             })?;
         height = height.max(u32::from(atlas_glyph.height));
     }
 
     Ok((width, height))
+}
+
+/// One locale's measure of a node's text. `locale` is empty for generated content (a clock, a
+/// number, typed text), which no translation changes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LocaleMeasure {
+    pub locale: String,
+    pub width: u32,
+    pub lines: u32,
+}
+
+/// What the compiler measured against one node's box for one text key, or for its generated
+/// content when `text_key` is `None`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextBudget {
+    pub node_id: String,
+    pub text_key: Option<String>,
+    pub box_width: u32,
+    /// Sorted by locale.
+    pub locales: Vec<LocaleMeasure>,
+    /// The first locale, in that order, with the largest width.
+    pub widest_locale: String,
+}
+
+/// The text budgets of a compiled screen, in node order. A `StatusIndicator` has one per state.
+/// `text_packages` must be the ones the screen was compiled against.
+pub fn text_budgets(
+    compiled: &CompiledScreenSpec,
+    text_packages: TextPackages<'_>,
+) -> TrustScResult<Vec<TextBudget>> {
+    let mut budgets = Vec::new();
+    for node in &compiled.nodes {
+        let id = node.id.as_str();
+        let standard = text_packages.standard;
+        let keys: &[String] = match &node.kind {
+            NodeKind::CriticalButton { label_text_key, .. }
+            | NodeKind::Button { label_text_key, .. } => std::slice::from_ref(label_text_key),
+            NodeKind::Label { text_key, .. } => std::slice::from_ref(text_key),
+            NodeKind::StatusIndicator {
+                state_text_keys, ..
+            } => state_text_keys,
+            _ => &[],
+        };
+        for key in keys {
+            let locales = standard
+                .locales()
+                .into_iter()
+                .map(|locale| {
+                    let run = standard.find_run_for_string(key, &locale).ok_or_else(|| {
+                        coded(code::TEXT_KEY_MISSING_LOCALE, format!(
+                            "text key {key} for component {id} is missing a compiled run for locale {locale}"
+                        ))
+                    })?;
+                    let measure = standard.measure_run(run)?;
+                    Ok(LocaleMeasure {
+                        locale,
+                        width: measure.width,
+                        lines: measure.lines,
+                    })
+                })
+                .collect::<TrustScResult<Vec<_>>>()?;
+            budgets.push(text_budget(node, Some(key.clone()), locales));
+        }
+        let generated = match &node.kind {
+            NodeKind::Clock { format } => Some(clock_extent(id, *format, standard)?.0),
+            NodeKind::TextInput {
+                max_length,
+                glyph_set_id,
+                ..
+            } => Some(text_input_extent(id, *max_length, glyph_set_id, standard)?.1),
+            NodeKind::NumericDisplay { template_id, .. } => {
+                let display = resolve_display_template(id, template_id, text_packages.displays)?;
+                Some(numeric_display_extent(id, template_id, display)?.0)
+            }
+            _ => None,
+        };
+        if let Some(width) = generated {
+            let measure = LocaleMeasure {
+                locale: String::new(),
+                width,
+                lines: 1,
+            };
+            budgets.push(text_budget(node, None, vec![measure]));
+        }
+    }
+    Ok(budgets)
+}
+
+fn text_budget(
+    node: &CompiledNodeSpec,
+    text_key: Option<String>,
+    locales: Vec<LocaleMeasure>,
+) -> TextBudget {
+    let widest_locale = locales
+        .iter()
+        .rev()
+        .max_by_key(|measure| measure.width)
+        .map(|measure| measure.locale.clone())
+        .unwrap_or_default();
+    TextBudget {
+        node_id: node.id.clone(),
+        text_key,
+        box_width: node.bounds.width,
+        locales,
+        widest_locale,
+    }
 }
 
 fn emit_rust_module(compiled: &CompiledScreenSpec, crate_path: &str) -> String {

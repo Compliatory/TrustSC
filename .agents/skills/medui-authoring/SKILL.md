@@ -28,6 +28,18 @@ cargo run -q -p trustsc-medui-check -- --grammar > docs/dsl/grammar.json
 A fenced `medui` block in `docs/dsl/*.md` is compiled by a test; mark one that must be refused
 with `<!-- medui-expect: CODE -->` on the line before it.
 
+## Ask the compiler
+
+```bash
+# what a code means, with a failing and a corrected example
+cargo run -q -p trustsc-medui-check -- --explain MEDUI-E050
+# resolved rectangles and per-locale text budgets, as JSON (the screen package plus `textBudgets`)
+cargo run -q -p trustsc-medui-check -- --dump-ir examples/class_c_monitor/neurosense.medui
+```
+
+`tools/trustsc-medui-check/tests/fixtures/neurosense.ir.json` is a byte-compared dump: a change to
+that screen or to a package it uses needs it regenerated with the second command.
+
 ## Build wiring
 
 1. Author `<app>/<name>.medui`.

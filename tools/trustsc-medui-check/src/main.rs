@@ -8,13 +8,14 @@
 //! (`schemas/diagnostic.schema.json`) so an agent or CI step keys off the stable `MEDUI-E###`
 //! identity rather than parsing the human text, which the contract says may be reworded.
 
+mod explain;
 mod grammar;
 
 use std::process::ExitCode;
 
 use trustsc_ui_dsl_authoring::{
     CompileOptions, Diagnostic, ImagePackages, Severity, TextPackages, code,
-    compile_screen_definition, local_code, parse_medui_bytes,
+    compile_screen_definition, emit_screen_ir_json, local_code, parse_medui_bytes, text_budgets,
 };
 
 /// Matches the fallback every other tool in this repo uses for a screen with no `surface:` pin
@@ -22,6 +23,18 @@ use trustsc_ui_dsl_authoring::{
 /// configuration) — the checker has no build.rs to ask for a real surface size, so it validates
 /// against the same conventional default.
 const DEFAULT_SURFACE: (u32, u32) = (800, 480);
+
+const USAGE: &str = "usage: trustsc-medui-check [--format=text|json] <path/to/screen.medui> | --dump-ir <path/to/screen.medui> | --explain <CODE> | --grammar";
+
+const HELP: &str = "\
+  <screen.medui>            check a screen and report its diagnostics
+  --dump-ir <screen.medui>  print what the compiler resolved, as JSON; nothing on a compile error
+  --explain <CODE>          what a diagnostic means, with a failing and a corrected example
+  --grammar                 the .medui grammar as JSON
+  --format=text|json        how diagnostics and --explain are printed (default: text)
+  --help                    this text
+
+exit codes: 0 ok, 1 findings, 2 usage";
 
 /// How diagnostics are rendered. `Text` is for a human at a terminal; `Json` is the shared
 /// envelope, which is what a machine should read.
@@ -44,10 +57,30 @@ fn main() -> ExitCode {
     let mut format = Format::Text;
     let mut positional = Vec::new();
     let mut argument_error = None;
-    for arg in &args {
+    let mut dump_ir = false;
+    let mut explain_code = None;
+    let mut remaining = args.iter().peekable();
+    while let Some(arg) = remaining.next() {
         match arg.as_str() {
             "--format=text" => format = Format::Text,
             "--format=json" => format = Format::Json,
+            "--help" => {
+                println!("{USAGE}\n\n{HELP}");
+                return ExitCode::SUCCESS;
+            }
+            "--dump-ir" => dump_ir = true,
+            "--explain" => {
+                let code = remaining.next_if(|next| !next.starts_with("--"));
+                let code = code.map_or("", String::as_str);
+                if explain_code.replace(code).is_some() {
+                    argument_error.get_or_insert_with(|| "--explain is given twice".to_string());
+                }
+            }
+            other if other.starts_with("--explain=") => {
+                if explain_code.replace(&other["--explain=".len()..]).is_some() {
+                    argument_error.get_or_insert_with(|| "--explain is given twice".to_string());
+                }
+            }
             other if other.starts_with("--") => {
                 argument_error.get_or_insert_with(|| format!("unknown option {other}"));
             }
@@ -58,10 +91,31 @@ fn main() -> ExitCode {
         report_early_failure(&message, "<arguments>", code::UNEXPECTED_TOKEN, format);
         return ExitCode::from(2);
     }
+    if let Some(requested) = explain_code {
+        let explanation = if dump_ir || !positional.is_empty() || requested.is_empty() {
+            Err("--explain takes one diagnostic code and only --format besides".to_string())
+        } else {
+            explain::explain(requested, format)
+        };
+        return match explanation {
+            Ok(explanation) => {
+                println!("{explanation}");
+                ExitCode::SUCCESS
+            }
+            Err(message) => {
+                report_early_failure(&message, "<arguments>", code::UNEXPECTED_TOKEN, format);
+                ExitCode::from(2)
+            }
+        };
+    }
     let path = match positional.as_slice() {
         [path] => *path,
         _ => {
-            let message = "usage: trustsc-medui-check [--format=text|json] <path/to/screen.medui> | --grammar";
+            let message = if dump_ir && positional.is_empty() {
+                "--dump-ir needs the path of a .medui file"
+            } else {
+                USAGE
+            };
             match format {
                 Format::Text => eprintln!("{message}"),
                 Format::Json => {
@@ -133,12 +187,24 @@ fn main() -> ExitCode {
 
     let (width, height) = screen.declared_surface.unwrap_or(DEFAULT_SURFACE);
     let screen_id = screen.id.clone();
+    let declared_in_source = screen.declared_surface.is_some();
+    let packages = TextPackages::with_displays(&standard_package, &display_refs);
     match compile_screen_definition(
         screen,
         &CompileOptions::new(width, height),
-        TextPackages::with_displays(&standard_package, &display_refs),
+        packages,
         ImagePackages::new(&image_packages),
     ) {
+        Ok(compiled) if dump_ir => match text_budgets(&compiled, packages) {
+            Ok(budgets) => {
+                print!("{}", emit_screen_ir_json(&compiled, declared_in_source, &budgets));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                report(&[Diagnostic::from_validation_error(&error)], path, format);
+                ExitCode::FAILURE
+            }
+        },
         Ok(compiled) => {
             match format {
                 Format::Text => println!("OK {} ({} nodes)", screen_id, compiled.nodes.len()),

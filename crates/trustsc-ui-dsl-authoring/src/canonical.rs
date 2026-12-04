@@ -7,20 +7,35 @@ use trustsc_ui_verify::sha256_hex;
 
 use crate::{
     CompiledNodeSpec, CompiledScreenSpec, GoldenReferenceSpec, NodeKind, PackageApprovalSpec,
-    RectSpec,
+    RectSpec, TextBudget,
 };
 
 const SCHEMA_VERSION: u32 = 2;
 
 /// The canonical JSON of a compiled screen, with a trailing line feed.
 pub fn emit_screen_package_json(screen: &CompiledScreenSpec) -> String {
-    let surface = render_object(
-        1,
-        vec![
-            field(2, "width", int_value(screen.surface.0)),
-            field(2, "height", int_value(screen.surface.1)),
-        ],
-    );
+    render_screen(screen, None)
+}
+
+/// The resolved intermediate representation: the package of [`emit_screen_package_json`] with
+/// `surface.declaredInSource` and a final `textBudgets`.
+pub fn emit_screen_ir_json(
+    screen: &CompiledScreenSpec,
+    declared_in_source: bool,
+    budgets: &[TextBudget],
+) -> String {
+    render_screen(screen, Some((declared_in_source, budgets)))
+}
+
+fn render_screen(screen: &CompiledScreenSpec, ir: Option<(bool, &[TextBudget])>) -> String {
+    let mut surface = vec![
+        field(2, "width", int_value(screen.surface.0)),
+        field(2, "height", int_value(screen.surface.1)),
+    ];
+    if let Some((declared, _)) = ir {
+        surface.push(field(2, "declaredInSource", declared.to_string()));
+    }
+    let surface = render_object(1, surface);
     let layout_kind = match screen.layout.kind {
         LayoutKind::Vertical => "Vertical",
         LayoutKind::Horizontal => "Horizontal",
@@ -39,9 +54,7 @@ pub fn emit_screen_package_json(screen: &CompiledScreenSpec) -> String {
         .iter()
         .map(|reference| golden_value(2, reference))
         .collect();
-    let mut json = render_object(
-        0,
-        vec![
+    let mut members = vec![
             field(1, "schemaVersion", int_value(SCHEMA_VERSION)),
             field(1, "id", str_value(&screen.id)),
             field(1, "surface", surface),
@@ -51,8 +64,12 @@ pub fn emit_screen_package_json(screen: &CompiledScreenSpec) -> String {
             field(1, "approvedTextPackages", approvals_value(1, &screen.approved_text_packages)),
             field(1, "approvedFontPackages", approvals_value(1, &screen.approved_font_packages)),
             field(1, "approvedImagePackages", approvals_value(1, &screen.approved_image_packages)),
-        ],
-    );
+    ];
+    if let Some((_, budgets)) = ir {
+        let budgets = budgets.iter().map(|budget| budget_value(2, budget)).collect();
+        members.push(field(1, "textBudgets", render_array(1, budgets)));
+    }
+    let mut json = render_object(0, members);
     json.push('\n');
     json
 }
@@ -60,6 +77,34 @@ pub fn emit_screen_package_json(screen: &CompiledScreenSpec) -> String {
 /// SHA-256 of [`emit_screen_package_json`]'s bytes, as 64 lowercase hexadecimal digits.
 pub fn screen_digest(screen: &CompiledScreenSpec) -> String {
     sha256_hex(emit_screen_package_json(screen).as_bytes())
+}
+
+fn budget_value(level: usize, budget: &TextBudget) -> String {
+    let inner = level + 1;
+    let locales = budget
+        .locales
+        .iter()
+        .map(|measure| {
+            render_object(
+                level + 2,
+                vec![
+                    field(level + 3, "locale", str_value(&measure.locale)),
+                    field(level + 3, "width", int_value(measure.width)),
+                    field(level + 3, "lines", int_value(measure.lines)),
+                ],
+            )
+        })
+        .collect();
+    render_object(
+        level,
+        vec![
+            field(inner, "nodeId", str_value(&budget.node_id)),
+            field(inner, "textKey", optional_value(budget.text_key.as_deref())),
+            field(inner, "boxWidth", int_value(budget.box_width)),
+            field(inner, "locales", render_array(inner, locales)),
+            field(inner, "widestLocale", str_value(&budget.widest_locale)),
+        ],
+    )
 }
 
 fn approvals_value(level: usize, approvals: &[PackageApprovalSpec]) -> String {

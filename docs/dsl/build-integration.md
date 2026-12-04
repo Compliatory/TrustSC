@@ -165,6 +165,41 @@ like an unknown color token, don't carry one) to stderr and exits `1`. A screen 
 pin is checked against the same 800×480 default `tools/trustsc-medui-studio` and
 `examples/hello_world`'s own `build.rs` use.
 
+### Explaining a diagnostic
+
+`--explain <CODE>` (or `--explain=<CODE>`) prints a diagnostic's severity, summary and fix hint,
+with a minimal failing screen and its corrected form. Where the fault is outside the source (an
+unreadable file, a faulty package), a `Condition:` line says what it is. `--format=json` prints the
+same content as an object (`code`, `severity`, `summary`, `fixHint`,
+`example { condition, failing, corrected }`). An unknown code lists the known ones.
+
+```sh
+cargo run -q -p trustsc-medui-check -- --explain MEDUI-E050
+```
+
+The examples are in `crates/trustsc-ui-dsl-authoring/src/examples.rs`; a test compiles every pair.
+
+### Dumping what the compiler resolved
+
+`--dump-ir <file.medui>` compiles the screen against the same approved packages and surface as a
+check and prints its intermediate representation. It is the
+[committed screen package](#compiled-screen-package-and-digest), in the same encoding, with two
+additions, so it is not the file the screen digest is taken over:
+
+- `surface.declaredInSource`: `false` when the 800x480 default was used;
+- `textBudgets`, last: one entry per text key of a node (`nodeId`, `textKey`, `boxWidth`,
+  `locales[] { locale, width, lines }` sorted by locale, `widestLocale`). A `Clock`,
+  `NumericDisplay` or `TextInput` has one entry with a `null` `textKey` and the locale `""`: its
+  worst-case content.
+
+```sh
+cargo run -q -p trustsc-medui-check -- --dump-ir examples/class_c_monitor/neurosense.medui
+```
+
+A screen that does not compile prints its diagnostics and no IR.
+
+Exit codes of every mode: `0` ok, `1` findings, `2` usage (`--help` lists them).
+
 ## Manual / advanced flow
 
 `trustsc_ui_dsl_authoring::compile_medui_file_to_rust_module` remains available directly for callers
