@@ -80,12 +80,27 @@ a press resolves to. The control is
 layers computed from the compiled node order, and the compiler's refusal of a background painted
 over an earlier node. Verification: `crates/trustsc/src/paint_layers.rs`, the offscreen paint-layer
 tests in `adapters/trustsc-vulkan-winit/src/renderer.rs` and
-`crates/trustsc-ui-dsl-authoring/tests/container_layout.rs`. A later node that hides content with
-a golden reference is not yet refused ([#106](https://github.com/Compliatory/TrustSC/issues/106)).
+`crates/trustsc-ui-dsl-authoring/tests/container_layout.rs`.
 Residual: a press is blocked by a node's whole rectangle, so a control that stays visible through
 the unpainted parts of a later label or image does not respond. It fails towards no action and is
 the author's declared overlap; the compiler does not detect it.
 See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
+
+### Hazardous situation: safety-relevant content is hidden behind other content
+
+An `Overlay`, or a node positioned over a container's background, could paint over a
+safety-critical value or control, which correct hit testing does not reveal to the operator. The
+control is [ADR-029](../../../docs/adr/ADR-029-nested-containers-column-grid-overlay.md) §8
+(Proposed): the compiler refuses (`TRUSTSC-X008`) any later node over one that has a golden
+reference, even partially; it also refuses an annotation it could not carry out (an annotated
+container without a background, an annotation no component follows). Verification:
+`crates/trustsc-ui-dsl-authoring/tests/container_safety.rs`.
+Residual: only nodes with a golden reference (annotated or positioned) are protected. Other content
+may be covered inside an `Overlay`, including content inside an annotated container, whose own
+content is exempt from the rule. The check is geometric and does not speak of run-time content that
+leaves its rectangle. Where a node has content under or over it, pixel checks are reported
+`not_claimed`, and an annotated container background with content has no rendered proof of its
+extent. See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
 ## 3. Risk evaluation
 
