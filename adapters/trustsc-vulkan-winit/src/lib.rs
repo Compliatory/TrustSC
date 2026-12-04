@@ -36,7 +36,7 @@ use renderer::{civil_from_unix, BoxError, VulkanRenderer};
 
 pub use offscreen::{CapturedFrame, OffscreenRenderer};
 pub use renderer::{InteractionSnapshot, WallClock};
-pub use verify::LocaleSelection;
+pub use verify::{LocaleSelection, VerifyUiError};
 use winit::{
     dpi::LogicalSize,
     event::{ElementState, Event, MouseButton, WindowEvent},
@@ -167,7 +167,27 @@ impl App {
     /// `--medui-evidence-out=<dir>`,
     /// `--manual-capture=<dir>`, `--locales=all|<comma-separated list>` and `--scenario=<id>` from
     /// `std::env::args()` and calls [`run`](Self::run).
+    ///
+    /// With `--verify-ui`, a run that does not pass ends the process here with the exit code of
+    /// its [`VerifyUiError`] (1 failed, 2 usage, 3 could not run) rather than returning.
     pub fn run_from_env(self) -> Result<(), BoxError> {
+        let verifying = std::env::args().any(|argument| argument.starts_with("--verify-ui="));
+        let result = self.parse_args_and_run();
+        match result {
+            Err(error) if verifying => {
+                // Whatever `run` did not classify was refused while reading the arguments.
+                let error = match error.downcast::<VerifyUiError>() {
+                    Ok(classified) => *classified,
+                    Err(other) => VerifyUiError::Usage(other),
+                };
+                eprintln!("Error: {error}");
+                std::process::exit(error.exit_code());
+            }
+            other => other,
+        }
+    }
+
+    fn parse_args_and_run(self) -> Result<(), BoxError> {
         let mut headless_smoke = false;
         let mut auto_close_after = None;
         let mut verify_ui = None;
@@ -222,10 +242,12 @@ impl App {
             options.manual_capture.is_some(),
         ];
         if exclusive_modes.iter().filter(|selected| **selected).count() > 1 {
-            return Err(
-                "--headless-smoke, --verify-ui and --manual-capture are mutually exclusive run modes"
-                    .into(),
-            );
+            let message =
+                "--headless-smoke, --verify-ui and --manual-capture are mutually exclusive run modes";
+            return Err(match options.verify_ui {
+                Some(_) => Box::new(VerifyUiError::Usage(message.into())),
+                None => message.into(),
+            });
         }
 
         if options.medui_evidence_out.is_some() && options.verify_ui.is_none() {
@@ -272,7 +294,8 @@ impl App {
                 &options.locales,
                 options.scenario_filter.as_deref(),
                 options.medui_evidence_out.as_deref(),
-            );
+            )
+            .map_err(|error| Box::new(VerifyUiError::classify(error)) as BoxError);
         }
 
         if let Some(dir) = options.manual_capture {

@@ -18,7 +18,8 @@ result against real rendered pixels.
 ## Running it
 
 `--locales=` takes the keyword `all` or comma-separated locale tags, taken as written: a space, an
-empty entry or a tag outside the grammar of ADR-010 (amendment of 2026-12-04) is refused.
+empty entry or a tag outside the grammar of ADR-010 (amendment of 2026-12-04) is refused. So are a
+tag named twice and, on a screen that draws text, a locale the screen is not approved for.
 
 ```sh
 # a single locale (defaults to the app's configured locale if --locales is omitted)
@@ -35,8 +36,21 @@ cargo run -p class_c_monitor -- --verify-ui=generated/verification --scenario=ac
 ```
 
 `--verify-ui` and `--headless-smoke` are mutually exclusive run modes on the same `App`.
-`--verify-ui` exits non-zero if any check or scenario step failed, but only *after* writing every
-report — a CI failure still leaves the full evidence set to download and inspect.
+A run that fails does so only *after* writing every report — a CI failure still leaves the full
+evidence set to download and inspect.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | every check and scenario step passed and the [reconciliation](#obligations-and-reconciliation) found nothing |
+| 1 | a check, a scenario step or the reconciliation failed |
+| 2 | usage error: a malformed, repeated or unapproved locale, an unknown `--scenario`, a malformed argument, two run modes |
+| 3 | the run could not be carried out: no Vulkan device, an unreadable or refused package, a node with no single ground, a file that cannot be written |
+
+`App::run_from_env` ends the process with these codes; a caller of `App::run` gets a
+`trustsc_vulkan_winit::VerifyUiError` (`exit_code()`). They cover the run mode only: an application
+that fails before calling it (building its framework, say) exits as its own `main` decides.
 
 Requires a Vulkan ICD (CI uses lavapipe, Mesa's software rasterizer — `sudo apt install
 mesa-vulkan-drivers`; a real GPU driver also works locally, see below).
@@ -146,6 +160,51 @@ therefore bootstraps fresh on every run and `color_hash` never actually gates a 
 yet. Enabling real Tier-2 enforcement for an application is exactly the two-command bootstrap above,
 done once and reviewed like any other evidence commit.
 
+## Obligations and reconciliation
+
+A check that never ran cannot fail. So before anything renders, `enumerate_obligations`
+(`crates/trustsc-ui-verify`) derives what the run owes from the compiled screen package and the
+requested locales and scenarios, and `reconcile` pairs it with the outcomes by key:
+`(screen, node, check, scope, scenario, capture)`.
+
+Which check is owed for which node, per capture (the base capture and each declared scenario
+capture):
+
+| Check | Owed for | Captures | Scope |
+|---|---|---|---|
+| `chrome_color` | `Panel`, `Button`, `CriticalButton`, `TextInput` | all | per locale |
+| `ink_containment` | every node but `Panel` | all | per locale |
+| `text_contrast` | `Label`, `Button`, `CriticalButton`, `Clock`, `NumericDisplay`, `StatusIndicator`, `TextInput` (may be unmeasured, below) | all | per locale |
+| `text_presence` | `Label`, `Button`, `CriticalButton` | all | per locale |
+| `region_painted` | `SignalTrace`, `VulkanViewport`, `NumericDisplay`, `Clock`, `TextInput` | scenario only | per locale |
+| `golden_bounds` | every `Bounds` golden reference | all | per locale |
+| `color_hash` | every `ColorHash` golden reference | all | per locale |
+| `extent_equality` | `Bounds` golden references of `Button`, `CriticalButton`, `Image` | all | per locale |
+| `tint_composition` | `ColorHash` golden references of `Label` | all | per locale |
+
+Scope is the locale of the rendered frame, for geometric checks too: each locale is its own frame,
+and bounds that hold in one say nothing about another. Only a screen that draws no text at all has
+the `locale-free` scope; it is rendered once, whatever the number of locales requested.
+
+The run fails, naming the key, on:
+
+- a **missing** outcome: an obligation with no row;
+- a **duplicate** outcome: two rows with one key (a capture label used twice, for instance);
+- a **surplus** outcome: a row with no obligation;
+- `no_baseline` from any check but `color_hash`;
+- no obligation at all.
+
+Two cases do not fail and are listed in the report, never dropped:
+
+- `informational_no_baseline`: `color_hash` with no committed baseline;
+- `unmeasured`: `text_contrast` of a `TextInput` with no row, because an empty field has nothing to
+  measure. The reconciliation cannot tell this apart from a check skipped by mistake; it is the one
+  obligation where that is so.
+
+Obligations follow the request: `--locales=en-US` on a screen approved for `en-US` and `fr-FR` owes
+nothing in `fr-FR`, and each report lists it under `locales_not_requested`. Likewise `--scenario`
+restricts the scenarios owed.
+
 ## Report schema (v1)
 
 `crates/trustsc-ui-verify::emit_report_json` renders `report.json` by hand — no serde in governed
@@ -172,6 +231,8 @@ Top-level fields:
 | `checks[]` | every `CheckResult` — see below |
 | `scenario_traces[]` | one row per scripted-scenario step: `scenario_id`, `step_index`, `description`, `expected`, `observed`, `passed` |
 | `trace_rows[]` | the REQ → VER → check join — see below |
+| `locales_not_requested[]` | approved locales of the screen the run did not ask for |
+| `reconciliation` | this locale's [reconciliation](#obligations-and-reconciliation): `obligations` (count) and the keys under `missing`, `duplicate`, `surplus`, `required_without_baseline`, `informational_no_baseline`, `unmeasured` |
 
 Each entry in `checks[]`:
 
@@ -261,6 +322,8 @@ real GPU backend (trimmed to two checks, and predating the ground-based ones and
 }
 ```
 
+The example also predates `locales_not_requested` and `reconciliation`.
+
 `color_hash` reports `no_baseline` here because this capture ran on a real GPU backend, not
 lavapipe — exactly the Tier-2 honesty behavior described above, not a bug.
 
@@ -287,9 +350,10 @@ application's responsibility.
 - Only `tint_composition` maps to a shared rule, so only it appears. Every other check result is
   left out and counted (`excluded=` on the printed line). A pass of the envelope says nothing about
   them, or about scenario assertions; the run's exit code does.
-- Obligations are derived from the compiled screen, its golden references and the captures planned
-  from the locales and selected scenarios, never from the results: one per `ColorHash` golden
-  reference of a `Label`, per locale, for the base capture and each scenario capture step.
+- Obligations come from the table of [obligations](#obligations-and-reconciliation), restricted to
+  the mapped checks and applied to the captures planned from the locales and selected scenarios,
+  never from the results: one per `ColorHash` golden reference of a `Label`, per locale, for the base
+  capture and each scenario capture step.
 - Row outcomes: pass is `pass`, `no_baseline` is `missing-baseline`, anything else `fail`.
 - Nothing is written, and the reason is printed, if the run observed nothing, a check name is
   unknown, obligations and rows do not pair one-to-one, no obligation maps (`hello_world`), or an

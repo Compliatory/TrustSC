@@ -3,11 +3,12 @@
 //! a verification run mode symmetric with `--headless-smoke`. Per locale: render the compiled
 //! screen's static truth offscreen, run every `trustsc-ui-verify` check against it, replay every
 //! registered scenario (capturing and re-checking each named step), and write the schema v1
-//! evidence report (§5) plus PPM captures under the given directory. Returns `Err` (a non-zero
-//! process exit through `main`'s `Result`) if any check failed or any scenario step failed —
-//! only after every report has been written, so CI can still upload the evidence on failure.
+//! evidence report (§5) plus PPM captures under the given directory. The outcomes are reconciled
+//! with the obligations derived from the compiled screen and the request. Returns a
+//! [`VerifyUiError`] if any check or scenario step failed or the reconciliation did — only after
+//! every report has been written, so CI can still upload the evidence on failure.
 
-use std::{fs, path::Path};
+use std::{fmt, fs, path::Path};
 
 use trustsc::input::FrameEvents;
 use trustsc::{CompiledNode, CompiledNodeKind};
@@ -16,10 +17,11 @@ use trustsc::screen_text::ScreenTextLayout;
 use trustsc::verify_scenario::{ScenarioScript, ScenarioStep, ScenarioTrace, run_scenario};
 use trustsc_ui_verify::evidence::{Asset, Producer, aggregate_evidence};
 use trustsc_ui_verify::{
-    CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, Observation,
-    PlannedCapture, RunIdentity, ScenarioTraceRow, TOOL_NAME,
-    TOOL_VERSION, VerificationReport, derive_evidence, emit_evidence_json, emit_report_json,
-    needs_ground, sha256_hex, verify_frame,
+    CheckKind, CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels,
+    ObligationKey, Observation, PlannedCapture, ReconciliationSummary, RequestedScenario,
+    RunIdentity, ScenarioTraceRow, Scope, TOOL_NAME, TOOL_VERSION, VerificationReport,
+    derive_evidence, emit_evidence_json, emit_report_json, enumerate_obligations, needs_ground,
+    reconcile, sha256_hex, unrequested_locales, verify_frame,
 };
 
 use crate::offscreen::OffscreenRenderer;
@@ -40,6 +42,116 @@ pub(crate) const VERIFY_BASE_CLOCK: WallClock = WallClock {
     minutes: 0,
     seconds: 0,
 };
+
+/// Why a `--verify-ui` run did not pass. [`crate::App::run_from_env`] exits with
+/// [`exit_code`](Self::exit_code); a caller of [`crate::App::run`] gets it as the boxed error.
+#[derive(Debug)]
+pub enum VerifyUiError {
+    /// A check, a scenario step or the reconciliation failed.
+    Failed(String),
+    /// The request cannot be honoured as written.
+    Usage(BoxError),
+    /// The run could not be carried out: no device, an unreadable or unapproved package, a file
+    /// that cannot be written.
+    CouldNotRun(BoxError),
+}
+
+impl VerifyUiError {
+    /// 0 is a pass; these are the other three.
+    pub fn exit_code(&self) -> i32 {
+        match self {
+            Self::Failed(_) => 1,
+            Self::Usage(_) => 2,
+            Self::CouldNotRun(_) => 3,
+        }
+    }
+
+    /// `error` as it is if it already says which kind it is, else a run that could not happen.
+    pub(crate) fn classify(error: BoxError) -> Self {
+        match error.downcast::<Self>() {
+            Ok(classified) => *classified,
+            Err(other) => Self::CouldNotRun(other),
+        }
+    }
+}
+
+impl fmt::Display for VerifyUiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Failed(message) => f.write_str(message),
+            Self::Usage(error) => write!(f, "usage: {error}"),
+            Self::CouldNotRun(error) => write!(f, "verification could not run: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for VerifyUiError {}
+
+fn usage(error: impl Into<BoxError>) -> BoxError {
+    Box::new(VerifyUiError::Usage(error.into()))
+}
+
+/// One executed check, with what its obligation key needs.
+struct Executed {
+    locale: String,
+    /// Scenario id and capture label, `None` for the base capture.
+    step: Option<(&'static str, String)>,
+    node: String,
+    check: CheckKind,
+    outcome: CheckOutcome,
+}
+
+fn record(
+    executed: &mut Vec<Executed>,
+    locale: &str,
+    step: Option<(&'static str, &str)>,
+    checks: &[CheckResult],
+) {
+    executed.extend(checks.iter().map(|check| Executed {
+        locale: locale.to_string(),
+        step: step.map(|(scenario, label)| (scenario, label.to_string())),
+        node: check.node_id.clone(),
+        check: check.kind,
+        outcome: check.outcome,
+    }));
+}
+
+fn keyed<'a>(
+    screen: &'a trustsc::CompiledScreenPackage,
+    executed: &'a [Executed],
+) -> Vec<(ObligationKey<'a>, CheckOutcome)> {
+    executed
+        .iter()
+        .map(|row| {
+            let key = ObligationKey {
+                screen: screen.screen_id,
+                node: &row.node,
+                check: row.check,
+                scope: Scope::of(screen, &row.locale),
+                scenario: row.step.as_ref().map(|(scenario, _)| *scenario),
+                capture: row.step.as_ref().map(|(_, label)| label.as_str()),
+            };
+            (key, row.outcome)
+        })
+        .collect()
+}
+
+fn requested_scenarios(scenarios: &[&ScenarioScript]) -> Vec<RequestedScenario<'static>> {
+    scenarios
+        .iter()
+        .map(|scenario| RequestedScenario {
+            id: scenario.id,
+            captures: scenario
+                .steps
+                .iter()
+                .filter_map(|step| match step {
+                    ScenarioStep::Capture { label } => Some(*label),
+                    _ => None,
+                })
+                .collect(),
+        })
+        .collect()
+}
 
 /// Which locales `--verify-ui` verifies. `Default` preserves existing single-locale behavior for
 /// callers that never touch this flag.
@@ -103,13 +215,35 @@ pub(crate) fn run_verify(
             _ => {}
         }
     }
-    let scenarios_to_run = select_scenarios(scenarios, scenario_filter)?;
+    let scenarios_to_run = select_scenarios(scenarios, scenario_filter).map_err(usage)?;
 
     let standard_package = trustsc::default_standard_text_package()?;
     let display_packages = trustsc::default_display_text_packages()?;
     let image_packages = trustsc::default_image_packages()?;
 
-    let resolved_locales = resolve_locales(locales, &default_locale, &standard_package)?;
+    let mut resolved_locales = resolve_locales(locales, &default_locale, &standard_package)?;
+    if screen.draws_text() {
+        let approved = screen.approved_text_packages;
+        if let Some(locale) = resolved_locales
+            .iter()
+            .find(|locale| !approved.iter().any(|approval| approval.locale == locale.as_str()))
+        {
+            return Err(usage(format!(
+                "screen {} is not approved for locale {locale}",
+                screen.screen_id
+            )));
+        }
+    }
+    let requested: Vec<&str> = resolved_locales.iter().map(String::as_str).collect();
+    let locales_not_requested: Vec<String> = unrequested_locales(screen, &requested)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    // A screen that draws no text owes one locale-free set of outcomes: it is rendered once.
+    if !screen.draws_text() {
+        resolved_locales.truncate(1);
+    }
+    let requested: Vec<&str> = resolved_locales.iter().map(String::as_str).collect();
 
     let device = framework.device().clone();
     let trace_rows_gov = framework.trace_rows();
@@ -129,6 +263,12 @@ pub(crate) fn run_verify(
     let planned = planned_captures(&resolved_locales, replayed);
     let mut observations: Vec<Observation> = Vec::new();
     let mut evidence_backend = None;
+
+    // Owed before anything renders, from the compiled screen and the request alone.
+    let scenario_requests = requested_scenarios(&scenarios_to_run);
+    let obligations: Vec<ObligationKey> =
+        enumerate_obligations(screen, &requested, &scenario_requests).collect();
+    let mut executed: Vec<Executed> = Vec::new();
 
     for locale in &resolved_locales {
         let layout = ScreenTextLayout::from_screen(screen, standard_package.clone(), locale)?;
@@ -213,6 +353,8 @@ pub(crate) fn run_verify(
         };
         let mut checks: Vec<CheckResult> = verify_frame(screen, base_pixels, &expectations);
         observe(&mut observations, &base_capture(locale), &checks);
+        let locale_start = executed.len();
+        record(&mut executed, locale, None, &checks);
 
         // Bootstrap: the very first lavapipe run for this (screen, locale) has no committed
         // baseline, so every ColorHash check above reported NoBaseline (never a pass). Writing
@@ -278,6 +420,7 @@ pub(crate) fn run_verify(
                                 &step_capture(locale, scenario, label),
                                 &step_checks,
                             );
+                            record(&mut executed, locale, Some((scenario.id, label)), &step_checks);
                             for check in &mut step_checks {
                                 check.check_id =
                                     format!("{}::{label}::{}", scenario.id, check.check_id);
@@ -343,6 +486,11 @@ pub(crate) fn run_verify(
             bootstrapped_this_run
         );
 
+        let scope = Scope::of(screen, locale);
+        let rows = keyed(screen, &executed[locale_start..]);
+        let owed = obligations.iter().copied().filter(|key| key.scope == scope);
+        let reconciliation = ReconciliationSummary::from(&reconcile(screen, owed, &rows));
+
         let report = VerificationReport {
             tool_name: TOOL_NAME.to_string(),
             tool_version: TOOL_VERSION.to_string(),
@@ -361,9 +509,28 @@ pub(crate) fn run_verify(
             checks,
             scenario_traces,
             trace_rows: report_trace_rows,
+            locales_not_requested: locales_not_requested.clone(),
+            reconciliation,
         };
         fs::write(locale_dir.join("report.json"), emit_report_json(&report))?;
     }
+
+    let rows = keyed(screen, &executed);
+    let reconciliation = reconcile(screen, obligations.iter().copied(), &rows);
+    let problems = reconciliation.problems();
+    for problem in &problems {
+        eprintln!("verify-ui: {problem}");
+    }
+    println!(
+        "verify-ui reconcile screen={} obligations={} problems={} informational_no_baseline={} unmeasured={} locales_not_requested={}",
+        screen.screen_id,
+        reconciliation.obligations,
+        problems.len(),
+        reconciliation.informational_no_baseline.len(),
+        reconciliation.unmeasured.len(),
+        locales_not_requested.join(",")
+    );
+    any_failure |= !problems.is_empty();
 
     // Reported, never part of the exit code: the checks above are the verdict of the run.
     if let (Some(path), Some(backend)) = (&evidence_path, evidence_backend) {
@@ -397,12 +564,11 @@ pub(crate) fn run_verify(
     }
 
     if any_failure {
-        return Err(format!(
+        return Err(Box::new(VerifyUiError::Failed(format!(
             "ui verification failed for screen {} — see reports under {}",
             screen.screen_id,
             dir.display()
-        )
-        .into());
+        ))));
     }
 
     Ok(())
@@ -542,14 +708,17 @@ pub(crate) fn parse_locale_selection(value: &str) -> trustsc::TrustScResult<Loca
     if value == "all" {
         return Ok(LocaleSelection::All);
     }
-    value
-        .split(',')
-        .map(|entry| {
-            trustsc::validate_locale_tag("--locales entry", entry)?;
-            Ok(entry.to_string())
-        })
-        .collect::<trustsc::TrustScResult<Vec<_>>>()
-        .map(LocaleSelection::List)
+    let mut list: Vec<String> = Vec::new();
+    for entry in value.split(',') {
+        trustsc::validate_locale_tag("--locales entry", entry)?;
+        if list.iter().any(|earlier| earlier == entry) {
+            return Err(trustsc::ValidationError::new(format!(
+                "--locales names {entry} twice"
+            )));
+        }
+        list.push(entry.to_string());
+    }
+    Ok(LocaleSelection::List(list))
 }
 
 /// Expands a [`LocaleSelection`] into the concrete locale list a run mode loops over.
@@ -758,6 +927,19 @@ mod tests {
             let error = parse_locale_selection(value).expect_err(value);
             assert_eq!(error.code(), Some(trustsc::MALFORMED_LOCALE_TAG), "{value:?}");
         }
+    }
+
+    #[test]
+    fn a_repeated_locale_is_refused() {
+        assert!(parse_locale_selection("en-US,en-US").is_err());
+    }
+
+    #[test]
+    fn exit_codes_tell_failure_usage_and_could_not_run_apart() {
+        let failed: BoxError = Box::new(VerifyUiError::Failed("x".to_string()));
+        assert_eq!(VerifyUiError::classify(failed).exit_code(), 1);
+        assert_eq!(VerifyUiError::classify(usage("x")).exit_code(), 2);
+        assert_eq!(VerifyUiError::classify("no device".into()).exit_code(), 3);
     }
 
     #[test]
