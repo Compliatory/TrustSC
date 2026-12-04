@@ -275,3 +275,30 @@ fn clear_empties_the_list_for_the_next_frame() {
     list.add_sampled_quad(RECT, UV, 4).unwrap();
     assert_eq!(list.commands()[0].first_index, 0);
 }
+
+#[test]
+fn a_command_is_never_merged_across_the_end_of_a_run() {
+    let mut vertices = [Vertex::default(); 16];
+    let mut indices = [0; 24];
+    let mut commands = [DrawCommand::default(); 4];
+    let mut list = DrawList::new(&mut vertices, &mut indices, &mut commands);
+    let rect = RectI { x: 0, y: 0, w: 4, h: 4 };
+    let add = |list: &mut DrawList<'_>| list.add_solid_rect(rect, [1, 2, 3, 4]).unwrap();
+    add(&mut list);
+    add(&mut list);
+    assert_eq!(list.commands().len(), 1);
+    list.end_run();
+    list.end_run();
+    add(&mut list);
+    add(&mut list);
+    let runs = list
+        .commands()
+        .iter()
+        .map(|command| (command.first_index, command.index_count))
+        .collect::<Vec<_>>();
+    assert_eq!(runs, [(0, 12), (12, 12)]);
+    list.clear();
+    add(&mut list);
+    add(&mut list);
+    assert_eq!(list.commands().len(), 1);
+}
