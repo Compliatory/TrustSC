@@ -139,6 +139,7 @@ aliased.** Segment counts are fixed, so a cost depends on the primitive's kind a
 
 Angles are in degrees, 0 along +x, positive sweeps clockwise on screen. The triangles of one
 primitive do not overlap, so a translucent primitive blends each pixel once.
+The fixed counts bound how closely a large curve is followed (§9).
 
 ### 5. Deterministic trigonometry
 
@@ -212,6 +213,14 @@ least **0.5 px outside** must be ground, and the band between may be either. Thi
 tolerance, stricter than the 1 px in the wording of
 [#101](https://github.com/Compliatory/TrustSC/issues/101). A deliberately wrong shape must fail. A
 run without a Vulkan device says it was skipped, and the CI job that has lavapipe must run them.
+
+Fixed segment counts mean the chords depart further from the curve as it grows, so this tolerance is
+not true of every accepted shape. The largest departure is `r * (1 - cos(5.625 deg))` for a rounded
+rectangle or border corner of radius `r` (about 0.0048 `r`) and `r * (1 - cos(2.8125 deg))` for an
+arc or ring of outer radius `r` (about 0.0012 `r`). The 0.5 px tolerance is therefore claimed, and
+tested, only for corner radii up to **96 px** and arc outer radii up to **384 px**. Larger radii are
+still drawn, as in the reference, with visible facets: about 1 px at a 200 px corner radius. A
+component that needs a larger curve must state the departure it accepts or obtain a new decision.
 
 ### 10. Hazards
 
