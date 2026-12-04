@@ -44,7 +44,7 @@ An observation profile is a pair of a string `id` and a positive integer `versio
 | `GoldenBounds` | `golden_bounds` | `trustsc.local/ink-in-bounds` v1 | none |
 | `InkContainment` | `ink_containment` | `trustsc.local/ink-containment` v1 | none |
 | `ColorHash` | `color_hash` | `trustsc.local/raw-image-digest` v1 | none |
-| `ChromeColor` | `chrome_color` | `trustsc.local/chrome-colour` v1 | none |
+| `ChromeColor` | `chrome_color` | `trustsc.local/chrome-colour` v2 (§2.5) | none |
 | `TextPresence` | `text_presence` | `trustsc.local/glyph-area-coverage` v1 | none |
 | `TextContrast` | `text_contrast` | `trustsc.local/text-contrast` v1 | none |
 
@@ -402,6 +402,14 @@ where `trustsc_ui_verify::uniform_ground` gives one
 node is a `Panel`, the last of them contains it, and no later node overlaps it. Without one, none of
 the three checks is owed or emitted, and the run no longer stops. For every screen compiled before,
 the ground is the same. No predicate changed.
+
+Amendment of 2026-12-04 (#107), `trustsc.local/chrome-colour` version 2. It is version 1 (§2.5) with
+one more exclusion in step 1: when the node is a `Panel`, a point inside any `Panel` that comes later
+in node order is skipped. A later panel is painted over an earlier one, so version 1 failed every
+outer container background that holds another background
+([ADR-029](ADR-029-nested-containers-column-grid-overlay.md) §7). Where no later panel overlaps a
+panel the two versions measure the same pixels. A panel wholly covered has no sample and fails, as
+before.
 
 ## Alternatives considered
 

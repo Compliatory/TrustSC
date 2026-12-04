@@ -20,8 +20,8 @@
     "fr-FR"
   ],
   "outcomes": [
-    {"nodeId": "hello-world-label", "check": "chrome_color", "scope": "en-US", "observationProfile": {"id": "trustsc.local/chrome-colour", "version": 1}, "finding": "held"},
-    {"nodeId": "hello-world-label", "check": "chrome_color", "scope": "fr-FR", "observationProfile": {"id": "trustsc.local/chrome-colour", "version": 1}, "finding": "held"},
+    {"nodeId": "hello-world-label", "check": "chrome_color", "scope": "en-US", "observationProfile": {"id": "trustsc.local/chrome-colour", "version": 2}, "finding": "held"},
+    {"nodeId": "hello-world-label", "check": "chrome_color", "scope": "fr-FR", "observationProfile": {"id": "trustsc.local/chrome-colour", "version": 2}, "finding": "held"},
     {"nodeId": "hello-world-label", "check": "color_hash", "scope": "en-US", "observationProfile": {"id": "trustsc.local/raw-image-digest", "version": 1}, "finding": "backend_scoped"},
     {"nodeId": "hello-world-label", "check": "color_hash", "scope": "fr-FR", "observationProfile": {"id": "trustsc.local/raw-image-digest", "version": 1}, "finding": "backend_scoped"},
     {"nodeId": "hello-world-label", "check": "extent_equality", "scope": "en-US", "observationProfile": {"id": "trustsc.local/extent-equality", "version": 1}, "finding": "held"},

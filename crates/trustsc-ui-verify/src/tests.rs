@@ -1,7 +1,7 @@
 //! Check-engine tests: everything runs on synthetic RGBA buffers built with [`FrameBuilder`] —
 //! no GPU anywhere, per ADR-016 §2.
 
-use trustsc_ui::{
+use trustsc_ui::{resolve_color_token, 
     ButtonSpec, CompiledNode, CompiledNodeKind, CompiledScreenPackage, CvCheckKind,
     GoldenReferenceEntry, LabelSpec, LayoutKind, LayoutSpec, PanelSpec, Rect, TextInputSpec,
 };
@@ -587,6 +587,30 @@ fn chrome_color_check_on_a_panel_excludes_pixels_covered_by_content_on_top_of_it
         CheckPayload::ChromeColor { sample_count, .. } => assert_eq!(sample_count, 0),
         other => panic!("expected ChromeColor payload, got {other:?}"),
     }
+}
+
+#[test]
+fn chrome_color_check_on_a_panel_skips_a_later_panel_but_not_an_earlier_one() {
+    let panel = |id, bounds, color_token| CompiledNode {
+        id,
+        bounds,
+        kind: CompiledNodeKind::Panel(PanelSpec { color_token }),
+    };
+    let outer = panel("outer", Rect { x: 0, y: 0, width: 100, height: 100 }, "Theme.Colors.Neutral");
+    let inner = panel("inner", Rect { x: 10, y: 10, width: 20, height: 20 }, "Theme.Colors.Nominal");
+    let nodes = [outer.clone(), inner.clone()];
+    let neutral = crate::checks::theme_bytes(resolve_color_token("Theme.Colors.Neutral").unwrap());
+    // The frame is the outer colour everywhere, so the inner panel was never painted.
+    let builder = FrameBuilder::new(100, 100, neutral);
+    let samples = |node: &CompiledNode| {
+        let result = chrome_color_check(node, &nodes, &builder.frame(), None).expect("samplable");
+        match result.payload {
+            CheckPayload::ChromeColor { sample_count, .. } => (result.outcome.is_pass(), sample_count),
+            other => panic!("expected ChromeColor payload, got {other:?}"),
+        }
+    };
+    assert_eq!(samples(&outer), (true, 98 * 98 - 20 * 20));
+    assert_eq!(samples(&inner), (false, 18 * 18));
 }
 
 // ---- FramePixels --------------------------------------------------------------------------------

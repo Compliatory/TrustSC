@@ -50,7 +50,11 @@ impl CheckKind {
 
     /// The profile of the arithmetic this build runs for the check.
     pub fn observation_profile(&self) -> ObservationProfile {
-        version_1(match self {
+        let version = match self {
+            CheckKind::ChromeColor => 2,
+            _ => 1,
+        };
+        let id = match self {
             CheckKind::GoldenBounds => "trustsc.local/ink-in-bounds",
             CheckKind::ChromeColor => "trustsc.local/chrome-colour",
             CheckKind::TextPresence => "trustsc.local/glyph-area-coverage",
@@ -62,7 +66,8 @@ impl CheckKind {
             CheckKind::RegionPainted => "trustsc.local/region-painted",
             CheckKind::ScenarioBinding => "trustsc.local/scenario-binding",
             CheckKind::ScenarioCapture => "trustsc.local/scenario-capture",
-        })
+        };
+        ObservationProfile { version, ..version_1(id) }
     }
 }
 
