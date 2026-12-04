@@ -109,7 +109,7 @@ part of `cargo test`:
 - `replay_scenario` over every Class C monitor scenario, with the monitor's own closures
   (inference included);
 - filling a `trustsc-draw` list with quads, rounded rectangles, borders, lines, arcs, rings,
-  merged commands and refusals included
+  clip and opacity changes, merged commands and refusals included
   ([ADR-028](adr/ADR-028-governed-draw-list-and-tessellated-primitives.md));
 - the static text and model paths and `BoundedScreenTextLayout`
   ([ADR-024](adr/ADR-024-no-allocator-text-path.md), [ADR-017](adr/ADR-017-zero-soup-ml-inference-pipeline.md)).

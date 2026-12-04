@@ -7,7 +7,11 @@
 //!
 //! A primitive extends the last command when mode, texture, clip and colour of the run are the
 //! same; otherwise it is charged a new one. Commands are never reordered, so paint order is
-//! insertion order. This crate sets no clip and no opacity yet: every command's clip is `None`.
+//! insertion order.
+//!
+//! A clip and a constant opacity are state of the list, applied to each primitive as it is added.
+//! A clip only narrows ([`DrawList::clip_to`]), and a refused one leaves the clip in force: the
+//! content meant for it must then not be drawn.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -115,9 +119,9 @@ pub enum DrawError {
     CommandBudgetExceeded,
     /// Parameters, or the `f32` vertices made from them, that describe no area.
     DegenerateShape,
-    /// A clip that leaves nothing visible. Not returned yet: the list has no clip operation.
+    /// A clip that leaves nothing visible, or that no scissor can express.
     EmptyClip,
-    /// A sampled quad under an opacity below 255. Not returned yet: the list has no opacity.
+    /// A sampled quad under an opacity below 255: the image pipeline reads no colour to fade.
     UnsupportedOpacity,
 }
 
@@ -148,6 +152,29 @@ pub struct DrawList<'a> {
     vertex_count: usize,
     index_count: usize,
     command_count: usize,
+    clip: Option<RectI>,
+    opacity: u8,
+}
+
+/// `alpha * opacity / 255`, rounded half up. Only alpha changes.
+fn faded([r, g, b, a]: [u8; 4], opacity: u8) -> [u8; 4] {
+    // At most 255 * 255 + 127, and the quotient at most 255.
+    let alpha = (u32::from(a) * u32::from(opacity) + 127) / 255;
+    [r, g, b, alpha as u8]
+}
+
+/// What two rectangles with a non-negative origin and far edges within `i32` share, if anything.
+fn intersection(a: RectI, b: RectI) -> Option<RectI> {
+    let axis = |a_start: i32, a_length: i32, b_start: i32, b_length: i32| {
+        let start = a_start.max(b_start);
+        let end = (i64::from(a_start) + i64::from(a_length))
+            .min(i64::from(b_start) + i64::from(b_length));
+        let length = i32::try_from(end - i64::from(start)).ok()?;
+        (length > 0).then_some((start, length))
+    };
+    let (x, w) = axis(a.x, a.w, b.x, b.w)?;
+    let (y, h) = axis(a.y, a.h, b.y, b.h)?;
+    Some(RectI { x, y, w, h })
 }
 
 /// The part of `storage` a `u32` can count.
@@ -170,14 +197,64 @@ impl<'a> DrawList<'a> {
             vertex_count: 0,
             index_count: 0,
             command_count: 0,
+            clip: None,
+            opacity: u8::MAX,
         }
     }
 
-    /// Empties the list without touching the storage.
+    /// Empties the list, with no clip and full opacity, without touching the storage.
     pub fn clear(&mut self) {
         self.vertex_count = 0;
         self.index_count = 0;
         self.command_count = 0;
+        self.clip = None;
+        self.opacity = u8::MAX;
+    }
+
+    /// Narrows the clip of the primitives added from now on to its intersection with `rect`, in
+    /// authored pixels. It costs nothing by itself.
+    ///
+    /// [`DrawError::EmptyClip`] for a rectangle with no area, a negative origin, a far edge above
+    /// `i32::MAX`, or no overlap with the clip in force. The clip in force then stays, so the
+    /// caller must not draw the content meant for the refused one.
+    #[must_use = "content under a refused clip must not be drawn"]
+    pub fn clip_to(&mut self, rect: RectI) -> Result<(), DrawError> {
+        let fits = |start: i32, length: i32| {
+            start >= 0 && length > 0 && i64::from(start) + i64::from(length) <= i64::from(i32::MAX)
+        };
+        if !fits(rect.x, rect.w) || !fits(rect.y, rect.h) {
+            return Err(DrawError::EmptyClip);
+        }
+        let narrowed = match self.clip {
+            Some(current) => intersection(current, rect).ok_or(DrawError::EmptyClip)?,
+            None => rect,
+        };
+        self.clip = Some(narrowed);
+        Ok(())
+    }
+
+    /// Removes the clip. This is the only way to widen one: to return to an enclosing clip, read
+    /// [`Self::clip`] first, then reset and call [`Self::clip_to`] with it.
+    pub fn reset_clip(&mut self) {
+        self.clip = None;
+    }
+
+    /// The clip in force; `None` is the whole surface.
+    pub fn clip(&self) -> Option<RectI> {
+        self.clip
+    }
+
+    /// Sets the constant opacity of the primitives added from now on, 255 being opaque. Each one
+    /// has the alpha of its colour scaled as `(a * opacity + 127) / 255`; those already recorded
+    /// are unchanged. It is not group opacity: overlapping translucent primitives show through
+    /// each other. A primitive at opacity 0 is still recorded and charged.
+    pub fn set_opacity(&mut self, opacity: u8) {
+        self.opacity = opacity;
+    }
+
+    /// The opacity in force.
+    pub fn opacity(&self) -> u8 {
+        self.opacity
     }
 
     /// What the recorded primitives have taken.
@@ -228,6 +305,8 @@ impl<'a> DrawList<'a> {
 
     /// Records a rectangle showing the `uv` part of `image`. Its vertices are opaque white: the
     /// image pipeline reads no colour.
+    ///
+    /// [`DrawError::UnsupportedOpacity`] while the opacity in force is below 255.
     pub fn add_sampled_quad(
         &mut self,
         rect: RectI,
@@ -277,14 +356,24 @@ impl<'a> DrawList<'a> {
     }
 
     /// Appends a whole mesh, whose `indices` are relative to its first vertex, under the pipeline
-    /// state of `state` (its index run is ignored). Everything is checked before anything is
-    /// written.
+    /// state of `state` (its index run and clip are ignored). The list's clip and opacity are
+    /// applied here, which every primitive passes through. Everything is checked before anything
+    /// is written.
     fn append(
         &mut self,
         vertices: &[Vertex],
         indices: &[u32],
         state: DrawCommand,
     ) -> Result<(), DrawError> {
+        let opacity = self.opacity;
+        if state.mode == DrawMode::Sampled && opacity < u8::MAX {
+            return Err(DrawError::UnsupportedOpacity);
+        }
+        let state = DrawCommand {
+            clip: self.clip,
+            color: state.color.map(|color| faded(color, opacity)),
+            ..state
+        };
         // Remaining capacity is subtracted; a count is never added to before it is known to fit.
         if vertices.len() > self.vertices.len().saturating_sub(self.vertex_count) {
             return Err(DrawError::VertexBudgetExceeded);
@@ -323,7 +412,12 @@ impl<'a> DrawList<'a> {
             .ok_or(DrawError::IndexBudgetExceeded)?;
 
         // Nothing below can fail.
-        vertex_slots.copy_from_slice(vertices);
+        for (slot, vertex) in vertex_slots.iter_mut().zip(vertices) {
+            *slot = Vertex {
+                rgba: faded(vertex.rgba, opacity),
+                ..*vertex
+            };
+        }
         let base = self.vertex_count as u32;
         for (slot, index) in index_slots.iter_mut().zip(indices) {
             *slot = base + index;
