@@ -159,7 +159,11 @@ There is no earlier release. These notes are for code built from an earlier stat
 
 **Open follow-ups**
 
-- The parity epic (#64) stays open.
+- A repeated `.medui` field is still last-value-wins (#181).
+- The application cannot pin the approved model digest (#182).
+- Evidence outcomes have not been compared with MduX on an equivalent screen (#183).
+- The `vi-VN` and `ru-RU` strings await native-reader review (#184).
+- ADR-025 to ADR-031 await a decision (#185).
 - Local extensions and ADR-023 are not agreed upstream in the shared MedUI contract.
 - The ADR-030 follow-ups, and a decision on who writes the shaper.
-- The repeated-field rule, the unmet inventory criteria and the limits above.
+- The unmet inventory criteria and the limits above.
