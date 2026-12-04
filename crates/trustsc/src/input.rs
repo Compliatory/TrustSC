@@ -15,6 +15,143 @@ use trustsc_ui::SystemEvent;
 /// produce, small enough that the queue stays cache-resident.
 pub const DEFAULT_FRAME_EVENT_CAPACITY: usize = 64;
 
+/// The largest term, each way, of a physical-to-authored ratio (ADR-027 §3).
+pub const MAX_COORDINATE_SCALE: u32 = 4096;
+
+/// Why a physical coordinate has no authored position. Both are refusals: nothing is clamped,
+/// wrapped or approximated.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CoordinateError {
+    /// A ratio term outside `1..=MAX_COORDINATE_SCALE`, an empty extent, or a ratio that differs
+    /// between the axes.
+    MalformedScale,
+    /// The authored coordinate does not fit in `i32`.
+    CoordinateOutOfRange,
+}
+
+impl core::fmt::Display for CoordinateError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            Self::MalformedScale => "malformed coordinate scale",
+            Self::CoordinateOutOfRange => "coordinate out of range",
+        })
+    }
+}
+
+impl std::error::Error for CoordinateError {}
+
+fn check_scale(term: u32) -> Result<i64, CoordinateError> {
+    if (1..=MAX_COORDINATE_SCALE).contains(&term) {
+        Ok(i64::from(term))
+    } else {
+        Err(CoordinateError::MalformedScale)
+    }
+}
+
+/// `floor((physical - origin) * numerator / denominator)`, rounding toward negative infinity.
+/// `denominator` is positive.
+fn normalize_axis(
+    physical: i64,
+    origin: i32,
+    numerator: i64,
+    denominator: i64,
+) -> Result<i32, CoordinateError> {
+    // An intermediate that leaves `i64` is far beyond `i32` after division by at most 4096.
+    let scaled = physical
+        .checked_sub(i64::from(origin))
+        .and_then(|offset| offset.checked_mul(numerator))
+        .ok_or(CoordinateError::CoordinateOutOfRange)?;
+    let quotient = scaled / denominator;
+    // Integer division truncates toward zero: step down once for an inexact negative value.
+    let floored = if scaled % denominator != 0 && scaled < 0 {
+        quotient - 1
+    } else {
+        quotient
+    };
+    i32::try_from(floored).map_err(|_| CoordinateError::CoordinateOutOfRange)
+}
+
+/// Maps a physical pixel to authored coordinates, once (ADR-027 §3).
+///
+/// `numerator / denominator` is authored pixels per physical pixel; `origin` is the physical
+/// pixel of the authored origin and is subtracted **before** scaling.
+pub fn normalize_surface_point(
+    phys_x: i64,
+    phys_y: i64,
+    numerator: u32,
+    denominator: u32,
+    origin_x: i32,
+    origin_y: i32,
+) -> Result<(i32, i32), CoordinateError> {
+    let numerator = check_scale(numerator)?;
+    let denominator = check_scale(denominator)?;
+    Ok((
+        normalize_axis(phys_x, origin_x, numerator, denominator)?,
+        normalize_axis(phys_y, origin_y, numerator, denominator)?,
+    ))
+}
+
+/// The physical-to-authored transform for one surface geometry: one ratio for both axes. An
+/// adapter rebuilds it whenever the framebuffer size or scale factor changes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SurfaceMapping {
+    numerator: u32,
+    denominator: u32,
+    origin_x: i32,
+    origin_y: i32,
+}
+
+impl SurfaceMapping {
+    /// The mapping for an authored surface drawn over the whole framebuffer. The ratio
+    /// `authored / framebuffer` of the width is reduced by its greatest common divisor, and the
+    /// height must carry the identical ratio.
+    pub fn create(framebuffer: (u32, u32), authored: (u32, u32)) -> Result<Self, CoordinateError> {
+        if framebuffer.0 == 0 || framebuffer.1 == 0 || authored.0 == 0 || authored.1 == 0 {
+            return Err(CoordinateError::MalformedScale);
+        }
+        let (mut a, mut b) = (authored.0, framebuffer.0);
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        let numerator = authored.0 / a;
+        let denominator = framebuffer.0 / a;
+        check_scale(numerator)?;
+        check_scale(denominator)?;
+        if u64::from(authored.1) * u64::from(denominator)
+            != u64::from(framebuffer.1) * u64::from(numerator)
+        {
+            return Err(CoordinateError::MalformedScale);
+        }
+        Ok(Self {
+            numerator,
+            denominator,
+            origin_x: 0,
+            origin_y: 0,
+        })
+    }
+
+    /// The same ratio with the authored origin at the given physical pixel.
+    pub fn with_origin(self, origin_x: i32, origin_y: i32) -> Self {
+        Self {
+            origin_x,
+            origin_y,
+            ..self
+        }
+    }
+
+    /// Maps one physical pixel; see [`normalize_surface_point`].
+    pub fn normalize(&self, phys_x: i64, phys_y: i64) -> Result<(i32, i32), CoordinateError> {
+        normalize_surface_point(
+            phys_x,
+            phys_y,
+            self.numerator,
+            self.denominator,
+            self.origin_x,
+            self.origin_y,
+        )
+    }
+}
+
 /// One operator interaction, delivered to the application by `source` key (the same keying
 /// discipline as `FrameInputs`). `CaretMoved` carries the *target* caret position; consumers
 /// clamp it to their buffer length, so `Home`/`End` need no dedicated variants (position `0` /
@@ -218,6 +355,120 @@ impl TextInputModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Inputs and expected outputs copied from `conformance/profiles/<name>.json` of the pinned
+    /// MedUI contract (rule I01). The vectors state the scale as device pixels per authored pixel,
+    /// so `scaleNumerator` is our denominator and `scaleDenominator` our numerator. No interaction
+    /// profile is claimed.
+    #[test]
+    fn reproduces_the_shared_normalize_vectors() {
+        // normalize-fraction.json
+        assert_eq!(normalize_surface_point(3, 3, 1, 2, 0, 0), Ok((1, 1)));
+        // normalize-negative-floor.json
+        assert_eq!(normalize_surface_point(-1, -1, 1, 2, 0, 0), Ok((-1, -1)));
+        // normalize-negative-nonunit.json
+        assert_eq!(normalize_surface_point(-3, -5, 1, 2, 0, 0), Ok((-2, -3)));
+        // normalize-origin.json: scale 3/2, origin subtracted before scaling.
+        assert_eq!(normalize_surface_point(13, 13, 2, 3, 10, 10), Ok((2, 2)));
+        // normalize-invalid-scalenumerator.json: scaleNumerator 0, scaleDenominator 1.
+        assert_eq!(
+            normalize_surface_point(3, 3, 1, 0, 0, 0),
+            Err(CoordinateError::MalformedScale)
+        );
+        // normalize-invalid-scaledenominator.json: scaleNumerator 2, scaleDenominator -1. A
+        // negative term cannot be expressed in `u32`; its bit pattern is refused too.
+        assert!(u32::try_from(-1_i32).is_err());
+        assert_eq!(
+            normalize_surface_point(3, 3, (-1_i32) as u32, 2, 0, 0),
+            Err(CoordinateError::MalformedScale)
+        );
+    }
+
+    #[test]
+    fn floors_toward_negative_infinity_at_the_sign_boundary() {
+        // -1, -0.5 and 0 authored pixels.
+        assert_eq!(normalize_surface_point(-1, 0, 1, 1, 0, 0), Ok((-1, 0)));
+        assert_eq!(normalize_surface_point(-1, 1, 1, 2, 0, 0), Ok((-1, 0)));
+        assert_eq!(normalize_surface_point(-2, -3, 1, 2, 0, 0), Ok((-1, -2)));
+    }
+
+    #[test]
+    fn scale_terms_outside_the_bounds_are_refused() {
+        for term in [0, MAX_COORDINATE_SCALE + 1] {
+            for (numerator, denominator) in [(term, 1), (1, term)] {
+                assert_eq!(
+                    normalize_surface_point(1, 1, numerator, denominator, 0, 0),
+                    Err(CoordinateError::MalformedScale)
+                );
+            }
+        }
+        assert_eq!(
+            normalize_surface_point(2, 1, MAX_COORDINATE_SCALE, MAX_COORDINATE_SCALE, 0, 0),
+            Ok((2, 1))
+        );
+    }
+
+    #[test]
+    fn a_result_outside_i32_is_refused_never_wrapped() {
+        let max = i64::from(i32::MAX);
+        let min = i64::from(i32::MIN);
+        assert_eq!(
+            normalize_surface_point(max, min, 1, 1, 0, 0),
+            Ok((i32::MAX, i32::MIN))
+        );
+        for (x, y, numerator, origin) in [
+            (max + 1, 0, 1, 0),
+            (0, min - 1, 1, 0),
+            (max, 0, 2, 0),
+            (max, 0, 1, -1),
+            (i64::MAX, 0, 1, -1),
+            (i64::MIN, 0, MAX_COORDINATE_SCALE, 0),
+        ] {
+            assert_eq!(
+                normalize_surface_point(x, y, numerator, 1, origin, 0),
+                Err(CoordinateError::CoordinateOutOfRange)
+            );
+        }
+    }
+
+    #[test]
+    fn surface_mapping_requires_one_reduced_ratio_for_both_axes() {
+        let authored = (1920, 1080);
+        // 1x, 2x, 1.5x and a window clamped to half size.
+        for (framebuffer, expected) in [
+            ((1920, 1080), (1919, 1079)),
+            ((3840, 2160), (959, 539)),
+            ((2880, 1620), (1279, 719)),
+            ((960, 540), (3838, 2158)),
+        ] {
+            let mapping = SurfaceMapping::create(framebuffer, authored).unwrap();
+            assert_eq!(mapping.normalize(1919, 1079), Ok(expected));
+        }
+        assert_eq!(
+            SurfaceMapping::create(authored, authored)
+                .unwrap()
+                .with_origin(10, 20)
+                .normalize(9, 20),
+            Ok((-1, 0))
+        );
+        for (framebuffer, authored) in [
+            ((1920, 1000), authored),       // differs between the axes
+            ((1920, 1081), authored),       // off by one pixel
+            ((0, 1080), authored),          // minimised
+            ((1920, 0), authored),
+            (authored, (0, 1080)),
+            (authored, (1920, 0)),
+            ((4097, 4097), (1, 1)),         // reduced term above the bound
+            ((1, 1), (4097, 4097)),
+        ] {
+            assert_eq!(
+                SurfaceMapping::create(framebuffer, authored),
+                Err(CoordinateError::MalformedScale),
+                "{framebuffer:?} {authored:?}"
+            );
+        }
+        assert!(SurfaceMapping::create((4096, 4096), (1, 1)).is_ok());
+    }
 
     #[test]
     fn frame_events_drop_newest_on_overflow_and_count_saturating() {

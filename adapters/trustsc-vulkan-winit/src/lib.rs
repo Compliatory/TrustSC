@@ -25,7 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use trustsc::input::{FrameEvents, WidgetEvent};
+use trustsc::input::{CoordinateError, FrameEvents, SurfaceMapping, WidgetEvent};
 use trustsc::realtime::{ButtonBinding, FrameInputs, ScreenBindings, TextInputBinding};
 use trustsc::verify_scenario::ScenarioScript;
 use trustsc::{
@@ -405,13 +405,17 @@ enum PressTarget {
     Critical(usize),
 }
 
-/// Fixed-size interaction bookkeeping owned by the event loop (ADR-015): pointer position,
+/// Fixed-size interaction bookkeeping owned by the event loop (ADR-015): pointer mapping and position,
 /// armed press target, the single focus slot, and the caret — presentation state, like the
 /// platform-fed clock, never application state. The application's authoritative caret lives in
 /// its `TextInputModel`; both follow the same transition rules over the same event stream, and
 /// this caret re-clamps against the echoed text every frame.
 struct InteractionState {
-    cursor: (f64, f64),
+    /// Physical-to-authored transform of the current surface geometry; `None` while that geometry
+    /// has no valid one, and then no pointer position is accepted (ADR-027 §3).
+    mapping: Option<SurfaceMapping>,
+    /// Pointer position in authored coordinates; `None` until a move has been mapped.
+    cursor: Option<(i32, i32)>,
     armed: Option<PressTarget>,
     focused_input: Option<usize>,
     caret: u16,
@@ -424,7 +428,8 @@ struct InteractionState {
 impl InteractionState {
     fn new() -> Self {
         Self {
-            cursor: (-1.0, -1.0),
+            mapping: None,
+            cursor: None,
             armed: None,
             focused_input: None,
             caret: 0,
@@ -433,25 +438,79 @@ impl InteractionState {
     }
 }
 
-/// Maps a pointer position from physical window coordinates into the authored UI surface —
-/// the coordinate space of every compiled node's bounds — by the inverse of the ratio the
-/// renderer uses to scale authored geometry to the swapchain extent.
-fn authored_cursor(
-    physical: (f64, f64),
-    window_physical: (u32, u32),
-    authored: (u32, u32),
-) -> (f64, f64) {
-    (
-        physical.0 * f64::from(authored.0) / f64::from(window_physical.0.max(1)),
-        physical.1 * f64::from(authored.1) / f64::from(window_physical.1.max(1)),
-    )
+impl InteractionState {
+    /// Forgets the pointer position and the pending press.
+    fn cancel_pointer(&mut self) {
+        self.cursor = None;
+        self.armed = None;
+    }
+
+    /// Rebuilds the mapping after a resize or scale-factor change and cancels the pointer. The
+    /// framebuffer is the window's physical inner size: the renderer scales authored geometry
+    /// over all of it. On refusal the caller reports the error.
+    fn surface_changed(
+        &mut self,
+        framebuffer: (u32, u32),
+        authored: (u32, u32),
+    ) -> Result<(), CoordinateError> {
+        self.cancel_pointer();
+        let mapping = SurfaceMapping::create(framebuffer, authored);
+        self.mapping = mapping.ok();
+        mapping.map(|_| ())
+    }
+
+    /// Accepts a platform pointer position. This is the only place a float coordinate is
+    /// handled: it is floored to a physical pixel once, then mapped with integer arithmetic.
+    /// Without a mapping, or for a coordinate that cannot be mapped, the pointer is cancelled.
+    fn pointer_moved(&mut self, x: f64, y: f64) -> Result<(), CoordinateError> {
+        let Some(mapping) = self.mapping else {
+            // Already reported when the mapping was refused.
+            self.cancel_pointer();
+            return Ok(());
+        };
+        let point = if x.is_finite() && y.is_finite() {
+            // `as` saturates, and a saturated value is refused as out of range.
+            mapping.normalize(x.floor() as i64, y.floor() as i64)
+        } else {
+            Err(CoordinateError::CoordinateOutOfRange)
+        };
+        match point {
+            Ok(point) => {
+                self.cursor = Some(point);
+                Ok(())
+            }
+            Err(error) => {
+                self.cancel_pointer();
+                Err(error)
+            }
+        }
+    }
+
+    /// Whether the pointer has a position and it lies in `bounds`.
+    fn pointer_over(&self, bounds: &Rect) -> bool {
+        self.cursor
+            .is_some_and(|point| rect_contains_point(bounds, point))
+    }
 }
 
-fn rect_contains_point(bounds: &Rect, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x) + f64::from(bounds.width)
-        && y < f64::from(bounds.y) + f64::from(bounds.height)
+/// Half-open containment in authored pixels, with 64-bit sums (ADR-027 §4).
+fn rect_contains_point(bounds: &Rect, (x, y): (i32, i32)) -> bool {
+    let (x, y) = (i64::from(x), i64::from(y));
+    let (left, top) = (i64::from(bounds.x), i64::from(bounds.y));
+    x >= left
+        && y >= top
+        && x < left + i64::from(bounds.width)
+        && y < top + i64::from(bounds.height)
+}
+
+/// Rebuilds the pointer mapping for the window's current geometry and reports a refusal.
+fn remap_surface(interaction: &mut InteractionState, framebuffer: (u32, u32), authored: (u32, u32)) {
+    if let Err(error) = interaction.surface_changed(framebuffer, authored) {
+        eprintln!(
+            "pointer_input_refused framebuffer={}x{} authored={}x{} error={error}",
+            framebuffer.0, framebuffer.1, authored.0, authored.1
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -518,6 +577,8 @@ fn run_windowed(
 
     let mut interaction = InteractionState::new();
     let mut events = FrameEvents::new();
+    let size = window.inner_size();
+    remap_surface(&mut interaction, (size.width, size.height), (width, height));
 
     event_loop.run(move |event, event_loop_window_target| {
         event_loop_window_target.set_control_flow(ControlFlow::Poll);
@@ -532,33 +593,36 @@ fn run_windowed(
                     shutdown_renderer(&mut renderer);
                     event_loop_window_target.exit();
                 }
-                WindowEvent::Resized(_) => {}
-                WindowEvent::CursorMoved { position, .. } => {
-                    // Hit-testing happens in the authored UI surface. The renderer scales the
-                    // authored geometry to the swapchain extent (HiDPI, and windows clamped
-                    // smaller than the authored surface by the window manager), so the pointer
-                    // maps from physical window coordinates into authored coordinates by the
-                    // inverse ratio — logical coordinates alone are NOT enough.
+                WindowEvent::Resized(size) => {
+                    remap_surface(&mut interaction, (size.width, size.height), (width, height));
+                }
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    // A size that changes with the factor arrives as a following `Resized`.
                     let size = window.inner_size();
-                    interaction.cursor =
-                        authored_cursor((position.x, position.y), (size.width, size.height), (
-                            width, height,
-                        ));
+                    remap_surface(&mut interaction, (size.width, size.height), (width, height));
+                }
+                WindowEvent::CursorMoved { position, .. } => {
+                    if let Err(error) = interaction.pointer_moved(position.x, position.y) {
+                        eprintln!("pointer_input_refused error={error}");
+                    }
                 }
                 WindowEvent::MouseInput {
                     state: ElementState::Pressed,
                     button: MouseButton::Left,
                     ..
                 } => {
-                    let (x, y) = interaction.cursor;
+                    // A press with no mapped position is no pointer event at all.
+                    let Some(point) = interaction.cursor else {
+                        return;
+                    };
                     interaction.armed = button_targets
                         .iter()
-                        .position(|target| rect_contains_point(&target.bounds, x, y))
+                        .position(|target| rect_contains_point(&target.bounds, point))
                         .map(PressTarget::Button)
                         .or_else(|| {
                             critical_buttons
                                 .iter()
-                                .position(|target| rect_contains_point(&target.bounds, x, y))
+                                .position(|target| rect_contains_point(&target.bounds, point))
                                 .map(PressTarget::Critical)
                         });
 
@@ -566,7 +630,7 @@ fn run_windowed(
                     // echoed content); clicking anywhere else clears focus.
                     let hit_input = input_targets
                         .iter()
-                        .position(|target| rect_contains_point(&target.bounds, x, y));
+                        .position(|target| rect_contains_point(&target.bounds, point));
                     if hit_input != interaction.focused_input {
                         interaction.focused_input = hit_input;
                         events.push(WidgetEvent::FocusChanged {
@@ -589,21 +653,16 @@ fn run_windowed(
                     ..
                 } => {
                     if let Some(armed) = interaction.armed.take() {
-                        let (x, y) = interaction.cursor;
                         match armed {
                             PressTarget::Button(index)
-                                if rect_contains_point(&button_targets[index].bounds, x, y) =>
+                                if interaction.pointer_over(&button_targets[index].bounds) =>
                             {
                                 events.push(WidgetEvent::ButtonPressed {
                                     source: button_targets[index].source,
                                 });
                             }
                             PressTarget::Critical(index)
-                                if rect_contains_point(
-                                    &critical_buttons[index].bounds,
-                                    x,
-                                    y,
-                                ) =>
+                                if interaction.pointer_over(&critical_buttons[index].bounds) =>
                             {
                                 let target = &critical_buttons[index];
                                 match target.on_press {
@@ -698,15 +757,10 @@ fn run_windowed(
                         let clock = civil_from_unix(now);
                         // A button face renders pressed while armed AND still under the
                         // pointer — releasing outside disarms visually, matching dispatch.
-                        let (cursor_x, cursor_y) = interaction.cursor;
                         let snapshot = InteractionSnapshot {
                             pressed_button: match interaction.armed {
                                 Some(PressTarget::Button(index))
-                                    if rect_contains_point(
-                                        &button_targets[index].bounds,
-                                        cursor_x,
-                                        cursor_y,
-                                    ) =>
+                                    if interaction.pointer_over(&button_targets[index].bounds) =>
                                 {
                                     Some(index)
                                 }
@@ -851,24 +905,66 @@ fn report_input_drops(events: &FrameEvents) {
 mod tests {
     use super::*;
 
+    const AUTHORED: (u32, u32) = (1920, 1080);
+
     #[test]
-    fn cursor_maps_from_physical_window_into_the_authored_surface() {
-        // Retina, window exactly the authored surface: 2x physical, authored 1920x1080.
+    fn pointer_is_floored_once_then_mapped_into_the_authored_surface() {
+        let mut interaction = InteractionState::new();
+        interaction.surface_changed((3840, 2160), AUTHORED).unwrap();
+        interaction.pointer_moved(2784.9, 1440.0).unwrap();
+        assert_eq!(interaction.cursor, Some((1392, 720)));
+        // -0.5 is physical pixel -1, never pixel 0.
+        interaction.pointer_moved(-0.5, 0.0).unwrap();
+        assert_eq!(interaction.cursor, Some((-1, 0)));
+
+        interaction.surface_changed((960, 540), AUTHORED).unwrap();
+        interaction.pointer_moved(696.0, 360.0).unwrap();
+        assert_eq!(interaction.cursor, Some((1392, 720)));
+    }
+
+    #[test]
+    fn a_geometry_change_cancels_the_press_and_a_refused_one_ignores_the_pointer() {
+        let mut interaction = InteractionState::new();
+        interaction.surface_changed(AUTHORED, AUTHORED).unwrap();
+        interaction.pointer_moved(10.0, 10.0).unwrap();
+        interaction.armed = Some(PressTarget::Button(0));
+        interaction.surface_changed(AUTHORED, AUTHORED).unwrap();
+        assert!(interaction.armed.is_none() && interaction.cursor.is_none());
+
         assert_eq!(
-            authored_cursor((2784.0, 1440.0), (3840, 2160), (1920, 1080)),
-            (1392.0, 720.0)
+            interaction.surface_changed((1920, 1000), AUTHORED),
+            Err(CoordinateError::MalformedScale)
         );
-        // Window clamped smaller than the authored surface (macOS laptop): the renderer
-        // scales content down, so the pointer scales up by the same ratio.
-        assert_eq!(
-            authored_cursor((696.0, 360.0), (960, 540), (1920, 1080)),
-            (1392.0, 720.0)
-        );
-        // 1:1 window, no scaling.
-        assert_eq!(
-            authored_cursor((100.0, 50.0), (1920, 1080), (1920, 1080)),
-            (100.0, 50.0)
-        );
+        interaction.armed = Some(PressTarget::Button(0));
+        interaction.pointer_moved(10.0, 10.0).unwrap();
+        assert!(interaction.armed.is_none() && interaction.cursor.is_none());
+    }
+
+    #[test]
+    fn a_coordinate_that_cannot_be_mapped_cancels_the_press() {
+        let mut interaction = InteractionState::new();
+        interaction.surface_changed(AUTHORED, AUTHORED).unwrap();
+        for x in [f64::NAN, f64::INFINITY, 1e30] {
+            interaction.pointer_moved(10.0, 10.0).unwrap();
+            interaction.armed = Some(PressTarget::Button(0));
+            assert_eq!(
+                interaction.pointer_moved(x, 10.0),
+                Err(CoordinateError::CoordinateOutOfRange)
+            );
+            assert!(interaction.armed.is_none() && interaction.cursor.is_none());
+        }
+    }
+
+    #[test]
+    fn rectangles_are_half_open_and_do_not_overflow() {
+        let bounds = Rect { x: -2, y: 3, width: 4, height: 5 };
+        assert!(rect_contains_point(&bounds, (-2, 3)));
+        assert!(rect_contains_point(&bounds, (1, 7)));
+        for point in [(-3, 3), (2, 3), (-2, 2), (-2, 8)] {
+            assert!(!rect_contains_point(&bounds, point), "{point:?}");
+        }
+        let far = Rect { x: i32::MAX, y: 0, width: u32::MAX, height: 1 };
+        assert!(rect_contains_point(&far, (i32::MAX, 0)));
     }
 }
 

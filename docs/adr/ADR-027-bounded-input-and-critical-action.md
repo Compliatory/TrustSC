@@ -4,10 +4,15 @@
 
 Proposed.
 
-This record changes no code. It is delivered by
+§3, and the integer half-open containment of §4, are implemented
+([#82](https://github.com/Compliatory/TrustSC/issues/82)). Until the platform queue of §2 exists,
+the adapter's "pointer `Cancel`" is forgetting the pointer position and the pending press.
+
+The change that added this record changed no code. It is delivered by
 [#82](https://github.com/Compliatory/TrustSC/issues/82) to
-[#86](https://github.com/Compliatory/TrustSC/issues/86); until they land, the behaviour described
-by [ADR-015](ADR-015-widget-organization-principles.md) is the behaviour of the software.
+[#86](https://github.com/Compliatory/TrustSC/issues/86); for what they have not yet delivered, the
+behaviour described by [ADR-015](ADR-015-widget-organization-principles.md) is the behaviour of the
+software.
 
 It amends ADR-015, the record that describes input: its §2 (`FrameEvents`), §4 (`CriticalButton`
 dispatch), §5 (`TextInput` editing) and §6 (focus and pressed state). The issue behind this record
