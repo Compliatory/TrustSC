@@ -35,7 +35,7 @@ whether the dependency is even permissible without a new ADR.
 | Crate | Zone | Role |
 |---|---|---|
 | `trustsc-core` | governed | Device metadata (`DeviceContext`), `SafetyClass` (B/C), `DeterminismPolicy`, `ValidationError`/`TrustScResult`. |
-| `trustsc-governance` | governed | `Requirement`/`Hazard`/`VerificationCase`/`ProblemReport`, `AuditEvent` trail, `ComplianceProgram` tying requirements to verifications and exporting a trace matrix. |
+| `trustsc-governance` | governed | `Requirement`/`Hazard`/`VerificationCase`/`ProblemReport`, bounded `AuditEvent` trail, `ComplianceProgram` tying requirements to verifications and exporting a trace matrix. |
 | `trustsc-ui` | governed | Vulkan/Vulkan SC UI policy: `UiSdkConfig`, `GraphicsProfile`, `MedicalUiRuntime`, deterministic `FrameStatistics`, `CompiledScreenPackage`/`CompiledNode` types. |
 | `trustsc-draw` | governed | `no_std`, dependency-free draw list over caller-owned storage, with typed refusals and declared primitive costs ([ADR-028](adr/ADR-028-governed-draw-list-and-tessellated-primitives.md)); the adapter draws panels and interactive chrome from it. |
 | `trustsc-ui-verify` | governed | Offscreen rendering / rendered-truth verification engine behind `--verify-ui` ([ADR-016](adr/ADR-016-automated-ui-verification-and-manual-generation.md)). |

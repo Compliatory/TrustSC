@@ -36,6 +36,7 @@ adapter/tools boundary, or alter a compile-time-only contract.
 | [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) | Governed draw list with tessellated primitives | Proposed. A `no_std` draw list with caller-owned storage and declared primitive costs, CPU tessellation with deterministic trigonometry, clip and opacity; extends ADR-012/013. The renderer consumes it for solid chrome. |
 | [ADR-029](ADR-029-nested-containers-column-grid-overlay.md) | Nested containers, Column, Grid and Overlay | Proposed. Three local-extension containers nesting to depth four, solved at build time; node order is hit order, paint follows it through layered passes, and a golden-referenced node cannot be covered. |
 | [ADR-030](ADR-030-script-support-and-locale-approval.md) | Script support and locale approval | Proposed. Shaping stays on the host; own shaper versus reviewed crate is left to the maintainer; script tiers, what stays refused and what approving a locale requires; amends ADR-004. |
+| [ADR-031](ADR-031-audit-trail-ownership-and-bounds.md) | Audit trail ownership, export and bounds | Proposed. The toolkit records and the host persists, through a sink called once per event; the in-memory trail is bounded, drops the newest event and counts it. |
 
 See also [`docs/governance/soup-register.toml`](../governance/soup-register.toml) for the
 third-party dependency register these ADRs reference, and

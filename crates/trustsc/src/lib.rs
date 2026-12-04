@@ -23,7 +23,7 @@ pub use trustsc_core::{
     DeterminismPolicy, DeviceContext, FrameworkIdentity, TrustScResult, SafetyClass, ValidationError,
 };
 pub use trustsc_governance::{
-    AuditCategory, AuditEvent, ComplianceProgram, Hazard, ProblemReport, Requirement,
+    AuditCategory, AuditEvent, ComplianceProgram, DEFAULT_AUDIT_CAPACITY, Hazard, ProblemReport, Requirement,
     RequirementId, TraceRow, VerificationCase, VerificationMethod,
 };
 pub use trustsc_text_authoring::{
@@ -366,6 +366,17 @@ impl Framework {
         self.compliance.audit_export()
     }
 
+    /// The audit events the trail retains, oldest first.
+    pub fn audit_events(&self) -> &[AuditEvent] {
+        self.compliance.audit_events()
+    }
+
+    /// How many events the full trail did not retain
+    /// (see [`ComplianceProgram::set_audit_capacity`]).
+    pub fn dropped_audit_events(&self) -> u64 {
+        self.compliance.dropped_audit_events()
+    }
+
     pub fn release_summary(&self) -> String {
         format!(
             "framework={} version={} profile={} components={} {}",
@@ -387,5 +398,12 @@ impl Framework {
     pub fn record_runtime_event(&mut self, message: impl Into<String>) {
         self.compliance
             .record_event(AuditCategory::Runtime, message);
+    }
+
+    /// [`record_runtime_event`](Self::record_runtime_event), returning the event, also when the
+    /// full trail does not retain it, so that a host can persist it (ADR-031).
+    pub fn record_and_return_runtime_event(&mut self, message: impl Into<String>) -> AuditEvent {
+        self.compliance
+            .record_and_return_event(AuditCategory::Runtime, message)
     }
 }

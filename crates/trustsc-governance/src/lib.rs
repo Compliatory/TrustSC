@@ -218,10 +218,23 @@ pub trait AuditEventSink {
     fn events(&self) -> &[AuditEvent];
 }
 
-#[derive(Default)]
+/// How many audit events a trail retains unless told otherwise (ADR-031).
+pub const DEFAULT_AUDIT_CAPACITY: usize = 4096;
+
+/// The in-memory audit trail. It retains at most `capacity` events: once full, the **newest**
+/// event is not retained and is counted, so that a loss is never silent (ADR-031). Persisting
+/// events is the host's task.
 pub struct MemoryAuditSink {
     next_sequence: u64,
     events: Vec<AuditEvent>,
+    capacity: usize,
+    dropped: u64,
+}
+
+impl Default for MemoryAuditSink {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl MemoryAuditSink {
@@ -229,20 +242,34 @@ impl MemoryAuditSink {
         Self {
             next_sequence: 1,
             events: Vec::new(),
+            capacity: DEFAULT_AUDIT_CAPACITY,
+            dropped: 0,
         }
     }
 }
 
-impl AuditEventSink for MemoryAuditSink {
-    fn write_event(&mut self, category: AuditCategory, message: String) {
+impl MemoryAuditSink {
+    /// Records one event and returns it, whether or not the trail had room to retain it. A
+    /// dropped event still consumes its sequence number.
+    fn record(&mut self, category: AuditCategory, message: String) -> AuditEvent {
         let event = AuditEvent {
             sequence: self.next_sequence,
             category,
             message,
         };
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        if self.events.len() < self.capacity {
+            self.events.push(event.clone());
+        } else {
+            self.dropped = self.dropped.saturating_add(1);
+        }
+        event
+    }
+}
 
-        self.events.push(event);
-        self.next_sequence += 1;
+impl AuditEventSink for MemoryAuditSink {
+    fn write_event(&mut self, category: AuditCategory, message: String) {
+        self.record(category, message);
     }
 
     fn events(&self) -> &[AuditEvent] {
@@ -343,6 +370,27 @@ impl ComplianceProgram {
 
     pub fn record_event(&mut self, category: AuditCategory, message: impl Into<String>) {
         self.audit_sink.write_event(category, message.into());
+    }
+
+    /// [`record_event`](Self::record_event), returning the event so that a host can persist it.
+    /// The event is returned even when the trail is full and does not retain it.
+    pub fn record_and_return_event(
+        &mut self,
+        category: AuditCategory,
+        message: impl Into<String>,
+    ) -> AuditEvent {
+        self.audit_sink.record(category, message.into())
+    }
+
+    /// Changes how many events the trail retains. Events already retained are never discarded:
+    /// a capacity below their number only stops further retention.
+    pub fn set_audit_capacity(&mut self, capacity: usize) {
+        self.audit_sink.capacity = capacity;
+    }
+
+    /// How many events the full trail did not retain; saturates.
+    pub fn dropped_audit_events(&self) -> u64 {
+        self.audit_sink.dropped
     }
 
     pub fn validate(&self) -> TrustScResult<()> {
@@ -450,11 +498,15 @@ impl ComplianceProgram {
             ));
         }
 
+        if self.audit_sink.dropped > 0 {
+            lines.push(format!("dropped_audit_events={}", self.audit_sink.dropped));
+        }
+
         lines.join("\n")
     }
 
     pub fn release_evidence_summary(&self) -> String {
-        format!(
+        let mut summary = format!(
             "device={} class={} requirements={} hazards={} verifications={} problems={} audit_events={}",
             self.device.software_item,
             self.device.safety_class,
@@ -463,7 +515,11 @@ impl ComplianceProgram {
             self.verifications.len(),
             self.problems.len(),
             self.audit_sink.events().len()
-        )
+        );
+        if self.audit_sink.dropped > 0 {
+            summary.push_str(&format!(" audit_events_dropped={}", self.audit_sink.dropped));
+        }
+        summary
     }
 }
 
@@ -471,6 +527,35 @@ impl ComplianceProgram {
 mod tests {
     use super::*;
     use trustsc_core::SafetyClass;
+
+    #[test]
+    fn a_full_audit_trail_drops_the_newest_event_and_says_so() {
+        let device = DeviceContext::new("Acme", "Pump", "ui", "0.1.0", SafetyClass::B)
+            .expect("device should be valid");
+        let mut program = ComplianceProgram::new(device);
+        assert!(!program.audit_export().contains("dropped"));
+        program.set_audit_capacity(2);
+
+        let kept = program.record_and_return_event(AuditCategory::Runtime, "kept");
+        let lost = program.record_and_return_event(AuditCategory::Runtime, "lost");
+        program.record_event(AuditCategory::Runtime, "lost too");
+
+        assert_eq!((kept.sequence, lost.sequence), (2, 3));
+        assert_eq!(lost.message, "lost");
+        assert_eq!(program.audit_events().len(), 2);
+        assert_eq!(program.audit_events()[1], kept);
+        assert_eq!(program.dropped_audit_events(), 2);
+        assert!(program.audit_export().ends_with("\ndropped_audit_events=2"));
+        assert!(program.release_evidence_summary().ends_with(" audit_events_dropped=2"));
+
+        // A smaller capacity discards nothing already retained; a larger one leaves a gap in
+        // the sequence where events were lost.
+        program.set_audit_capacity(0);
+        assert_eq!(program.audit_events().len(), 2);
+        program.set_audit_capacity(3);
+        program.record_event(AuditCategory::Runtime, "later");
+        assert_eq!(program.audit_events()[2].sequence, 5);
+    }
 
     #[test]
     fn class_c_program_requires_hazard() {
