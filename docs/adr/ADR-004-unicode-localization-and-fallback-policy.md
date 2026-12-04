@@ -53,3 +53,7 @@ key, locale and code point. A malformed range is `CharsetMalformed`. The mark an
 own version, not the `unicode_version` recorded by the recipe. No governed crate gains a
 dependency.
 
+
+**Pointer (2026-12-04).** [ADR-030](ADR-030-script-support-and-locale-approval.md) (Proposed) states
+which scripts need shaping and where it happens, what stays refused, and the evidence a locale
+approval needs. Its "approved for a locale" is stricter than the approved set above.
