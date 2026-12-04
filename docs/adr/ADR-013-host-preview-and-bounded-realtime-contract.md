@@ -4,6 +4,10 @@
 
 Accepted
 
+> 2026-12-04: [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed) would
+> give the per-frame geometry a declared budget in vertices, indices and commands, checked before
+> the first frame. Not yet implemented.
+
 ## Context
 
 The next demonstration application is a Class C realtime monitor (epic #30): a top bar with
