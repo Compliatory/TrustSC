@@ -7,7 +7,10 @@ use trustsc_ui::{resolve_color_token,
 };
 
 use crate::checks::{chrome_color_check, color_hash_check, golden_bounds_check, ink_containment_check, text_presence_check};
-use crate::{CheckOutcome, CheckPayload, FrameExpectations, FramePixels, color_hash, coverage_band_for_glyphs, verify_frame};
+use crate::{
+    CheckOutcome, CheckPayload, FrameExpectations, FramePixels, color_hash, coverage_band_for_glyphs,
+    coverage_band_for_lines, verify_frame,
+};
 
 /// A synthetic RGBA8 frame builder: fills a background, then lets tests stamp solid rects on top
 /// — exactly the pixel shapes the check engine consumes, with no renderer involved.
@@ -346,6 +349,17 @@ fn text_presence_fails_on_over_coverage() {
 fn coverage_band_for_glyphs_is_zero_width_with_no_glyphs_or_area() {
     assert_eq!(coverage_band_for_glyphs(0, TEXT_BOUNDS), (0, 0));
     assert_eq!(coverage_band_for_glyphs(5, Rect { x: 0, y: 0, width: 0, height: 20 }), (0, 0));
+}
+
+#[test]
+fn a_run_of_several_lines_is_banded_by_the_height_of_one() {
+    let two_lines = Rect { x: 0, y: 0, width: 200, height: 40 };
+    let one_line = Rect { height: 20, ..two_lines };
+    // Half the cell side, a quarter of the cell, over twice the area of one line.
+    assert_eq!(coverage_band_for_lines(10, 1, one_line), coverage_band_for_glyphs(10, one_line));
+    let (min, max) = coverage_band_for_lines(10, 2, two_lines);
+    let (line_min, line_max) = coverage_band_for_glyphs(10, one_line);
+    assert_eq!((min, max), (line_min / 2, line_max / 2));
 }
 
 // ---- InkContainment ---------------------------------------------------------------------------

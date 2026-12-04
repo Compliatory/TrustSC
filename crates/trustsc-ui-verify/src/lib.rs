@@ -240,6 +240,7 @@ pub struct CheckResult {
 pub struct FrameExpectations {
     background_rgba: [u8; 4],
     glyph_counts: HashMap<String, u32>,
+    line_counts: HashMap<String, u32>,
     color_hash_baselines: HashMap<String, String>,
     excluded_regions: HashMap<String, Rect>,
     grounds: HashMap<String, [u8; 4]>,
@@ -251,6 +252,7 @@ impl FrameExpectations {
         Self {
             background_rgba,
             glyph_counts: HashMap::new(),
+            line_counts: HashMap::new(),
             color_hash_baselines: HashMap::new(),
             excluded_regions: HashMap::new(),
             grounds: HashMap::new(),
@@ -283,6 +285,16 @@ impl FrameExpectations {
     pub fn with_glyph_count(mut self, node_id: impl Into<String>, glyph_count: u32) -> Self {
         self.glyph_counts.insert(node_id.into(), glyph_count);
         self
+    }
+
+    /// The lines a node's baked run occupies. A node without one has a single line.
+    pub fn with_line_count(mut self, node_id: impl Into<String>, lines: u32) -> Self {
+        self.line_counts.insert(node_id.into(), lines);
+        self
+    }
+
+    pub fn line_count(&self, node_id: &str) -> u32 {
+        self.line_counts.get(node_id).copied().unwrap_or(1)
     }
 
     pub fn with_color_hash_baseline(mut self, node_id: impl Into<String>, baseline_hex: impl Into<String>) -> Self {
@@ -326,12 +338,18 @@ impl FrameExpectations {
 /// `.` or a narrow `l`, averaged in with spaces) and 70% (a dense, bold glyph like `M` or `@`) of
 /// that cell with ink. `(0, 0)` when there is no area or no glyphs to check.
 pub fn coverage_band_for_glyphs(glyph_count: u32, bounds: Rect) -> (u32, u32) {
+    coverage_band_for_lines(glyph_count, 1, bounds)
+}
+
+/// [`coverage_band_for_glyphs`] for a run of `lines` lines: they share the height, so the cell
+/// side is half of one line's share of it.
+pub fn coverage_band_for_lines(glyph_count: u32, lines: u32, bounds: Rect) -> (u32, u32) {
     let area = u64::from(bounds.width) * u64::from(bounds.height);
     if area == 0 || glyph_count == 0 {
         return (0, 0);
     }
 
-    let cell_side = (u64::from(bounds.height) / 2).max(1);
+    let cell_side = (u64::from(bounds.height) / u64::from(lines.max(1)) / 2).max(1);
     let glyph_cell_area = cell_side * cell_side;
     let min_ink = glyph_cell_area * u64::from(glyph_count) * 5 / 100;
     let max_ink = glyph_cell_area * u64::from(glyph_count) * 70 / 100;
