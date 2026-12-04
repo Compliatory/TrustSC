@@ -94,6 +94,34 @@ application receives the trace and asks the adapter to stop if its own policy sa
 ([ADR-027](adr/ADR-027-bounded-input-and-critical-action.md) §8,
 [safety-monitor contract](dsl/safety-monitor-contract.md#critical-actions-the-toolkit-traces-the-host-executes)).
 
+## What is proven allocation-free
+
+`tools/trustsc-alloc-check` runs these under a counting global allocator, after construction, as
+part of `cargo test`:
+
+- both bounded queues (`InputQueue`, `FrameEvents`) up to and beyond capacity, drop counter
+  saturation included;
+- `SurfaceMapping`, `resolve_press`, `PressLatch` and `InputResolver`, refusals and an overflowed
+  batch included;
+- every `TextInputModel` operation, accepted and refused;
+- accepted `FrameInputs` writes, full stream and trace rings included;
+- `replay_scenario` over every Class C monitor scenario, with the monitor's own closures
+  (inference included);
+- the static text and model paths and `BoundedScreenTextLayout`
+  ([ADR-024](adr/ADR-024-no-allocator-text-path.md), [ADR-017](adr/ADR-017-zero-soup-ml-inference-pipeline.md)).
+
+A clone of a queue, resolver, editor or `FrameInputs` keeps the reserved capacity.
+
+Not proven:
+
+- refused `FrameInputs` writes, which do allocate their error message
+  ([#148](https://github.com/Compliatory/TrustSC/issues/148));
+- the renderer, the window event loop and the adapter's translation and audit of events (a
+  critical activation formats an audit record on the heap);
+- `run_scenario`'s trace, which is host evidence and allocates by design;
+- an application's own closures, other than the monitor's on the paths its scenarios take;
+- any target: these are host measurements.
+
 ## Safety-critical text rendering
 
 - Full Unicode, shaping, and bidi are handled offline for approved/localized strings.

@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dev-dependencies]
-trustsc = { path = "../../crates/trustsc" }
+trustsc = { path = "../../crates/trustsc", features = ["test-support"] }
 trustsc-core = { path = "../../crates/trustsc-core" }
 trustsc-ml-runtime = { path = "../../crates/trustsc-ml-runtime" }
 trustsc-ml-static = { path = "../../crates/trustsc-ml-static" }

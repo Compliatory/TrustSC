@@ -525,8 +525,8 @@ fn max_glyph_height(package: &TextPackage, glyph_set_id: &str) -> TrustScResult<
 
 /// The bounded per-frame mailbox: the application's realtime closure writes into it, the
 /// adapter drains it before recording each frame. All storage is allocated at construction from
-/// the screen's bindings; the setters allocate nothing and reject unknown sources with typed
-/// errors. Values persist between frames until overwritten.
+/// the screen's bindings; an accepted value allocates nothing (a refusal builds its error message
+/// on the heap), and unknown sources are rejected with typed errors. Values persist between frames until overwritten.
 #[derive(Clone, Debug)]
 pub struct FrameInputs {
     numbers: Vec<(&'static str, i64)>,
@@ -539,12 +539,26 @@ pub struct FrameInputs {
 /// One `TextInput` source's echoed content: the storage is reserved at construction and the
 /// field's two bounds are resolved from the package, so `set_text` can enforce length, font
 /// repertoire and node set without touching the packages again.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct TextSlot {
     source: &'static str,
     value: String,
     max_length: usize,
     bounds: FieldBounds,
+}
+
+/// By hand: a derived clone would drop the reserved capacity and allocate on a later `set_text`.
+impl Clone for TextSlot {
+    fn clone(&self) -> Self {
+        let mut value = String::with_capacity(self.max_length * 4);
+        value.push_str(&self.value);
+        Self {
+            source: self.source,
+            value,
+            max_length: self.max_length,
+            bounds: self.bounds.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

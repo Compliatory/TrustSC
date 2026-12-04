@@ -4,7 +4,7 @@
 //! const-constructible (every field is `&'static str`/numeric/a `&'static` slice) so a generated
 //! module can declare a `ScenarioScript` as a plain static, no allocation, no runtime parsing.
 //!
-//! [`run_scenario`] is the GPU-free half of the story: it replays a script's steps through the
+//! [`replay_scenario`] and its traced form [`run_scenario`] are the GPU-free half of the story: they replay a script's steps through the
 //! *application's own* `with_input`/`with_realtime` closures (ADR-015's `FrameEvents` →
 //! `FrameInputs` plane), asserting the echoed state and recording an event → expected → observed
 //! trace for every step. `Capture` steps carry no assertion here — they are a named checkpoint
@@ -177,11 +177,50 @@ pub struct ScenarioTrace {
     pub stop_requested: bool,
 }
 
-/// Replays `script` against the application's own registered closures with no GPU and no
-/// offscreen rendering. Mirrors the presentation adapter's per-frame order exactly (see
-/// `adapters/trustsc-vulkan-winit`'s `RedrawRequested` handler): the input closure drains
-/// `FrameEvents` and echoes state first, then the realtime closure runs — there is no second,
-/// diverging "test" ordering.
+/// What replaying one step produced. It borrows from the [`FrameInputs`] and owns no heap storage.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StepOutcome<'a> {
+    /// An `Event` step; `false` when the bounded queue dropped it.
+    Queued(bool),
+    /// An `Advance` step ran `ran` frames, which is `complete` unless a stop cut it short.
+    Advanced { ran: u32, complete: bool },
+    Text { observed: Option<&'a str>, passed: bool },
+    Status { observed: Option<u8>, passed: bool },
+    Number { observed: Option<i64>, passed: bool },
+    /// A `Capture` step reached its settled state.
+    Captured,
+    /// The step needed an update after a stop request, so it was not replayed.
+    Stopped,
+}
+
+impl StepOutcome<'_> {
+    pub fn passed(&self) -> bool {
+        match *self {
+            Self::Queued(passed)
+            | Self::Text { passed, .. }
+            | Self::Status { passed, .. }
+            | Self::Number { passed, .. } => passed,
+            Self::Advanced { complete, .. } => complete,
+            Self::Captured => true,
+            Self::Stopped => false,
+        }
+    }
+}
+
+/// The verdict of [`replay_scenario`]; see the same fields of [`ScenarioTrace`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ReplaySummary {
+    pub passed: bool,
+    pub stop_requested: bool,
+}
+
+/// The governed half of scenario replay: it runs `script` through the application's closures and
+/// hands each step's outcome to `on_step`, with the settled [`FrameInputs`]. It allocates nothing
+/// itself, so a replay allocates only what the closures and `on_step` do.
+///
+/// It mirrors the presentation adapter's per-frame order (see `adapters/trustsc-vulkan-winit`'s
+/// `RedrawRequested` handler): the input closure drains `FrameEvents` and echoes state first,
+/// then the realtime closure runs — there is no second, diverging "test" ordering.
 ///
 /// **Frame-batching semantics.** An `Event` step only enqueues into `events`; it never runs a
 /// frame by itself. Consecutive `Event` steps therefore batch: `Event, Event, ExpectText` drains
@@ -203,20 +242,14 @@ pub struct ScenarioTrace {
 /// ran in completes (so later `Expect*`/`Capture` steps may still read it) and no further update
 /// runs. A later step needing one — an `Event` or an `Advance` — fails, and so does every check
 /// after it.
-///
-/// `capture` steps carry no pass/fail of their own; `on_capture` is invoked with the step's label
-/// and the settled `FrameInputs` so a caller (a test, or wave W6's offscreen renderer) can inspect
-/// or render at that point.
-pub fn run_scenario(
+pub fn replay_scenario(
     script: &ScenarioScript,
     events: &mut FrameEvents,
     frame_inputs: &mut FrameInputs,
     input_closure: &mut dyn FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective,
     realtime_closure: &mut dyn FnMut(&mut FrameInputs),
-    mut on_capture: impl FnMut(&str, &FrameInputs),
-) -> ScenarioTrace {
-    let mut steps = Vec::with_capacity(script.steps.len());
-    let mut capture_labels = Vec::new();
+    mut on_step: impl FnMut(usize, &ScenarioStep, StepOutcome<'_>, &FrameInputs),
+) -> ReplaySummary {
     let mut passed = true;
     // A frame must settle before the very first expectation/capture even when no `Event` step
     // precedes it (asserting the screen's initial state), so this starts true.
@@ -234,34 +267,32 @@ pub fn run_scenario(
             passed = false;
             // What follows a refused step would read a state the script did not ask for.
             needs_frame = true;
-            steps.push(StepTrace {
-                index,
-                description: format!("{step:?}"),
-                expected: None,
-                observed: Some(STOPPED.to_string()),
-                passed: false,
-            });
+            on_step(index, step, StepOutcome::Stopped, frame_inputs);
             continue;
         }
-        match *step {
+        // Settles the pending frame before a check or a capture.
+        if matches!(
+            step,
+            ScenarioStep::ExpectText { .. }
+                | ScenarioStep::ExpectStatus { .. }
+                | ScenarioStep::ExpectNumber { .. }
+                | ScenarioStep::Capture { .. }
+        ) {
+            stop_requested |= settle_frame(
+                &mut needs_frame,
+                events,
+                frame_inputs,
+                input_closure,
+                realtime_closure,
+            );
+        }
+        let outcome = match *step {
             ScenarioStep::Event(event) => {
                 // FrameEvents is a bounded queue (ADR-015): a dropped event must fail the step
                 // rather than let the scenario "pass" while silently never delivering the
                 // scripted input.
-                let queued = events.push(event);
                 needs_frame = true;
-                steps.push(StepTrace {
-                    index,
-                    description: format!("event {event:?}"),
-                    expected: None,
-                    observed: if queued {
-                        None
-                    } else {
-                        Some("dropped: FrameEvents queue is full".to_string())
-                    },
-                    passed: queued,
-                });
-                passed &= queued;
+                StepOutcome::Queued(events.push(event))
             }
             ScenarioStep::Advance { frames } => {
                 // Reuses settle_frame (rather than duplicating its input-then-realtime call
@@ -271,81 +302,129 @@ pub fn run_scenario(
                 let mut ran = 0;
                 while ran < frames && !stop_requested {
                     needs_frame = true;
-                    stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+                    stop_requested |= settle_frame(
+                        &mut needs_frame,
+                        events,
+                        frame_inputs,
+                        input_closure,
+                        realtime_closure,
+                    );
                     ran += 1;
                 }
                 let complete = ran == frames;
                 // The state after a cut-short advance is not the scripted one: refuse its checks.
                 needs_frame |= !complete;
-                passed &= complete;
-                steps.push(StepTrace {
-                    index,
-                    description: format!("advance frames={frames}"),
-                    expected: None,
-                    observed: (!complete).then(|| format!("{STOPPED} after {ran} frames")),
-                    passed: complete,
-                });
+                StepOutcome::Advanced { ran, complete }
             }
             ScenarioStep::ExpectText { source, value } => {
-                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
-                let observed = frame_inputs.text(source).map(str::to_string);
-                let step_passed = observed.as_deref() == Some(value);
-                passed &= step_passed;
-                steps.push(StepTrace {
-                    index,
-                    description: format!("expect_text source={source}"),
-                    expected: Some(value.to_string()),
+                let observed = frame_inputs.text(source);
+                StepOutcome::Text {
                     observed,
-                    passed: step_passed,
-                });
+                    passed: observed == Some(value),
+                }
             }
             ScenarioStep::ExpectStatus { source, value } => {
-                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
                 let observed = frame_inputs.status_index(source);
-                let step_passed = observed == Some(value);
-                passed &= step_passed;
-                steps.push(StepTrace {
-                    index,
-                    description: format!("expect_status source={source}"),
-                    expected: Some(value.to_string()),
-                    observed: observed.map(|value| value.to_string()),
-                    passed: step_passed,
-                });
+                StepOutcome::Status {
+                    observed,
+                    passed: observed == Some(value),
+                }
             }
             ScenarioStep::ExpectNumber { source, value } => {
-                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
                 let observed = frame_inputs.number(source);
-                let step_passed = observed == Some(value);
-                passed &= step_passed;
-                steps.push(StepTrace {
-                    index,
-                    description: format!("expect_number source={source}"),
-                    expected: Some(value.to_string()),
-                    observed: observed.map(|value| value.to_string()),
-                    passed: step_passed,
-                });
+                StepOutcome::Number {
+                    observed,
+                    passed: observed == Some(value),
+                }
             }
-            ScenarioStep::Capture { label } => {
-                stop_requested |= settle_frame(&mut needs_frame, events, frame_inputs, input_closure, realtime_closure);
+            ScenarioStep::Capture { .. } => StepOutcome::Captured,
+        };
+        passed &= outcome.passed();
+        on_step(index, step, outcome, frame_inputs);
+    }
+
+    ReplaySummary {
+        passed,
+        stop_requested,
+    }
+}
+
+/// [`replay_scenario`] with a host-side trace and no GPU or offscreen rendering. The trace is
+/// allocated: this is evidence tooling, not part of the input path.
+///
+/// `capture` steps carry no pass/fail of their own; `on_capture` is invoked with the step's label
+/// and the settled `FrameInputs` so a caller (a test, or wave W6's offscreen renderer) can inspect
+/// or render at that point.
+pub fn run_scenario(
+    script: &ScenarioScript,
+    events: &mut FrameEvents,
+    frame_inputs: &mut FrameInputs,
+    input_closure: &mut dyn FnMut(&mut FrameEvents, &mut FrameInputs) -> AppDirective,
+    realtime_closure: &mut dyn FnMut(&mut FrameInputs),
+    mut on_capture: impl FnMut(&str, &FrameInputs),
+) -> ScenarioTrace {
+    let mut steps = Vec::with_capacity(script.steps.len());
+    let mut capture_labels = Vec::new();
+    let summary = replay_scenario(
+        script,
+        events,
+        frame_inputs,
+        input_closure,
+        realtime_closure,
+        |index, step, outcome, frame_inputs| {
+            if let (ScenarioStep::Capture { label }, StepOutcome::Captured) = (*step, outcome) {
                 on_capture(label, frame_inputs);
                 capture_labels.push(label);
-                steps.push(StepTrace {
-                    index,
-                    description: format!("capture {label}"),
-                    expected: None,
-                    observed: None,
-                    passed: true,
-                });
             }
-        }
-    }
+            steps.push(step_trace(index, step, outcome));
+        },
+    );
 
     ScenarioTrace {
         scenario_id: script.id,
         steps,
-        passed,
+        passed: summary.passed,
         capture_labels,
-        stop_requested,
+        stop_requested: summary.stop_requested,
+    }
+}
+
+/// The host-side record of one outcome.
+fn step_trace(index: usize, step: &ScenarioStep, outcome: StepOutcome<'_>) -> StepTrace {
+    let description = match (*step, outcome) {
+        (_, StepOutcome::Stopped) => format!("{step:?}"),
+        (ScenarioStep::Event(event), _) => format!("event {event:?}"),
+        (ScenarioStep::Advance { frames }, _) => format!("advance frames={frames}"),
+        (ScenarioStep::ExpectText { source, .. }, _) => format!("expect_text source={source}"),
+        (ScenarioStep::ExpectStatus { source, .. }, _) => format!("expect_status source={source}"),
+        (ScenarioStep::ExpectNumber { source, .. }, _) => format!("expect_number source={source}"),
+        (ScenarioStep::Capture { label }, _) => format!("capture {label}"),
+    };
+    let expected = match (*step, outcome) {
+        (_, StepOutcome::Stopped) => None,
+        (ScenarioStep::ExpectText { value, .. }, _) => Some(value.to_string()),
+        (ScenarioStep::ExpectStatus { value, .. }, _) => Some(value.to_string()),
+        (ScenarioStep::ExpectNumber { value, .. }, _) => Some(value.to_string()),
+        _ => None,
+    };
+    let observed = match outcome {
+        StepOutcome::Queued(false) => Some("dropped: FrameEvents queue is full".to_string()),
+        StepOutcome::Advanced {
+            ran,
+            complete: false,
+        } => Some(format!("{STOPPED} after {ran} frames")),
+        StepOutcome::Text { observed, .. } => observed.map(str::to_string),
+        StepOutcome::Status { observed, .. } => observed.map(|value| value.to_string()),
+        StepOutcome::Number { observed, .. } => observed.map(|value| value.to_string()),
+        StepOutcome::Stopped => Some(STOPPED.to_string()),
+        StepOutcome::Queued(true) | StepOutcome::Advanced { .. } | StepOutcome::Captured => None,
+    };
+    StepTrace {
+        index,
+        description,
+        expected,
+        observed,
+        passed: outcome.passed(),
     }
 }
 

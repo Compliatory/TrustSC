@@ -275,13 +275,22 @@ pub enum InputEvent {
 /// the newest event, counts it (saturating) and marks the batch as overflowed. A pointer `Move`
 /// following a queued `Move` replaces it. A dropped surface focus `Leave` is still remembered and
 /// applied after the accepted events: a field must not stay focused behind the operator's back.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct InputQueue {
     events: Vec<InputEvent>,
     capacity: usize,
     dropped: u32,
     overflowed: bool,
     surface_left: bool,
+}
+
+/// By hand: a derived clone would drop the reserved capacity and allocate on a later push.
+impl Clone for InputQueue {
+    fn clone(&self) -> Self {
+        let mut events = Vec::with_capacity(self.capacity);
+        events.extend_from_slice(&self.events);
+        Self { events, ..*self }
+    }
 }
 
 impl InputQueue {
@@ -298,6 +307,15 @@ impl InputQueue {
             dropped: 0,
             overflowed: false,
             surface_left: false,
+        }
+    }
+
+    /// A queue that has already counted `dropped` drops, to test the counter's saturation.
+    #[cfg(feature = "test-support")]
+    pub fn with_dropped_events(capacity: usize, dropped: u32) -> Self {
+        Self {
+            dropped,
+            ..Self::with_capacity(capacity)
         }
     }
 
@@ -538,7 +556,7 @@ fn text_inputs(
 
 /// Interaction state of one screen: pointer position, pending press, the single focus slot and
 /// the caret. Presentation state; the application's `TextInputModel` stays authoritative.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct InputResolver {
     pointer: Option<(i32, i32)>,
     latch: PressLatch<'static>,
@@ -554,16 +572,27 @@ pub struct InputResolver {
     critical_sequence: u64,
 }
 
+/// By hand: a derived clone would drop the reserved capacity and allocate on a later edit.
+impl Clone for InputResolver {
+    fn clone(&self) -> Self {
+        let mut pending = Vec::with_capacity(self.pending.capacity());
+        pending.extend_from_slice(&self.pending);
+        Self { pending, ..*self }
+    }
+}
+
 impl InputResolver {
-    pub fn new() -> Self {
+    /// A resolver for `screen`, the one later given to [`resolve`](Self::resolve): its storage is
+    /// reserved for that screen's text inputs, whatever the queue capacity.
+    pub fn new(screen: &'static CompiledScreenPackage) -> Self {
         Self {
             pointer: None,
             latch: PressLatch::new(),
             focused: None,
             caret: 0,
             text_length: 0,
-            // One entry per edited source: a default batch cannot edit more.
-            pending: Vec::with_capacity(DEFAULT_FRAME_EVENT_CAPACITY),
+            // At most one entry per source, and every source is a text input of the screen.
+            pending: Vec::with_capacity(text_inputs(screen).count()),
             critical_sequence: 0,
         }
     }
@@ -876,11 +905,20 @@ impl InputResolver {
 /// The bounded event queue. Capacity is allocated once at construction and never grows; pushing
 /// into a full queue drops the incoming event and increments a saturating counter that the
 /// diagnostics surface, so a dropped burst is evidence rather than a mystery.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct FrameEvents {
     events: Vec<WidgetEvent>,
     capacity: usize,
     dropped: u32,
+}
+
+/// By hand: a derived clone would drop the reserved capacity and allocate on a later push.
+impl Clone for FrameEvents {
+    fn clone(&self) -> Self {
+        let mut events = Vec::with_capacity(self.capacity);
+        events.extend_from_slice(&self.events);
+        Self { events, ..*self }
+    }
 }
 
 impl FrameEvents {
@@ -894,6 +932,15 @@ impl FrameEvents {
             events: Vec::with_capacity(capacity),
             capacity,
             dropped: 0,
+        }
+    }
+
+    /// A queue that has already counted `dropped` drops, to test the counter's saturation.
+    #[cfg(feature = "test-support")]
+    pub fn with_dropped_events(capacity: usize, dropped: u32) -> Self {
+        Self {
+            dropped,
+            ..Self::with_capacity(capacity)
         }
     }
 
@@ -1914,7 +1961,7 @@ mod tests {
         fn new(screen: &'static CompiledScreenPackage) -> Self {
             Self {
                 screen,
-                resolver: InputResolver::new(),
+                resolver: InputResolver::new(screen),
                 queue: InputQueue::new(),
                 content: 0,
             }
