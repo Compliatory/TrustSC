@@ -117,6 +117,8 @@ A screen's text is checked and approved in every locale the standard font packag
 has reviewed their on-screen strings or their manual prose, and they are not approved for clinical
 use. A package approval for them records which bytes are drawn, not that the wording is right.
 Replace them with reviewed wording, or remove the locales, before an operator can see them.
+The [review sheets](../verification/locale-review/README.md) record a native-reader review; none has
+taken place.
 
 Approved text must lie inside the recipe's `[[charset]]`, be in Normalization Form C and hold no
 combining mark; see [ADR-004](../adr/ADR-004-unicode-localization-and-fallback-policy.md).

@@ -9,6 +9,10 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Added
 
+- [Review sheets](docs/verification/locale-review/README.md) for a native-reader review of the
+  `vi-VN` and `ru-RU` strings, with a test that fails when a sheet and its sources differ (#184).
+  No review has taken place: both locales remain unreviewed placeholders, not approved for clinical
+  use.
 - `examples/endoscope_monitor`, TrustSC's equivalent of the MduX endoscope monitor screen, and the
   [comparison of the two projects' evidence](docs/parity/evidence-comparison.md) (#183). Its
   `--verify-ui` run fails (#189, #190, #191).
