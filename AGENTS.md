@@ -16,6 +16,22 @@ byte-verified, committed evidence artifacts.
 It is a sibling of — not part of — the C++ projects under `Projets_MduX/` (`MduX`, `SpecLab`,
 `mddlog`); nothing in their documentation applies here.
 
+## Alignment with MduX and MedUI
+
+TrustSC and MduX advance together: what is used with one must be usable with the other
+([ADR-032](docs/adr/ADR-032-alignment-with-medui-and-mdux.md)).
+
+- MedUI is authoritative.
+- Where MedUI is silent, MduX is the reference.
+- A defect of MduX is fixed in MduX, not reproduced here.
+
+Before proposing a rule, extension, stricter refusal, format or API, check it against both. Flag a
+new divergence in the pull request that creates it: classify it in
+[`scripts/interop/expected.json`](scripts/interop/expected.json)
+([how](docs/parity/interoperability-audit.md#the-ci-job)); if no probe observes it, record it in
+the [audit](docs/parity/interoperability-audit.md). The pinned commits are in
+[`scripts/interop/pins.toml`](scripts/interop/pins.toml).
+
 ## Trust zones (read this before adding any dependency)
 
 The workspace splits into three zones ([ADR-005](docs/adr/ADR-005-pure-rust-project-boundary-and-dependency-policy.md),
