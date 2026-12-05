@@ -9,6 +9,9 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Added
 
+- A [review of the Proposed ADR-025 to ADR-031](docs/governance/proposed-adr-review-025-031.md) to
+  prepare the maintainer's decision (#185). No decision has been taken: all seven stay Proposed.
+  ADR-027 gains a factual amendment.
 - [Review sheets](docs/verification/locale-review/README.md) for a native-reader review of the
   `vi-VN` and `ru-RU` strings, with a test that fails when a sheet and its sources differ (#184).
   No review has taken place: both locales remain unreviewed placeholders, not approved for clinical

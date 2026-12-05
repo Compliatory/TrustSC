@@ -38,6 +38,9 @@ adapter/tools boundary, or alter a compile-time-only contract.
 | [ADR-030](ADR-030-script-support-and-locale-approval.md) | Script support and locale approval | Proposed. Shaping stays on the host; own shaper versus reviewed crate is left to the maintainer; script tiers, what stays refused and what approving a locale requires; amends ADR-004. |
 | [ADR-031](ADR-031-audit-trail-ownership-and-bounds.md) | Audit trail ownership, export and bounds | Proposed. The toolkit records and the host persists, through a sink called once per event; the in-memory trail is bounded, drops the newest event and counts it. |
 
+A [review of ADR-025 to ADR-031](../governance/proposed-adr-review-025-031.md) prepares the
+maintainer's decision; it decides nothing.
+
 See also [`docs/governance/soup-register.toml`](../governance/soup-register.toml) for the
 third-party dependency register these ADRs reference, and
 [`docs/regulatory-compliance.md`](../regulatory-compliance.md) for how this ADR trail fits into
