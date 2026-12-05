@@ -14,6 +14,11 @@ def diverges(section, probe, result, results):
         return result["mdux"] != result["trustsc"]
     if section == "cli" and "mdux" in result:
         return result["mdux"] != result["trustsc"]
+    if section == "reference":
+        if probe == "rectangles":
+            return bool(result["differing"])
+        if probe in ("node order", "golden references"):
+            return result["mdux"] != result["trustsc"]
     if section == "layout":
         return bool(result.get("differing rectangles", True)) or not result.get("same order")
     if section == "contract":

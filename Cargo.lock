@@ -1346,6 +1346,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "reference_screen"
+version = "0.8.0"
+dependencies = [
+ "trustsc",
+ "trustsc-build",
+ "trustsc-ui-verify",
+ "trustsc-vulkan-winit",
+]
+
+[[package]]
 name = "roxmltree"
 version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

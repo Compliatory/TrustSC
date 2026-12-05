@@ -31,6 +31,7 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 from probes import PROBES  # noqa: E402
 import record  # noqa: E402
+import reference  # noqa: E402
 
 TRUSTSC = HERE.parent.parent
 MDUX_TOOLS = ["mdux-medui-check", "mdux-meduic", "mdux-textbake", "mdux-imagebake", "mdux-mlbake",
@@ -221,6 +222,25 @@ class Run:
                 "differing rectangles": {k: {"mdux": theirs.get(k), "trustsc": ours.get(k)}
                                          for k in sorted(set(theirs) | set(ours))
                                          if theirs.get(k) != ours.get(k)}}}
+
+    # -- the common reference screen: one source, compiled by both, geometry compared ------------
+
+    def reference(self):
+        root = self.scratch("ref/root")
+        tracked = [*self.tracked(self.mdux, "generated/shader/**/*"),
+                   self.mdux / "medui-conformance.toml"]
+        results = {}
+        for name, argv, output in reference.prepare(self.mdux, tracked, root):
+            results[f"mdux bake {name}"] = self.outcome(
+                [self.mtool(argv[0]), *argv[1:]], root, [output])
+        if any(r["exit"] for r in results.values()):
+            return results
+        code, out, err = self.exec(
+            [self.ttool("trustsc-medui-check"), "--dump-ir", reference.SOURCE], TRUSTSC)
+        if code:
+            raise ProbeError(f"TrustSC does not compile the reference screen: "
+                             f"{self.first_line(out, err)}")
+        return {**results, **reference.geometry(root, json.loads(out))}
 
     # -- recipes: each project's own files given to the other's tool ----------------------------
 
@@ -524,7 +544,7 @@ def observe(args):
     with tempfile.TemporaryDirectory(prefix="interop-") as tmp:
         run = Run(args, Path(tmp).resolve())
         return {"medui": run.medui_matrix(), "compiled": run.compiled(), "layout": run.layout(),
-                "recipes": run.recipes(), "assets": run.assets(), "artifacts": run.artifacts(),
+                "reference": run.reference(), "recipes": run.recipes(), "assets": run.assets(), "artifacts": run.artifacts(),
                 "cli": run.cli(), "contract": run.contract()}
 
 

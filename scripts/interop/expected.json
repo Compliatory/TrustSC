@@ -66,6 +66,15 @@
     "says": "<trustsc>/generated/screens/NeuroSense500/package.json: error: [SCP003] the package carries a member 'approvedFontPackages' the compiled-screen format does not define fix: the format is fixed by ADR-012; a member that is not in it means the"
    }
   },
+  "TrustSC screen ReferenceScreen in mdux-screenemit": {
+   "issues": [
+    218
+   ],
+   "result": {
+    "exit": 1,
+    "says": "<trustsc>/generated/screens/ReferenceScreen/package.json: error: [SCP003] the package carries a member 'approvedFontPackages' the compiled-screen format does not define fix: the format is fixed by ADR-012; a member that is not in it means t"
+   }
+  },
   "top-level keys of committed documents": {
    "issues": [
     218
@@ -3387,6 +3396,19 @@
     }
    }
   },
+  "trustsc/docs/parity/reference-screen/ReferenceScreen.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
   "trustsc/examples/class_c_monitor/neurosense.medui": {
    "issues": [],
    "result": {
@@ -3709,6 +3731,16 @@
     "tool": "mdux-meduic"
    }
   },
+  "trustsc tools/trustsc-screen-baker/fixtures/reference-screen.toml": {
+   "issues": [
+    216
+   ],
+   "result": {
+    "exit": 1,
+    "says": "<trustsc>/tools/trustsc-screen-baker/fixtures/reference-screen.toml: error: [MEDUI-E002] recipe has no [package] table fix: add a [package] table with 'id' and 'source' keys",
+    "tool": "mdux-meduic"
+   }
+  },
   "trustsc tools/trustsc-shader-baker/fixtures/text-shaders.toml": {
    "issues": [
     216
@@ -3717,6 +3749,207 @@
     "exit": 1,
     "says": "<trustsc>/tools/trustsc-shader-baker/fixtures/text-shaders.toml:3: error: [SHB001] arrays of tables are outside this TOML subset fix: See tools/shader/ShaderBake.cppm for the recipe format.",
     "tool": "mdux-shaderbake"
+   }
+  }
+ },
+ "reference": {
+  "equals expected/layout.json": {
+   "issues": [],
+   "result": {
+    "mdux": true,
+    "trustsc": true
+   }
+  },
+  "golden references": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "critical-action": {
+      "bounds": [
+       8,
+       304,
+       240,
+       56
+      ],
+      "colorToken": "Theme.Colors.Fault",
+      "cvChecks": [
+       "Bounds",
+       "ColorHash"
+      ],
+      "textKey": "STR-NS-FAULT"
+     },
+     "index-value": {
+      "bounds": [
+       8,
+       72,
+       944,
+       96
+      ],
+      "colorToken": "Theme.Colors.ScoreDigits",
+      "cvChecks": [
+       "Bounds",
+       "ColorHash"
+      ],
+      "textKey": null
+     }
+    },
+    "trustsc": {
+     "critical-action": {
+      "bounds": [
+       8,
+       304,
+       240,
+       56
+      ],
+      "colorToken": "Theme.Colors.Fault",
+      "cvChecks": [
+       "Bounds",
+       "ColorHash"
+      ],
+      "textKey": "STR-NS-FAULT"
+     },
+     "index-value": {
+      "bounds": [
+       8,
+       72,
+       944,
+       96
+      ],
+      "colorToken": "Theme.Colors.ScoreDigits",
+      "cvChecks": [
+       "Bounds",
+       "ColorHash"
+      ],
+      "textKey": null
+     }
+    }
+   }
+  },
+  "mdux bake font": {
+   "issues": [],
+   "result": {
+    "exit": 0,
+    "outputs": {
+     "atlas.bin": "d7dc2bb8e9a49bf1fd57c14277fa1380e2d8fe8fa6b0342039b009078446beee",
+     "package.json": "aed367cc5bf9aab33d25d98c000c705dd8dee2244c7f29b560f1d84c5816b285",
+     "report.json": "c84c6ff2df9c221a85be8e23d3fc29edb85adc01eef972de2c2bc88f7cd7c935"
+    },
+    "says": "mdux-textbake: OK (baked reference-font: 0 run(s), 131072 sidecar bytes)"
+   }
+  },
+  "mdux bake image": {
+   "issues": [],
+   "result": {
+    "exit": 0,
+    "outputs": {
+     "package.json": "fe913f249363f90493d2e8ef462c43282f7f6987cf82a685352f892e22eacdc2",
+     "pixels.rgba": "9577ea7acc512abe7144ba8487c2d6c2be689eac45d2471aba1caed60c719c89",
+     "report.json": "f10e5bfadc80aea261c1d9ad3e7db4b1f27d809176217e261fc25947ba438250"
+    },
+    "says": "mdux-imagebake: OK (baked LOGO-ACME: 144x48, 27648 bytes)"
+   }
+  },
+  "mdux bake screen": {
+   "issues": [],
+   "result": {
+    "exit": 0,
+    "outputs": {
+     "goldens.json": "f1e3bcece5cb77217e285aac26f1947570d530f2ba3973f52408adba940fbce8",
+     "package.json": "194b344556865dc980ba3d52461c53831d3f991683f1171b71c1620b0023076a",
+     "report.json": "cbe2f850e4a6e7bb4accdef3bcff208d809cc80fee82e0e5b1aa29cc8af10acc"
+    },
+    "says": "mdux-meduic: OK (compiled reference-screen: 11 nodes, 2 golden references)"
+   }
+  },
+  "mdux bake text en-us": {
+   "issues": [],
+   "result": {
+    "exit": 0,
+    "outputs": {
+     "package.json": "f70059eac7a0a91f5f7de82af2d644e0388b952b790e1342413c46c533a2743e",
+     "report.json": "5727c46be167527f58ef9bc22df5816fb3f1b3f8abbb7032840871dc2c1678fb",
+     "runs.bin": "75cd6ead1d4504ff0279475a40328bed15712534e191110d1457d6aa9ae65a0a"
+    },
+    "says": "mdux-textbake: OK (baked reference-en-us: 6 run(s), 444 sidecar bytes)"
+   }
+  },
+  "mdux bake text fr-fr": {
+   "issues": [],
+   "result": {
+    "exit": 0,
+    "outputs": {
+     "package.json": "4a976ecc06984a5353b775d98bf4042da876bc90d272564f061de5afc4ead4de",
+     "report.json": "11275235d0d84c73520030c4f6387a42ab1b48b2ed823a460b4ebcc604f5240a",
+     "runs.bin": "c7eb6cd88540a027e1b7fe3a15c8bca3c91f22d0703694855715825065bfbc8e"
+    },
+    "says": "mdux-textbake: OK (baked reference-fr-fr: 6 run(s), 468 sidecar bytes)"
+   }
+  },
+  "mdux bake text ru-ru": {
+   "issues": [],
+   "result": {
+    "exit": 0,
+    "outputs": {
+     "package.json": "753c5480ae6473c11b3b7a8dd8edcecc555477965207b5185d83dfb8fd6ed7b5",
+     "report.json": "0cf1fb2685b3bf498f1692d62c36b2ef6059bc5346379944ab4d02e71ce5e0f1",
+     "runs.bin": "2b0f2cb7cd601c324fa0ff1f8c58c81ca97881a4402ad94aba12b0f65c8b268f"
+    },
+    "says": "mdux-textbake: OK (baked reference-ru-ru: 6 run(s), 438 sidecar bytes)"
+   }
+  },
+  "mdux bake text vi-vn": {
+   "issues": [],
+   "result": {
+    "exit": 0,
+    "outputs": {
+     "package.json": "965ddad6caa45cdd456d51114c0e3feb8145a9e37a20a7639681fa40a5668bed",
+     "report.json": "292ec9785bd2a78d121fbceb5e7598103020a92ea7f72ab00d02248cd3e9fbcb",
+     "runs.bin": "f9a07343cd8183ab686fac560661706ae2ea61a86396bec4a47d979309b44adc"
+    },
+    "says": "mdux-textbake: OK (baked reference-vi-vn: 6 run(s), 444 sidecar bytes)"
+   }
+  },
+  "node order": {
+   "issues": [
+    231
+   ],
+   "result": {
+    "mdux": [
+     "topbar-background",
+     "screen-title",
+     "wall-clock",
+     "monitor-status",
+     "brand-mark",
+     "index-value",
+     "patient-bar-background",
+     "patient-caption",
+     "patient-id",
+     "acknowledge",
+     "critical-action"
+    ],
+    "trustsc": [
+     "topbar-background",
+     "patient-bar-background",
+     "screen-title",
+     "wall-clock",
+     "monitor-status",
+     "brand-mark",
+     "index-value",
+     "patient-caption",
+     "patient-id",
+     "acknowledge",
+     "critical-action"
+    ]
+   }
+  },
+  "rectangles": {
+   "issues": [],
+   "result": {
+    "differing": {},
+    "nodes": {
+     "mdux": 11,
+     "trustsc": 11
+    }
    }
   }
  }

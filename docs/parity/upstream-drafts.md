@@ -72,7 +72,8 @@ Each item asks for a rule and conformance cases, so that both implementations ca
 | U14 | Bake recipes, source asset formats, compiled packages, reports, scenarios | mutually unreadable | decide which are contract and publish schemas |
 | U15 | Product character sets and numeric templates | MduX recipe tables, TrustSC built-ins | state how a product declares them |
 | U16 | Extent equality and tint composition on buttons | MduX maps to R01/R03, TrustSC does not map extent equality | cases that decide applicability |
-| U17 | A common reference screen with its resources | each project has its own | host it in MedUI (step 3) |
+| U17 | A common reference screen with its resources | each project has its own | host it in MedUI (step 3): [proposal](reference-screen/README.md) |
+| U18 | Compiled node order of container backgrounds | MduX in place, TrustSC first | state it |
 
 Existing upstream items that overlap: Compliatory/MedUI#31 (themes), #32 (containers), #33 (local
 extensions in the manifest).

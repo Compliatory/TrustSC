@@ -9,6 +9,10 @@ screen; TrustSC derives none for the equivalent, because none of its checks on t
 a shared rule. The comparison below is therefore between the projects' check results, not between
 envelope rows, and #183 stays open.
 
+**Note on a common screen ([#227](https://github.com/Compliatory/TrustSC/issues/227)).** One source
+both projects compile now exists: [reference-screen](reference-screen/README.md). It still yields no
+comparable row.
+
 **Note of 2026-12-05 ([#188](https://github.com/Compliatory/TrustSC/issues/188)).** TrustSC now
 refuses `@safety_critical` on a `Label` with `MEDUI-E070`, as MduX does, so the annotated variant
 below no longer compiles. The 4 rows it derived are a record of the commit named there, not of

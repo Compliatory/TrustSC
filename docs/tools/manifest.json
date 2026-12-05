@@ -251,6 +251,10 @@
         {
           "recipe": "tools/trustsc-screen-baker/fixtures/endoscope-monitor.toml",
           "directory": "generated/screens/EndoscopeMonitor"
+        },
+        {
+          "recipe": "tools/trustsc-screen-baker/fixtures/reference-screen.toml",
+          "directory": "generated/screens/ReferenceScreen"
         }
       ]
     },
