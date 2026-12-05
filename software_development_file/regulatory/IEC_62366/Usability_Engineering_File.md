@@ -46,6 +46,14 @@ a deterministic, build-time-only UI description language. `examples/hello_world/
 is a minimal worked specification; `examples/class_c_monitor` is a fuller one (NeuroSense 500,
 1920×1080, 156 lines, 6 golden references).
 
+**Keyboard operation (decided 2026-12-05, not implemented).** Some target devices have a keyboard
+and others do not: operating buttons by keyboard is required, and nothing may depend on a keyboard
+being present
+([ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md), amendment of
+2026-12-05). Today no button can be operated by keyboard;
+[#197](https://github.com/Compliatory/TrustSC/issues/197) is to implement it. Touch events are not
+handled.
+
 ## 4. User interface evaluation plan
 
 > `IEC 62366-1:2015 §5.4 User interface evaluation plan`

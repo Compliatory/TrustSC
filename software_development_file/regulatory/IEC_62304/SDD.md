@@ -135,7 +135,8 @@ Proposed). For each critical action the integrator defines and verifies:
 - how quickly it must happen;
 - what an orderly stop is.
 
-TrustSC answers none of these. No button can be activated without a pointer
+TrustSC answers none of these. Operating buttons by keyboard is required, and nothing may depend on
+a keyboard being present (same amendment); it is **not implemented**
 ([#197](https://github.com/Compliatory/TrustSC/issues/197)). TrustSC records a
 `Runtime` audit event, hands it to the host's sink if one is registered
 (`App::with_audit_sink`, [ADR-031](../../../docs/adr/ADR-031-audit-trail-ownership-and-bounds.md))

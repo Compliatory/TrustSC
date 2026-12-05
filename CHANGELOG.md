@@ -13,7 +13,8 @@ that owns the work, because it carries the reasoning and this file carries the o
   [review](docs/governance/proposed-adr-review-025-031.md): ADR-028 and ADR-031 are Accepted and
   ADR-030 is Accepted as direction only (no shaper chosen, nothing implemented, no locale approved).
   ADR-025, 026, 027 and 029 are amended and stay Proposed. The halt policy is an integrator
-  obligation, recorded in the SDD and the risk file. `TRUSTSC-X008` is to cover every
+  obligation, recorded in the SDD and the risk file. Keyboard operation of buttons is required, and
+  nothing may depend on a keyboard being present (not implemented, #197). `TRUSTSC-X008` is to cover every
   `CriticalButton` (#196, not yet implemented). Component inventory gaps now name open issues
   (#197 to #204).
 - [Review sheets](docs/verification/locale-review/README.md) for a native-reader review of the

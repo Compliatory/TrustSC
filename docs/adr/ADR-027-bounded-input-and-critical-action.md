@@ -398,7 +398,7 @@ registered input closure may ignore a halt (the one in `examples/endoscope_monit
 
 Read from the code; none was tried on a real window, keyboard or touchscreen.
 
-- **No control can be operated by keyboard.** `KeyCode` has no activation key. Keys move focus
+- **No button can be operated by keyboard.** `KeyCode` has no activation key. Keys move focus
   between text inputs and edit them.
 - **Touch is not handled.** The adapter handles no `WindowEvent::Touch`; where the platform reports
   touch only that way, a touchscreen does nothing.
@@ -416,10 +416,20 @@ Read from the code; none was tried on a real window, keyboard or touchscreen.
 The comment on `resolve_press` that still described every panel as listed first is corrected with
 this amendment.
 
+### Keyboard operation is required (decided 2026-12-05)
+
+Some target devices have a keyboard and others do not. Therefore:
+
+- **operating buttons by keyboard is required**;
+- **nothing may depend on a keyboard being present:** every function stays operable without one.
+
+**Not implemented.** The limits above are those of the software.
+[#197](https://github.com/Compliatory/TrustSC/issues/197) is to implement it; the focus order and
+the activation key are not defined by this amendment. The decision does not say whether touch is
+supported.
+
 ### Left open
 
-- Operation without a pointer: required, or out of scope with a usability argument
-  ([#197](https://github.com/Compliatory/TrustSC/issues/197)).
 - Refusal of pointer input on an unsupported geometry: keep it, letterbox, or add a visible
   indication or an event to the host.
 - Suppressed critical presses: leave them unrecorded, or record them.

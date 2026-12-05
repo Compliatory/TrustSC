@@ -134,7 +134,9 @@ the device; which software executes it; how its execution and failure are audite
 quickly it must happen; and what an orderly stop is. The startup refusal of a `TriggerHalt` screen
 without an input closure does not show that the closure acts on it. No control can be operated by
 keyboard, touch events are not handled, and a window of another aspect ratio refuses all pointer
-input with a message on stderr only: none of these is controlled in software, and a device has to
+input with a message on stderr only: none of these is controlled in software today. Keyboard
+operation of buttons is required, without anything depending on a keyboard being present, but is not
+implemented ([#197](https://github.com/Compliatory/TrustSC/issues/197)). A device has to
 provide the means to halt and a fixed window geometry, or another control. Severity, probability and
 acceptability are the manufacturer's to estimate. See
 `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.

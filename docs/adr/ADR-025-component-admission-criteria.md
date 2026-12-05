@@ -202,8 +202,14 @@ name each component has not been re-audited.
   by the renderer's constructors only. No component records AC-03 as `met` (#198).
 - AC-12 asks for requirements and hazards before admission. It is `unmet` for every component, which
   is consistent with their `provisional` status (#204).
-- **Open (AC-06):** whether operation without a pointer is required or out of scope for the intended
-  devices (#197).
+- AC-06 asks that an actionable component can be operated without a pointer. No button can be
+  today. See the decision below.
+
+**Keyboard operation (decided 2026-12-05).** Some target devices have a keyboard and others do not.
+Operating buttons by keyboard is therefore **required**, so AC-06 stays as written, and nothing may
+depend on a keyboard being present. **Not implemented:** it is to be delivered by
+[#197](https://github.com/Compliatory/TrustSC/issues/197); until then the AC-06 entries stay
+`partial`.
 
 ## Alternatives considered
 
