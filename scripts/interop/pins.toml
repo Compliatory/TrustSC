@@ -2,7 +2,7 @@
 # TrustSC itself is the checkout the script runs from. Bump these only together with expected.json.
 
 [mdux]
-repository = "https://github.com/ambroise-leclerc/MduX"
+repository = "https://github.com/Compliatory/MduX"
 commit = "83eab2d9e6e5626419f651c582b08140284b519b"
 
 [medui]
@@ -10,6 +10,9 @@ repository = "https://github.com/Compliatory/MedUI"
 commit = "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb"
 
 [toolchain]
-# What MduX was built with for the record; its own CI pins the same compiler and CMake 4.3.6.
-mdux_compiler = "g++ 16.1.0"
-mdux_cmake = "4.2.3"
+# What .github/workflows/interop.yml builds with; a test checks that the workflow names these.
+# MduX's own CI pins the same compiler image tag and CMake release.
+image = "gcc:16.1.0@sha256:d8dec2859f964120119abd1380563247bf02c5d64f5bcdea496dbace1f48c6f0"
+cmake_version = "4.3.6"
+cmake_sha256 = "fba967b44c7b40f155f9492dacb5477aab8333699986e1e07a7d90803aba7219"
+rust = "1.96.0"

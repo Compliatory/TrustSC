@@ -399,3 +399,100 @@ risk_controls = [
     "Keep the version pinned in package-lock.json (committed) and review updates through normal dependency governance, same as Cargo.lock.",
     "`npm run build` is deterministic (tsc -p tsconfig.json plus two plain file copies); the committed dist/ output must match a fresh build, checked by review rather than CI for this wave.",
 ]
+
+[[entries]]
+component_id = "ci-gcc-16.1.0"
+name = "gcc (container image)"
+version = "16.1.0"
+classification = "SOUP"
+supplier = "Docker Official Images / GNU Project"
+repository = "https://gcc.gnu.org/"
+license = "GPL-3.0-or-later WITH GCC-exception-3.1"
+usage = "Compiles the MduX reference host tools; the image (Debian-based) is the environment of the comparison job."
+integration_path = ".github/workflows/interop.yml (CI tool, not a Cargo dependency)"
+pinned_by = [".github/workflows/interop.yml", "scripts/interop/pins.toml"]
+runtime_deployment = false
+yocto_target_dependency = false
+support_model = "Community-maintained; no medical-device qualification or vendor support agreement."
+boundary_rationale = "Used only by the interoperability comparison in CI, which builds the MduX reference tools and reads their answers. Nothing it produces is shipped or committed as device evidence."
+risk_controls = [
+    "Image pinned by tag and digest.",
+    "A change of compiler is a pin update that must leave the comparison record explained.",
+]
+
+[[entries]]
+component_id = "ci-cmake-4.3.6"
+name = "CMake"
+version = "4.3.6"
+classification = "SOUP"
+supplier = "Kitware"
+repository = "https://github.com/Kitware/CMake"
+license = "BSD-3-Clause"
+usage = "Configures and drives the build of the MduX reference host tools."
+integration_path = ".github/workflows/interop.yml (CI tool, not a Cargo dependency)"
+pinned_by = [".github/workflows/interop.yml", "scripts/interop/pins.toml"]
+runtime_deployment = false
+yocto_target_dependency = false
+support_model = "Kitware-maintained; no medical-device qualification or vendor support agreement."
+boundary_rationale = "Used only by the interoperability comparison in CI, which builds the MduX reference tools and reads their answers. Nothing it produces is shipped or committed as device evidence."
+risk_controls = [
+    "Release archive verified against its SHA-256 before extraction.",
+]
+
+[[entries]]
+component_id = "ci-debian-ninja-build"
+name = "ninja-build"
+version = "distribution package of the pinned image"
+classification = "SOUP"
+supplier = "Debian / Ninja maintainers"
+repository = "https://github.com/ninja-build/ninja"
+license = "Apache-2.0"
+usage = "Runs the MduX build."
+integration_path = ".github/workflows/interop.yml (CI tool, not a Cargo dependency)"
+pinned_by = [".github/workflows/interop.yml"]
+runtime_deployment = false
+yocto_target_dependency = false
+support_model = "Distribution-maintained; no medical-device qualification or vendor support agreement."
+boundary_rationale = "Used only by the interoperability comparison in CI, which builds the MduX reference tools and reads their answers. Nothing it produces is shipped or committed as device evidence."
+risk_controls = [
+    "Installed from the distribution of the digest-pinned image; the package version itself is not pinned.",
+]
+
+[[entries]]
+component_id = "ci-debian-libvulkan-dev"
+name = "libvulkan-dev"
+version = "distribution package of the pinned image"
+classification = "SOUP"
+supplier = "Debian / Khronos"
+repository = "https://github.com/KhronosGroup/Vulkan-Loader"
+license = "Apache-2.0"
+usage = "Satisfies MduX's Vulkan requirement at configure and link time; no device is used."
+integration_path = ".github/workflows/interop.yml (CI tool, not a Cargo dependency)"
+pinned_by = [".github/workflows/interop.yml"]
+runtime_deployment = false
+yocto_target_dependency = false
+support_model = "Distribution-maintained; no medical-device qualification or vendor support agreement."
+boundary_rationale = "Used only by the interoperability comparison in CI, which builds the MduX reference tools and reads their answers. Nothing it produces is shipped or committed as device evidence."
+risk_controls = [
+    "Installed from the distribution of the digest-pinned image; the package version itself is not pinned.",
+]
+
+[[entries]]
+component_id = "ci-debian-python3"
+name = "CPython (with pkg-config)"
+version = "distribution package of the pinned image"
+classification = "SOUP"
+supplier = "Debian / Python Software Foundation"
+repository = "https://github.com/python/cpython"
+license = "PSF-2.0"
+usage = "Runs the comparison script and its tests (standard library only, 3.11 or later); pkg-config locates libraries."
+integration_path = ".github/workflows/interop.yml (CI tool, not a Cargo dependency)"
+pinned_by = [".github/workflows/interop.yml"]
+runtime_deployment = false
+yocto_target_dependency = false
+support_model = "Distribution-maintained; no medical-device qualification or vendor support agreement."
+boundary_rationale = "Used only by the interoperability comparison in CI, which builds the MduX reference tools and reads their answers. Nothing it produces is shipped or committed as device evidence."
+risk_controls = [
+    "Standard library only; run in isolated mode.",
+    "The package versions themselves are not pinned.",
+]
