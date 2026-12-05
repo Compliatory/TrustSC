@@ -24,6 +24,7 @@ members = [
     "examples/class_c_vulkansc_device",
     "examples/container_layout",
     "examples/endoscope_monitor",
+    "examples/reference_screen",
     "tools/trustsc-alloc-check",
     "tools/trustsc-conformance-support",
     "tools/trustsc-docs-lint",

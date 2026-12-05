@@ -35,6 +35,7 @@ otherwise.
 | 11 | Button and bound text rendering | differ visibly | MedUI | [#224](https://github.com/Compliatory/TrustSC/issues/224) |
 | 12 | Input: keyboard activation, repeat, edge delete | differ | MedUI (and MduX) | [#225](https://github.com/Compliatory/TrustSC/issues/225) |
 | 13 | Verification checks and evidence envelopes | not comparable | MedUI | [#226](https://github.com/Compliatory/TrustSC/issues/226), [#183](https://github.com/Compliatory/TrustSC/issues/183) |
+| 14 | Compiled node order of container backgrounds (found by step 3) | differs | MedUI (decision) | [#231](https://github.com/Compliatory/TrustSC/issues/231) |
 | M1 | `layout: Horizontal` (in the contract) | MduX refuses (`MEDUI-E016`) | MduX | [draft](upstream-drafts.md) |
 | M2 | Repeated layout line, unknown layout entry, missing padding | MduX accepts | MduX / MedUI | [draft](upstream-drafts.md) |
 | M3 | Identifier outside the contract's characters (`a.b`) | MduX accepts | MduX | [draft](upstream-drafts.md) |
@@ -245,5 +246,9 @@ visibly an agreement gets `null`, which fails until someone writes the issue num
 `develop` and MedUI `main` heads (`--any-commit`) with the same toolchain. It blocks nothing: the
 differences are in the job summary, and a head that needs another toolchain just fails there.
 
-Not yet covered: rendered frames and evidence envelopes (lavapipe), and step 3's common screen in
-place of the two equivalent ones.
+Step 3's [common reference screen](reference-screen/README.md) is the `reference` section of the
+record: the job bakes it with the MduX tools and compares rectangles, golden references and node
+order. It found one divergence this audit missed, the compiled node order
+([#231](https://github.com/Compliatory/TrustSC/issues/231)).
+
+Not covered by the job: rendered frames and evidence envelopes (lavapipe).
