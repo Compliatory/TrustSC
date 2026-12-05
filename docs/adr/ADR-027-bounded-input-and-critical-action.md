@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed; [amended 2026-12-05](#amendment-of-2026-12-05-185).
+Proposed; [amended 2026-12-05](#amendment-of-2026-12-05-185), and again for
+[keyboard operation](#amendment-on-keyboard-operation-197).
 
 §3 is implemented ([#82](https://github.com/Compliatory/TrustSC/issues/82)); §1, §2, §4, §5 and
 the windowed adapter's order of §7 are implemented
@@ -316,8 +317,9 @@ and in [the safety-monitor contract](../dsl/safety-monitor-contract.md).
 
 > Amendment of 2026-12-04 (#185), factual only; this record stays Proposed. Since #183 a committed
 > screen does declare `TriggerHalt`: `examples/endoscope_monitor`, whose closure returns `Continue`.
-> The "keyboard input still works" of §9 row 5 means focus movement and text editing only: no key
-> activates a `Button` or `CriticalButton`.
+> The "keyboard input still works" of §9 row 5 meant focus movement and text editing only: no key
+> activated a `Button` or `CriticalButton`. Since #197 keys do
+> ([below](#amendment-on-keyboard-operation-197)).
 
 **Open for domain review:** what a halt means for a device, who executes it, how its execution and
 failure are audited and persisted, how quickly it must happen, and what an orderly stop is. TrustSC
@@ -398,13 +400,13 @@ registered input closure may ignore a halt (the one in `examples/endoscope_monit
 
 Read from the code; none was tried on a real window, keyboard or touchscreen.
 
-- **No button can be operated by keyboard.** `KeyCode` has no activation key. Keys move focus
-  between text inputs and edit them.
+- **No button could be operated by keyboard** when this was written. Closed by #197
+  ([below](#amendment-on-keyboard-operation-197)).
 - **Touch is not handled.** The adapter handles no `WindowEvent::Touch`; where the platform reports
   touch only that way, a touchscreen does nothing.
 - **Pointer input can be lost altogether.** A window whose width and height ratios differ refuses all
-  pointer input (§3), reported on stderr only. With the first limit, no control, halt included, can
-  then be operated.
+  pointer input (§3), reported on stderr only. A device without a keyboard can then operate no
+  control, halt included.
 - **Text events are not as §1 says.** §1 calls a text event one scalar "that the platform has already
   composed". The adapter takes the characters of winit's `logical_key`, not of `KeyEvent::text`,
   which winit documents as holding the produced text, dead-key cases included. It also reads no Ctrl
@@ -423,10 +425,8 @@ Some target devices have a keyboard and others do not. Therefore:
 - **operating buttons by keyboard is required**;
 - **nothing may depend on a keyboard being present:** every function stays operable without one.
 
-**Not implemented.** The limits above are those of the software.
-[#197](https://github.com/Compliatory/TrustSC/issues/197) is to implement it; the focus order and
-the activation key are not defined by this amendment. The decision does not say whether touch is
-supported.
+This amendment defined neither the focus order nor the activation key; the next one does. The
+decision does not say whether touch is supported.
 
 ### Left open
 
@@ -435,6 +435,93 @@ supported.
 - Suppressed critical presses: leave them unrecorded, or record them.
 - Touch and modifier keys: declare touch unsupported and ignore modified characters, or implement
   them.
+
+## Amendment on keyboard operation (#197)
+
+This record stays Proposed. It implements the decision of 2026-12-05 above. Each choice that is a
+clinical or usability judgement was taken conservatively and is open to the maintainer and to domain
+review; none has been evaluated with users, and none was tried on a physical keyboard.
+
+### Focus order
+
+- One focus slot, shared by text inputs and buttons: the focus is on one control or on none.
+- The order is the compiled node order of every `Button`, `CriticalButton` and `TextInput` that the
+  pointer can reach, that is, has a point no later node covers (§4). It is computed once, when
+  `InputResolver` is built, and wraps. A fully covered control is in neither path; a partly covered
+  one is in both.
+- Nothing is focused at the start, so no control, critical or not, has an initial focus. Neither the
+  application nor a platform focus event can put the focus on a button. The first `FocusNext` takes
+  the first control of the order, which may be a critical one.
+- `FocusNext` (Tab) and `FocusPrev` (Shift+Tab) now stop on buttons, so moving between two text
+  inputs can take more presses than before.
+- Escape, any pointer press and surface focus loss leave a button. A pointer press never gives a
+  button the focus. A button's focus is presentation state: the application gets no event for it,
+  only `FocusChanged { source: None }` when a text input is left for it.
+
+### Activation
+
+- **Enter is the one activation key** (the platform event `Commit`). Space does not activate: it is
+  a character an operator types.
+- As for a pointer press (§5), Enter going down arms the focused button and Enter going up activates
+  it. The pointer's latch and the key's are separate: neither releases the other.
+- Both go through `resolve_press`, at a point of the button: same refusal of an untraced control,
+  same `WidgetEvent`, same `ActionTrace` sequence, same audit record before queueing (§8). The
+  startup refusal of a `TriggerHalt` screen without an input closure is unchanged.
+- The key press is cancelled by `FocusNext`, `FocusPrev`, Escape, any pointer press, pointer
+  `Cancel` (cursor leaving the window, resize, scale change), surface focus loss and queue overflow.
+  An overflowed batch activates nothing.
+- **A held key acts once.** The resolver ignores `Commit` going down again before it has come up,
+  and the adapter queues no auto-repeat of Enter. Enter held while the focus moves activates
+  nothing. A surface focus loss forgets the held key, since its release may never be reported; the
+  button's focus is lost with it.
+- The adapter ignores key events the platform synthesises on a window focus change, and Enter
+  pressed with Control, Alt or Super held.
+- With a text input focused, Enter commits the text and Space types; no button is reached. A held
+  Enter now commits once, not once per repeat.
+- The input path still allocates nothing after construction.
+
+### Focus indicator
+
+A focused button has two bands inside its face: a light one at the edge, a dark one within it, each
+3 authored pixels, or 2 where the label is close (`trustsc::focus_ring`). A side with less than
+4 pixels between label and edge has no band; at least the top and bottom, or the left and right,
+must have one. The bands never reach the label, whose approved colour pair and contrast are
+unchanged, and never leave the button, so they cover no neighbour. Frames with no focused button are
+drawn as before: the committed verification files did not change. **The Vulkan renderer refuses, at
+construction, a screen with a button that has no room for the bands** (windowed, `--verify-ui` and
+`--manual-capture`; not `--headless-smoke`, which builds no renderer). The compiler does not check
+this. The focused appearance is checked by one pixel test of the adapter, not by `--verify-ui`.
+Where a later node partly covers a button, it covers that part of the ring too.
+
+### Without a keyboard, and touch
+
+Nothing depends on a keyboard: no control needs a key, pointer behaviour is unchanged, and a screen
+never operated by keyboard never shows the ring. **Touch is not part of the decision and is not
+implemented**; the adapter handles no `WindowEvent::Touch`. Where pointer input is refused (§3), a
+keyboard, if present, still operates the controls.
+
+### Left open
+
+- Whether a critical button needs more than one Enter (a confirmation, a hold, another key).
+- Whether Space should activate too.
+- The audit record and `ActionTrace` do not say whether a key or the pointer activated.
+- A `CriticalButton` still has no pressed appearance; the focus ring is all it shows.
+- An application cannot choose the focus order, or place the focus.
+
+```json
+{
+  "justification_id": "JUS-020",
+  "standard": "IEC 62366-1",
+  "clause_ref": "IEC 62366-1:2015 §5.5 User interface design and implementation",
+  "rationale": "Keyboard operation starts with no focus, shows the focused control, activates on release of a single key that acts once however long it is held, and shares the pointer's resolution and trace. These are design measures against unintended activation; they are not evidence that the interface has been evaluated with users.",
+  "evidence_refs": [
+    "docs/adr/ADR-027-bounded-input-and-critical-action.md",
+    "crates/trustsc/src/input.rs",
+    "crates/trustsc/src/focus_ring.rs",
+    "software_development_file/regulatory/IEC_62366/Usability_Engineering_File.md"
+  ]
+}
+```
 
 ## References
 

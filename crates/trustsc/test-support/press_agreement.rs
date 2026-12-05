@@ -45,4 +45,17 @@ fn assert_presses_agree_with_paint(screen: &'static trustsc::CompiledScreenPacka
             );
         }
     }
+
+    // The keyboard reaches the same controls, in node order.
+    let controls = screen.nodes.iter().filter(|node| {
+        matches!(
+            node.kind,
+            CompiledNodeKind::Button(_)
+                | CompiledNodeKind::CriticalButton(_)
+                | CompiledNodeKind::TextInput(_)
+        )
+    });
+    assert!(trustsc::InputResolver::new(screen)
+        .focus_order()
+        .eq(controls.map(|node| node.id)));
 }

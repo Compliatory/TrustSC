@@ -52,6 +52,8 @@ that increases by one per critical activation of the run
 audit event, hands it to the sink registered with `App::with_audit_sink`
 ([ADR-031](../adr/ADR-031-audit-trail-ownership-and-bounds.md)) and executes nothing. An activation suppressed by a queue overflow yields none of this.
 
+- A keyboard activation (Tab to the button, Enter, on release) yields the same event, trace and
+  audit record as a pointer press (ADR-027, amendment on keyboard operation).
 - **`TriggerHalt` does not stop anything by itself.** The input closure registered with
   `App::with_input` returns `AppDirective::RequestStop` to end the presentation loop after the
   current update, or `AppDirective::Continue`.

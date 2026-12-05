@@ -542,6 +542,8 @@ struct InteractionState {
     /// Pointer position in authored coordinates; `None` until a move has been mapped.
     cursor: Option<(i32, i32)>,
     shift: bool,
+    /// Control, Alt or Super is held: Enter then is a shortcut, not an activation.
+    chord: bool,
     queue: InputQueue,
 }
 
@@ -551,6 +553,7 @@ impl InteractionState {
             mapping: None,
             cursor: None,
             shift: false,
+            chord: false,
             queue: InputQueue::new(),
         }
     }
@@ -633,13 +636,35 @@ impl InteractionState {
         });
     }
 
-    /// Translates one pressed key (ADR-027 §1).
+    /// Translates one keyboard event. A synthetic one, which the platform makes up for keys
+    /// already held when the window gains or loses focus, is ignored. Enter is queued going down
+    /// and coming up, never on auto-repeat; of every other key only the presses, repeats
+    /// included, are queued.
+    fn keyboard(&mut self, state: ElementState, logical_key: &Key, repeat: bool, synthetic: bool) {
+        if synthetic {
+            return;
+        }
+        if *logical_key == Key::Named(NamedKey::Enter) {
+            let kind = match state {
+                ElementState::Pressed if repeat || self.chord => return,
+                ElementState::Pressed => KeyKind::Down,
+                ElementState::Released => KeyKind::Up,
+            };
+            self.queue.push(InputEvent::Key {
+                kind,
+                code: KeyCode::Commit,
+            });
+        } else if state == ElementState::Pressed {
+            self.key_pressed(logical_key);
+        }
+    }
+
+    /// Translates one pressed key (ADR-027 §1), Enter apart.
     fn key_pressed(&mut self, logical_key: &Key) {
         let code = match logical_key {
             Key::Named(NamedKey::Tab) if self.shift => KeyCode::FocusPrev,
             Key::Named(NamedKey::Tab) => KeyCode::FocusNext,
             Key::Named(NamedKey::Escape) => KeyCode::Cancel,
-            Key::Named(NamedKey::Enter) => KeyCode::Commit,
             Key::Named(NamedKey::Backspace) => KeyCode::DeleteBack,
             Key::Named(NamedKey::Delete) => KeyCode::DeleteForward,
             Key::Named(NamedKey::ArrowLeft) => KeyCode::CaretLeft,
@@ -783,18 +808,26 @@ fn run_windowed(
                 WindowEvent::CursorLeft { .. } => interaction.cancel_pointer(),
                 WindowEvent::Focused(false) => interaction.window_focus_lost(),
                 WindowEvent::ModifiersChanged(modifiers) => {
-                    interaction.shift = modifiers.state().shift_key();
+                    let state = modifiers.state();
+                    interaction.shift = state.shift_key();
+                    interaction.chord =
+                        state.control_key() || state.alt_key() || state.super_key();
                 }
                 WindowEvent::MouseInput {
                     state,
                     button: MouseButton::Left,
                     ..
                 } => interaction.primary_button(state),
-                WindowEvent::KeyboardInput { event: key_event, .. }
-                    if key_event.state == ElementState::Pressed =>
-                {
-                    interaction.key_pressed(&key_event.logical_key);
-                }
+                WindowEvent::KeyboardInput {
+                    event: key_event,
+                    is_synthetic,
+                    ..
+                } => interaction.keyboard(
+                    key_event.state,
+                    &key_event.logical_key,
+                    key_event.repeat,
+                    is_synthetic,
+                ),
                 WindowEvent::RedrawRequested => {
                     if let Some(active_renderer) = renderer.as_mut() {
                         // Per-frame order (ADR-027 §7): resolve the accepted batch, apply it
@@ -862,6 +895,10 @@ fn run_windowed(
                                 .iter()
                                 .position(|target| Some(target.node_id) == focused),
                             caret: resolver.caret(),
+                            // A text input shows its focus through `focused_input`.
+                            focused_button: focused.filter(|id| {
+                                input_targets.iter().all(|target| target.node_id != *id)
+                            }),
                         };
                         if let Err(error) =
                             active_renderer.draw_frame(&window, &frame_inputs, clock, snapshot)
@@ -1192,6 +1229,73 @@ mod tests {
             );
         }
         assert!(audit.contains("sequence=3 not delivered"), "{audit}");
+    }
+
+    #[test]
+    fn enter_is_queued_down_and_up_never_repeated_chorded_or_synthetic() {
+        use ElementState::{Pressed, Released};
+        let mut interaction = InteractionState::new();
+        let enter = Key::Named(NamedKey::Enter);
+        interaction.keyboard(Pressed, &enter, false, false);
+        interaction.keyboard(Pressed, &enter, true, false);
+        interaction.keyboard(Released, &enter, false, false);
+        interaction.keyboard(Pressed, &enter, false, true);
+        interaction.keyboard(Released, &enter, false, true);
+        interaction.chord = true;
+        interaction.keyboard(Pressed, &enter, false, false);
+        let commit = |kind| InputEvent::Key {
+            kind,
+            code: KeyCode::Commit,
+        };
+        assert_eq!(
+            queued(&mut interaction),
+            [commit(KeyKind::Down), commit(KeyKind::Up)]
+        );
+
+        // Other keys: presses and repeats only.
+        let tab = Key::Named(NamedKey::Tab);
+        interaction.keyboard(Pressed, &tab, true, false);
+        interaction.keyboard(Released, &tab, false, false);
+        interaction.keyboard(Pressed, &tab, false, true);
+        assert_eq!(queued(&mut interaction).len(), 1);
+    }
+
+    /// For a screen without text inputs.
+    struct NoFields;
+
+    impl TextFields for NoFields {
+        fn content_len(&self, _source: &str) -> u16 {
+            0
+        }
+
+        fn accepts(&self, _node_id: &str, _character: char) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_halt_activated_by_keyboard_takes_the_audited_path() {
+        use ElementState::{Pressed, Released};
+        let mut framework = framework();
+        let mut events = FrameEvents::with_capacity(4);
+        let mut audit = AuditRecorder::new(None);
+        let mut interaction = InteractionState::new();
+        // No surface mapping: the pointer is refused, the keyboard is not.
+        let mut resolver = InputResolver::new(&HALT_SCREEN);
+        interaction.keyboard(Pressed, &Key::Named(NamedKey::Tab), false, false);
+        interaction.keyboard(Pressed, &Key::Named(NamedKey::Enter), false, false);
+        interaction.keyboard(Released, &Key::Named(NamedKey::Enter), false, false);
+        let mut halt = None;
+        resolver.resolve(&mut interaction.queue, &HALT_SCREEN, &NoFields, |resolution| {
+            if let Resolution::Widget(event) = resolution {
+                halt = deliver(event, &mut framework, &mut audit, &mut events);
+            }
+        });
+        assert_eq!(halt.map(|trace| trace.sequence), Some(1));
+        assert_eq!(events.len(), 1);
+        assert!(framework
+            .audit_export()
+            .contains("critical action sequence=1 node=halt"));
     }
 
     /// A sink and the messages it received.

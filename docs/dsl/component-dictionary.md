@@ -207,6 +207,12 @@ as a `ButtonPressed { source }` event through the bounded outbound event plane â
 callback. What a press *means* belongs to the application; framework-governed system events
 belong to `CriticalButton`, so declaring `on_press` on a `Button` is a compile error.
 
+A button, critical or not, is operated by pointer or keyboard: Tab and Shift+Tab move the focus
+through buttons and text inputs in declaration order, Enter activates on release
+([ADR-027](../adr/ADR-027-bounded-input-and-critical-action.md), amendment on keyboard operation).
+Leave at least 4 pixels between the label and the top and bottom edges, or the left and right ones,
+in every locale, or the renderer refuses the screen: it could not show the focus.
+
 Required properties: `id`, `width`, `height`, `label` (`t("key")`), `color`,
 `source` (quoted event key, e.g. `"ACK_BUTTON"`). Optional: `requirement` (traced when present).
 

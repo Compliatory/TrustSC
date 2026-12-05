@@ -5,6 +5,7 @@
 extern crate self as trustsc;
 
 pub mod draw_budget;
+pub mod focus_ring;
 pub mod input;
 pub mod paint_layers;
 pub mod realtime;
@@ -55,6 +56,7 @@ pub use trustsc_ml_schema::{
 };
 pub use paint_layers::{PaintLayers, paint_layers};
 pub use draw_budget::{DrawBudgetError, ScreenDrawCost, SolidList, screen_draw_cost};
+pub use focus_ring::{FOCUS_RING_QUADS, focus_ring};
 pub use input::{
     ActionTrace, AppDirective, trigger_halt_nodes, CoordinateError, DEFAULT_FRAME_EVENT_CAPACITY, FocusKind, FrameEvents, InputEvent, InputQueue,
     EditOp, EditRefusal, FieldBounds, ScalarRange, ScalarSet,

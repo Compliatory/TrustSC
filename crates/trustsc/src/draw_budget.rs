@@ -2,7 +2,7 @@
 //! keeps.
 //!
 //! Paint is by pass, so there are two solid lists: the underlay (panels) and the chrome (button
-//! faces, critical button faces, input fields and one caret). Text, images, the signal trace and
+//! faces, critical button faces, input fields, one caret and one focus ring). Text, images, the signal trace and
 //! the waterfall do not go through a list yet and cost nothing here. Merging can only lower the
 //! command count, so every primitive is charged one.
 
@@ -11,6 +11,7 @@ use core::fmt;
 use trustsc_draw::{PrimitiveCost, QUAD_COST};
 use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage};
 
+use crate::focus_ring::FOCUS_RING_QUADS;
 use crate::realtime::ScreenBindings;
 
 /// One of the solid lists the renderer keeps.
@@ -91,9 +92,16 @@ fn quads(count: usize) -> PrimitiveCost {
 fn cost(panels: usize, faces: usize, text_inputs: usize) -> ScreenDrawCost {
     // One caret for the focused input, whichever it is.
     let caret = usize::from(text_inputs > 0);
+    // One ring for the focused button, whichever it is.
+    let ring = if faces > 0 { FOCUS_RING_QUADS } else { 0 };
     ScreenDrawCost {
         underlay: quads(panels),
-        chrome: quads(faces.saturating_add(text_inputs).saturating_add(caret)),
+        chrome: quads(
+            faces
+                .saturating_add(text_inputs)
+                .saturating_add(caret)
+                .saturating_add(ring),
+        ),
     }
 }
 

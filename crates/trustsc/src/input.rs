@@ -15,7 +15,7 @@
 
 use trustsc_core::{TrustScResult, ValidationError};
 use trustsc_text_schema::TextPackage;
-use trustsc_ui::{CompiledNodeKind, CompiledScreenPackage, Rect, SystemEvent};
+use trustsc_ui::{CompiledNode, CompiledNodeKind, CompiledScreenPackage, Rect, SystemEvent};
 
 /// Default [`FrameEvents`] capacity: comfortably above what one frame of human interaction can
 /// produce, small enough that the queue stays cache-resident.
@@ -236,6 +236,9 @@ pub enum KeyKind {
 }
 
 /// The closed set of keys the toolkit gives a meaning to.
+///
+/// `Commit` (Enter) is also the one activation key of buttons. Only its [`KeyKind::Up`] has an
+/// effect among releases, so an adapter queues both transitions of it and no auto-repeat.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KeyCode {
     CaretLeft,
@@ -554,13 +557,128 @@ fn text_inputs(
     })
 }
 
-/// Interaction state of one screen: pointer position, pending press, the single focus slot and
+/// One entry of the focus order.
+#[derive(Clone, Copy, Debug)]
+struct Control {
+    node_id: &'static str,
+    /// A point at which a pointer press resolves to this control.
+    point: (i32, i32),
+}
+
+/// The first point of `nodes[index]`, by row then column, that no later node covers: where a
+/// pointer press resolves to it (ADR-027 §4). `None` when the pointer cannot reach it at all.
+fn reachable_point(nodes: &[CompiledNode], index: usize) -> Option<(i32, i32)> {
+    let bounds = &nodes[index].bounds;
+    let later = &nodes[index + 1..];
+    // The uncovered part, if any, has a top-left corner on the node's own left or top edge or on
+    // the right or bottom edge of a later node.
+    let columns = || {
+        std::iter::once(i64::from(bounds.x)).chain(
+            later
+                .iter()
+                .map(|node| i64::from(node.bounds.x) + i64::from(node.bounds.width)),
+        )
+    };
+    let rows = std::iter::once(i64::from(bounds.y)).chain(
+        later
+            .iter()
+            .map(|node| i64::from(node.bounds.y) + i64::from(node.bounds.height)),
+    );
+    for y in rows {
+        for x in columns() {
+            let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
+                continue;
+            };
+            if rect_contains_point(bounds, (x, y))
+                && !later
+                    .iter()
+                    .any(|node| rect_contains_point(&node.bounds, (x, y)))
+            {
+                return Some((x, y));
+            }
+        }
+    }
+    None
+}
+
+/// The focus order of `screen`: every `Button`, `CriticalButton` and `TextInput` the pointer can
+/// reach, in compiled node order.
+fn focus_order_of(screen: &'static CompiledScreenPackage) -> Vec<Control> {
+    screen
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, node)| {
+            matches!(
+                node.kind,
+                CompiledNodeKind::Button(_)
+                    | CompiledNodeKind::CriticalButton(_)
+                    | CompiledNodeKind::TextInput(_)
+            )
+        })
+        .filter_map(|(index, node)| {
+            reachable_point(screen.nodes, index).map(|point| Control {
+                node_id: node.id,
+                point,
+            })
+        })
+        .collect()
+}
+
+/// The activation a release at `(x, y)` would deliver, with the id of the control there.
+fn activation_at(
+    screen: &'static CompiledScreenPackage,
+    (x, y): (i32, i32),
+    critical_sequence: u64,
+    emit: &mut impl FnMut(Resolution),
+) -> (&'static str, Option<WidgetEvent>) {
+    match resolve_press(screen, x, y) {
+        Ok(Some(PressTarget::Button {
+            node_id, source, ..
+        })) => (node_id, Some(WidgetEvent::ButtonPressed { source })),
+        Ok(Some(PressTarget::Critical {
+            node_id,
+            requirement,
+            event,
+        })) => (
+            node_id,
+            Some(WidgetEvent::CriticalAction(ActionTrace {
+                node_id,
+                requirement,
+                event,
+                // Counted only if the release activates.
+                sequence: critical_sequence.saturating_add(1),
+            })),
+        ),
+        Ok(_) => ("", None),
+        Err(error) => {
+            emit(Resolution::Refused { x, y, error });
+            ("", None)
+        }
+    }
+}
+
+/// Interaction state of one screen: pointer position, pending presses, the single focus slot and
 /// the caret. Presentation state; the application's `TextInputModel` stays authoritative.
+///
+/// Focus is on one text input, one button or nothing, and nothing at construction. `FocusNext`
+/// and `FocusPrev` walk every button, critical button and text input the pointer can reach, in
+/// compiled node order, wrapping. With a button focused, `Commit` going down arms it and `Commit`
+/// going up activates it, through the same [`resolve_press`] as a pointer. A `Commit` held down
+/// acts once. Any pointer press drops a button's focus. Nothing here requires a key to exist.
 #[derive(Debug)]
 pub struct InputResolver {
     pointer: Option<(i32, i32)>,
     latch: PressLatch<'static>,
     focused: Option<FocusedInput>,
+    /// The focused button; `None` whenever `focused` is a text input.
+    focused_button: Option<Control>,
+    /// The press armed by `Commit`, apart from the pointer's: neither releases the other.
+    key_latch: PressLatch<'static>,
+    /// `Commit` went down and has not come up: a repeated `Down` does nothing.
+    commit_held: bool,
+    /// Computed once at construction; the screen does not change.
+    order: Vec<Control>,
     caret: u16,
     /// Predicted length of the focused content, so that no `CharTyped` is emitted into a full
     /// field.
@@ -577,18 +695,35 @@ impl Clone for InputResolver {
     fn clone(&self) -> Self {
         let mut pending = Vec::with_capacity(self.pending.capacity());
         pending.extend_from_slice(&self.pending);
-        Self { pending, ..*self }
+        Self {
+            pointer: self.pointer,
+            latch: self.latch,
+            focused: self.focused,
+            focused_button: self.focused_button,
+            key_latch: self.key_latch,
+            commit_held: self.commit_held,
+            order: self.order.clone(),
+            caret: self.caret,
+            text_length: self.text_length,
+            pending,
+            critical_sequence: self.critical_sequence,
+        }
     }
 }
 
 impl InputResolver {
     /// A resolver for `screen`, the one later given to [`resolve`](Self::resolve): its storage is
-    /// reserved for that screen's text inputs, whatever the queue capacity.
+    /// reserved for that screen's text inputs, whatever the queue capacity, and its focus order is
+    /// computed here.
     pub fn new(screen: &'static CompiledScreenPackage) -> Self {
         Self {
             pointer: None,
             latch: PressLatch::new(),
             focused: None,
+            focused_button: None,
+            key_latch: PressLatch::new(),
+            commit_held: false,
+            order: focus_order_of(screen),
             caret: 0,
             text_length: 0,
             // At most one entry per source, and every source is a text input of the screen.
@@ -610,6 +745,7 @@ impl InputResolver {
         let suppressed = std::mem::take(&mut queue.overflowed);
         if suppressed {
             self.latch.cancel();
+            self.key_latch.cancel();
         }
         for event in queue.events.drain(..) {
             match event {
@@ -621,14 +757,22 @@ impl InputResolver {
                     code,
                 } => self.key_down(code, screen, fields, &mut emit),
                 InputEvent::Key {
-                    kind: KeyKind::Up, ..
-                } => {}
+                    kind: KeyKind::Up,
+                    code,
+                } => {
+                    if code == KeyCode::Commit {
+                        self.commit_up(suppressed, screen, &mut emit);
+                    }
+                }
                 InputEvent::Text(character) => self.typed(character, fields, &mut emit),
                 InputEvent::Focus { kind, node } => match (kind, node) {
                     (FocusKind::Leave, None) => self.leave_surface(&mut emit),
                     (FocusKind::Leave, Some(id)) => {
                         if self.latch.armed() == Some(id) {
                             self.latch.cancel();
+                        }
+                        if self.key_latch.armed() == Some(id) {
+                            self.key_latch.cancel();
                         }
                         if self.focused_node() == Some(id) {
                             self.blur(&mut emit);
@@ -649,6 +793,7 @@ impl InputResolver {
         }
         if suppressed {
             self.latch.cancel();
+            self.key_latch.cancel();
         }
         // The application applies the batch next, and its echo is authoritative again.
         self.pending.clear();
@@ -657,6 +802,8 @@ impl InputResolver {
     fn leave_surface(&mut self, emit: &mut impl FnMut(Resolution)) {
         self.pointer = None;
         self.latch.cancel();
+        // The release may never be reported; with focus gone, a new press activates nothing.
+        self.commit_held = false;
         self.blur(emit);
     }
 
@@ -677,17 +824,28 @@ impl InputResolver {
         }
     }
 
-    /// The node id of the focused text input.
+    /// The node id of the focused control: a text input or a button.
     pub fn focused_node(&self) -> Option<&'static str> {
-        self.focused.map(|input| input.node_id)
+        self.focused
+            .map(|input| input.node_id)
+            .or(self.focused_button.map(|button| button.node_id))
+    }
+
+    /// The node ids `FocusNext` walks, in order.
+    pub fn focus_order(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.order.iter().map(|control| control.node_id)
     }
 
     pub fn caret(&self) -> u16 {
         self.caret
     }
 
-    /// The control to draw pressed: armed, and still the target under the pointer.
+    /// The control to draw pressed: armed by `Commit`, or armed by the pointer and still the
+    /// target under it.
     pub fn pressed_node(&self, screen: &'static CompiledScreenPackage) -> Option<&'static str> {
+        if let Some(armed) = self.key_latch.armed() {
+            return Some(armed);
+        }
         let armed = self.latch.armed()?;
         let (x, y) = self.pointer?;
         match resolve_press(screen, x, y) {
@@ -712,6 +870,7 @@ impl InputResolver {
             PointerKind::Cancel => {
                 self.pointer = None;
                 self.latch.cancel();
+                self.key_latch.cancel();
             }
             PointerKind::Down => {
                 self.pointer = Some((x, y));
@@ -740,38 +899,70 @@ impl InputResolver {
             }
             PointerKind::Up => {
                 self.pointer = Some((x, y));
-                let (node_id, activation) = match resolve_press(screen, x, y) {
-                    Ok(Some(PressTarget::Button {
-                        node_id, source, ..
-                    })) => (node_id, Some(WidgetEvent::ButtonPressed { source })),
-                    Ok(Some(PressTarget::Critical {
-                        node_id,
-                        requirement,
-                        event,
-                    })) => (
-                        node_id,
-                        Some(WidgetEvent::CriticalAction(ActionTrace {
-                            node_id,
-                            requirement,
-                            event,
-                            // Counted below, only if the release activates.
-                            sequence: self.critical_sequence.saturating_add(1),
-                        })),
-                    ),
-                    Ok(_) => ("", None),
-                    Err(error) => {
-                        emit(Resolution::Refused { x, y, error });
-                        ("", None)
-                    }
-                };
+                let (node_id, activation) =
+                    activation_at(screen, (x, y), self.critical_sequence, emit);
                 if self.latch.release(node_id) && !suppressed {
-                    if let Some(activation) = activation {
-                        if let WidgetEvent::CriticalAction(trace) = activation {
-                            self.critical_sequence = trace.sequence;
-                        }
-                        emit(Resolution::Widget(activation));
-                    }
+                    self.activate(activation, emit);
                 }
+            }
+        }
+    }
+
+    fn activate(&mut self, activation: Option<WidgetEvent>, emit: &mut impl FnMut(Resolution)) {
+        let Some(activation) = activation else {
+            return;
+        };
+        if let WidgetEvent::CriticalAction(trace) = activation {
+            self.critical_sequence = trace.sequence;
+        }
+        emit(Resolution::Widget(activation));
+    }
+
+    fn commit_up(
+        &mut self,
+        suppressed: bool,
+        screen: &'static CompiledScreenPackage,
+        emit: &mut impl FnMut(Resolution),
+    ) {
+        self.commit_held = false;
+        // Armed implies the focus has not moved since: every move cancels.
+        let (Some(_), Some(button)) = (self.key_latch.armed(), self.focused_button) else {
+            return;
+        };
+        let (node_id, activation) =
+            activation_at(screen, button.point, self.critical_sequence, emit);
+        if self.key_latch.release(node_id) && !suppressed {
+            self.activate(activation, emit);
+        }
+    }
+
+    /// Moves the focus one control along the order, wrapping.
+    fn traverse(
+        &mut self,
+        forward: bool,
+        screen: &'static CompiledScreenPackage,
+        fields: &impl TextFields,
+        emit: &mut impl FnMut(Resolution),
+    ) {
+        let count = self.order.len();
+        if count == 0 {
+            return;
+        }
+        let current = self
+            .focused_node()
+            .and_then(|id| self.order.iter().position(|control| control.node_id == id));
+        let next = match current {
+            Some(index) if forward => (index + 1) % count,
+            Some(index) => (index + count - 1) % count,
+            None if forward => 0,
+            None => count - 1,
+        };
+        let control = self.order[next];
+        match text_inputs(screen).find(|input| input.node_id == control.node_id) {
+            Some(input) => self.focus(input, fields, emit),
+            None => {
+                self.blur(emit);
+                self.focused_button = Some(control);
             }
         }
     }
@@ -786,30 +977,26 @@ impl InputResolver {
         match code {
             KeyCode::FocusNext | KeyCode::FocusPrev => {
                 self.latch.cancel();
-                let forward = code == KeyCode::FocusNext;
-                let current = self.focused_node();
-                let inputs = || text_inputs(screen);
-                let wrapped = if forward {
-                    inputs().next()
-                } else {
-                    inputs().next_back()
-                };
-                let neighbour = current.and_then(|id| {
-                    if forward {
-                        inputs().skip_while(|input| input.node_id != id).nth(1)
-                    } else {
-                        inputs().rev().skip_while(|input| input.node_id != id).nth(1)
-                    }
-                });
-                if let Some(input) = neighbour.or(wrapped) {
-                    self.focus(input, fields, emit);
-                }
+                self.key_latch.cancel();
+                self.traverse(code == KeyCode::FocusNext, screen, fields, emit);
                 return;
             }
             KeyCode::Cancel => {
                 self.latch.cancel();
                 self.blur(emit);
                 return;
+            }
+            KeyCode::Commit => {
+                if std::mem::replace(&mut self.commit_held, true) {
+                    return;
+                }
+                if let Some(button) = self.focused_button {
+                    // The same resolution as a pointer press, refusal included.
+                    let (node_id, _) =
+                        activation_at(screen, button.point, self.critical_sequence, emit);
+                    self.key_latch.arm(node_id);
+                    return;
+                }
             }
             _ => {}
         }
@@ -879,6 +1066,8 @@ impl InputResolver {
         fields: &impl TextFields,
         emit: &mut impl FnMut(Resolution),
     ) {
+        self.key_latch.cancel();
+        self.focused_button = None;
         self.focused = Some(input);
         self.text_length = self
             .pending
@@ -895,7 +1084,10 @@ impl InputResolver {
         }));
     }
 
+    /// Leaves whatever has the focus. Only a text input's loss is an event for the application.
     fn blur(&mut self, emit: &mut impl FnMut(Resolution)) {
+        self.key_latch.cancel();
+        self.focused_button = None;
         if self.focused.take().is_some() {
             emit(Resolution::Widget(WidgetEvent::FocusChanged { source: None }));
         }
@@ -2244,10 +2436,12 @@ mod tests {
         // focus-press, with the caret at the end (ADR-027 §6).
         assert_eq!(session.run(&[down(2, 2)]), focused("A", 2));
         assert_eq!(session.resolver.focused_node(), Some("first"));
-        // focus-traversal: document order, wrapping, both ways.
+        // focus-traversal: document order, wrapping, both ways; the button lies between.
+        assert_eq!(session.run(&[key(KeyCode::FocusNext)]), [BLURRED]);
         assert_eq!(session.run(&[key(KeyCode::FocusNext)]), focused("B", 2));
         assert_eq!(session.run(&[key(KeyCode::FocusNext)]), focused("A", 2));
         assert_eq!(session.run(&[key(KeyCode::FocusPrev)]), focused("B", 2));
+        assert_eq!(session.run(&[key(KeyCode::FocusPrev)]), [BLURRED]);
         assert_eq!(session.run(&[key(KeyCode::FocusPrev)]), focused("A", 2));
         // focus-loss-editing, focus-outside (a button is "elsewhere" too), Escape.
         for leave in [SURFACE_LEAVE, down(15, 15), down(22, 2), key(KeyCode::Cancel)] {
@@ -2269,6 +2463,8 @@ mod tests {
             InputEvent::Text('1'),
             InputEvent::Text('2'),
             key(KeyCode::FocusNext),
+            key(KeyCode::FocusNext),
+            key(KeyCode::FocusPrev),
             key(KeyCode::FocusPrev),
             InputEvent::Text('3'),
             InputEvent::Text('4'),
@@ -2282,7 +2478,9 @@ mod tests {
         };
         let mut expected = focused("A", 0).to_vec();
         expected.extend([typed('1'), typed('2')]);
+        expected.push(BLURRED);
         expected.extend(focused("B", 0));
+        expected.push(BLURRED);
         expected.extend(focused("A", 2));
         // The field holds three: the fourth is not emitted, and a re-press keeps the end.
         expected.push(typed('3'));
@@ -2341,5 +2539,193 @@ mod tests {
         // The echo is authoritative.
         session.resolver.resync(&Fields(1));
         assert_eq!(session.resolver.caret(), 1);
+    }
+
+    const ENTER_DOWN: InputEvent = InputEvent::Key {
+        kind: KeyKind::Down,
+        code: KeyCode::Commit,
+    };
+    const ENTER_UP: InputEvent = InputEvent::Key {
+        kind: KeyKind::Up,
+        code: KeyCode::Commit,
+    };
+    const HALT: SystemEvent = SystemEvent::TriggerHalt;
+
+    /// A halt first, an ordinary button, then a text field.
+    fn controls() -> &'static CompiledScreenPackage {
+        screen(vec![
+            critical("halt", BUTTON, "REQ-1", HALT),
+            label("caption", rect(10, 0, 10, 10)),
+            button("button", rect(20, 0, 10, 10)),
+            input("field", "A", rect(40, 0, 10, 10)),
+        ])
+    }
+
+    #[test]
+    fn focus_walks_buttons_and_fields_in_node_order_and_starts_nowhere() {
+        let mut session = Session::new(controls());
+        assert_eq!(session.resolver.focused_node(), None);
+        // No initial focus: Enter reaches nothing, the halt included.
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), []);
+        assert_eq!(
+            session.resolver.focus_order().collect::<Vec<_>>(),
+            ["halt", "button", "field"]
+        );
+        for expected in ["halt", "button", "field", "halt"] {
+            session.run(&[key(KeyCode::FocusNext)]);
+            assert_eq!(session.resolver.focused_node(), Some(expected));
+        }
+        for expected in ["field", "button", "halt"] {
+            session.run(&[key(KeyCode::FocusPrev)]);
+            assert_eq!(session.resolver.focused_node(), Some(expected));
+        }
+        let mut backwards = Session::new(controls());
+        backwards.run(&[key(KeyCode::FocusPrev)]);
+        assert_eq!(backwards.resolver.focused_node(), Some("field"));
+    }
+
+    #[test]
+    fn enter_activates_the_focused_button_on_release_with_the_pointers_trace() {
+        let mut session = Session::new(controls());
+        session.run(&[key(KeyCode::FocusNext)]);
+        assert_eq!(session.run(&[ENTER_DOWN]), []);
+        assert_eq!(session.resolver.pressed_node(session.screen), Some("halt"));
+        assert_eq!(session.run(&[ENTER_UP]), [traced(HALT, 1)]);
+        assert_eq!(session.resolver.pressed_node(session.screen), None);
+        assert_eq!(session.resolver.focused_node(), Some("halt"));
+        // One sequence for both ways of operating it.
+        let mut by_pointer = Session::new(controls());
+        assert_eq!(by_pointer.run(&[down(2, 2), up(2, 2)]), [traced(HALT, 1)]);
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), [traced(HALT, 2)]);
+        assert_eq!(session.run(&[down(2, 2), up(2, 2)]), [traced(HALT, 3)]);
+        session.run(&[key(KeyCode::FocusNext), key(KeyCode::FocusNext)]);
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), [PRESSED]);
+        // A release with no press does nothing.
+        assert_eq!(session.run(&[ENTER_UP]), []);
+    }
+
+    #[test]
+    fn a_held_enter_activates_once_and_never_the_control_focus_moves_to() {
+        let mut session = Session::new(controls());
+        session.run(&[key(KeyCode::FocusNext)]);
+        // Repeated downs without a release are one press.
+        assert_eq!(
+            session.run(&[ENTER_DOWN, ENTER_DOWN, ENTER_DOWN, ENTER_UP]),
+            [traced(HALT, 1)]
+        );
+        // Held across a focus change: neither control is activated.
+        assert_eq!(
+            session.run(&[ENTER_DOWN, key(KeyCode::FocusNext), ENTER_DOWN, ENTER_UP]),
+            []
+        );
+        // Held in a text field, then moved onto a button.
+        let mut typing = Session::new(controls());
+        typing.run(&[down(42, 2)]);
+        let results = typing.run(&[ENTER_DOWN, key(KeyCode::FocusPrev), ENTER_DOWN, ENTER_UP]);
+        assert_eq!(
+            results,
+            [
+                Resolution::Widget(WidgetEvent::TextCommitted { source: "A" }),
+                BLURRED
+            ]
+        );
+    }
+
+    #[test]
+    fn typing_in_a_field_activates_nothing() {
+        let mut session = Session::new(controls());
+        session.run(&[down(42, 2)]);
+        let committed = Resolution::Widget(WidgetEvent::TextCommitted { source: "A" });
+        assert_eq!(
+            session.run(&[InputEvent::Text(' '), ENTER_DOWN, ENTER_UP, ENTER_DOWN, ENTER_UP]),
+            [committed, committed]
+        );
+        // Nor does Space on a focused button.
+        session.run(&[key(KeyCode::FocusPrev)]);
+        assert_eq!(session.resolver.focused_node(), Some("button"));
+        assert_eq!(session.run(&[InputEvent::Text(' ')]), []);
+    }
+
+    #[test]
+    fn every_cancellation_of_a_pointer_press_cancels_a_key_press() {
+        for cause in [
+            key(KeyCode::FocusNext),
+            key(KeyCode::FocusPrev),
+            key(KeyCode::Cancel),
+            SURFACE_LEAVE,
+            pointer(PointerKind::Cancel, 0, 0),
+            down(15, 15),
+            down(2, 2),
+            InputEvent::Focus {
+                kind: FocusKind::Leave,
+                node: Some("halt"),
+            },
+        ] {
+            let mut session = Session::new(controls());
+            session.run(&[key(KeyCode::FocusNext), ENTER_DOWN]);
+            let activated = session.run(&[cause, ENTER_UP]).iter().any(|result| {
+                matches!(result, Resolution::Widget(WidgetEvent::CriticalAction(_)))
+            });
+            assert!(!activated, "{cause:?}");
+        }
+        // A pointer release does not complete a key press, nor Enter a pointer press.
+        let mut session = Session::new(controls());
+        session.run(&[key(KeyCode::FocusNext), ENTER_DOWN]);
+        assert_eq!(session.run(&[up(2, 2)]), []);
+        let mut session = Session::new(controls());
+        assert_eq!(session.run(&[down(2, 2), ENTER_DOWN, ENTER_UP]), []);
+        assert_eq!(session.run(&[up(2, 2)]), [traced(HALT, 1)]);
+        // A pointer press anywhere drops the button's focus.
+        session.run(&[key(KeyCode::FocusNext), down(15, 15)]);
+        assert_eq!(session.resolver.focused_node(), None);
+    }
+
+    #[test]
+    fn an_overflow_suppresses_a_key_activation_and_a_lost_focus_forgets_the_held_key() {
+        let mut session = Session::new(controls());
+        session.run(&[key(KeyCode::FocusNext)]);
+        session.queue = InputQueue::with_capacity(2);
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP, ENTER_DOWN]), []);
+        assert_eq!(session.run(&[ENTER_UP]), []);
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), [traced(HALT, 1)]);
+        // The release is lost with the window focus; the next press still works.
+        session.run(&[ENTER_DOWN, SURFACE_LEAVE]);
+        assert_eq!(session.resolver.focused_node(), None);
+        session.run(&[key(KeyCode::FocusNext)]);
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), [traced(HALT, 2)]);
+    }
+
+    #[test]
+    fn the_keyboard_reaches_exactly_the_controls_the_pointer_reaches() {
+        let screen = screen(vec![
+            button("covered", BUTTON),
+            panel("cover", BUTTON),
+            button("partly", rect(20, 0, 10, 10)),
+            // Covers all but the bottom-right pixel of "partly".
+            panel("over-top", rect(20, 0, 10, 9)),
+            panel("over-left", rect(20, 9, 9, 1)),
+            button("empty", rect(40, 0, 0, 10)),
+        ]);
+        let mut session = Session::new(screen);
+        assert_eq!(session.resolver.focus_order().collect::<Vec<_>>(), ["partly"]);
+        assert_eq!(target_id(screen, 29, 9), Some("partly"));
+        assert_eq!(
+            session.run(&[key(KeyCode::FocusNext), ENTER_DOWN, ENTER_UP]),
+            [PRESSED]
+        );
+    }
+
+    #[test]
+    fn an_untraced_critical_control_refuses_enter_as_it_refuses_a_press() {
+        let mut session = Session::new(screen(vec![critical("halt", BUTTON, "", HALT)]));
+        let refused = Resolution::Refused {
+            x: 0,
+            y: 0,
+            error: PressError::UntracedCriticalControl,
+        };
+        assert_eq!(
+            session.run(&[key(KeyCode::FocusNext), ENTER_DOWN, ENTER_UP]),
+            [refused]
+        );
     }
 }
