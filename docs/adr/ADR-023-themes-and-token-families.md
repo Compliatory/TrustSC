@@ -15,6 +15,13 @@ Amendment (2026-12-04): the screen digest of §1 is implemented, so the statemen
 covers it. TrustSC's encoding is defined in
 [build integration](../dsl/build-integration.md#compiled-screen-package-and-digest).
 
+Amendment (2026-12-05, [#191](https://github.com/Compliatory/TrustSC/issues/191)): a button's
+`color:` is its face, so its label cannot take that token as §4 words it for button text. Until a
+theme carries label colours, the label is the fixed pair of the face
+([component dictionary](../dsl/component-dictionary.md#button)). The near-white of those pairs and
+of undeclared text is `OVERLAY_TEXT_COLOR`, still not a theme token. A theme that changes face or
+text colours has to carry, or be refused against, these pairs.
+
 ## Context
 
 ADR-014 gives TrustSC one table, `THEME_COLORS`, of eight colour tokens. MduX documents its own

@@ -1,7 +1,7 @@
 //! TrustSC's equivalent of MduX's `EndoscopeMonitor` screen, kept so the two projects' evidence
 //! can be compared (#183, docs/parity/evidence-comparison.md). A comparison fixture: nothing is
-//! fed and no control does anything. Its `--verify-ui` run fails (the document records why), so
-//! it has no committed screen package or verification file.
+//! fed and no control does anything. Its screen package and verification file are committed and
+//! checked in CI; it has the only `Fault` and `Neutral` button faces of the examples (#191).
 
 trustsc::include_medui_screen!();
 
@@ -50,6 +50,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     trustsc_vulkan_winit::App::new(framework, screen)
         .with_screen_digest(medui_screen::GENERATED_MEDUI_SCREEN_DIGEST)
+        .with_verification_file(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../generated/screens/EndoscopeMonitor/verification.json"
+        ))
         // The screen declares `TriggerHalt`, which `App::run` refuses without an input closure.
         .with_input(|_, _| AppDirective::Continue)
         .run_from_env()

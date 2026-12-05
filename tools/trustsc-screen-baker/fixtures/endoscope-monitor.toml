@@ -1,0 +1,5 @@
+toolchain_id = "trustsc-screen-baker-0.8.0"
+screen_id = "EndoscopeMonitor"
+source = "examples/endoscope_monitor/endoscope_monitor.medui"
+surface_width = 1280
+surface_height = 720

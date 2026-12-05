@@ -27,6 +27,12 @@ example passes it on `screen-title`, `freeze` and `emergency-halt` in all four l
 of ink, not its shape; MduX's localized text presence check compares coverage pixel by pixel, so the
 two passes are not equivalent.
 
+With [#191](https://github.com/Compliatory/TrustSC/issues/191), the labels of the light button faces,
+`Fault` and `Neutral` among them, are drawn dark instead of near-white. The check and its 4.5:1
+minimum are unchanged. The example now passes `--verify-ui` in all four locales, and its screen
+package and verification file are committed and checked in CI. MduX was not re-run, and the screen
+pair is still not the agreed one (item 2 below).
+
 ## What was run
 
 | | MduX | TrustSC |
@@ -149,5 +155,6 @@ evidence rows are scoped to their producer and are not paired across consumers
    can express: more TrustSC mappings (`extent-equality` and `ink-containment` need new local
    versions, ADR-026), once #188 is decided.
 2. A screen agreed with MduX#421, with the same strings, image and fonts.
-3. A TrustSC run that passes: #189, #190 and #191. Until then `endoscope_monitor` has no committed
+3. A TrustSC run that passes: done with #189, #190 and #191 (see the note of 2026-12-05).
+   At the commit compared, `endoscope_monitor` had no committed
    screen package or verification file, and CI only builds it.

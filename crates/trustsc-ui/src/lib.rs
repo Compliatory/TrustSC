@@ -342,6 +342,34 @@ pub const THEME_COLORS: &[(&str, [f32; 4])] = &[
     ("Theme.Colors.PrimaryAction", [0.14, 0.40, 0.80, 1.0]),
 ];
 
+/// The colour of static text that declares no token of its own, and the light button label.
+pub const OVERLAY_TEXT_COLOR: [f32; 4] = [0.97, 0.98, 1.0, 1.0];
+
+/// The faces whose button label is [`OVERLAY_TEXT_COLOR`]. Every other face is a light one.
+const LIGHT_LABEL_FACES: &[&str] = &[
+    "Theme.Colors.TopbarBackground",
+    "Theme.Colors.PrimaryAction",
+];
+
+/// The label colour of a `Button` or `CriticalButton` whose face is `face_token`, as the second
+/// half of an approved face/label pair: `None` is [`OVERLAY_TEXT_COLOR`], on the dark faces, and
+/// `Some` names the dark theme token the light faces carry. Every pair reaches 4.5:1, resting and
+/// pressed.
+pub fn button_label_color_token(face_token: &str) -> Option<&'static str> {
+    if LIGHT_LABEL_FACES.contains(&face_token) {
+        None
+    } else {
+        Some("Theme.Colors.TopbarBackground")
+    }
+}
+
+/// The face of a pressed button: the resting face darkened, alpha unchanged. A face with a dark
+/// label is darkened less, because at 0.8 `Fault` would reach 4.5:1 with neither label colour.
+pub fn pressed_face_color(face_token: &str, face: [f32; 4]) -> [f32; 4] {
+    let scale = if button_label_color_token(face_token).is_some() { 0.85 } else { 0.8 };
+    [face[0] * scale, face[1] * scale, face[2] * scale, face[3]]
+}
+
 /// Looks a theme color token up in [`THEME_COLORS`]; `None` for unknown tokens.
 pub fn resolve_color_token(token: &str) -> Option<[f32; 4]> {
     THEME_COLORS

@@ -9,6 +9,12 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- Button labels are drawn in the colour paired with their face: dark (the `TopbarBackground` colour)
+  on `Title`, `ScoreDigits`, `Nominal`, `Alert`, `Fault` and `Neutral`, near-white as before on
+  `TopbarBackground` and `PrimaryAction` (#191). Near-white failed the 4.5:1 `text_contrast` check on
+  light faces. Face colours and the check are unchanged. A pressed `Button` with a dark label is
+  darkened to 85 % instead of 80 %. `examples/endoscope_monitor` now passes `--verify-ui`; its screen
+  package and verification file are committed and checked in CI.
 - `text_presence` is observation profile `trustsc.local/glyph-area-coverage` version 3: the accepted
   ink is what the locale's baked run paints, no longer a figure derived from the box height, so
   correct text in a box much taller than the font passes (#190). The band is narrower than before,
@@ -39,7 +45,7 @@ that owns the work, because it carries the reasoning and this file carries the o
   use.
 - `examples/endoscope_monitor`, TrustSC's equivalent of the MduX endoscope monitor screen, and the
   [comparison of the two projects' evidence](docs/parity/evidence-comparison.md) (#183). Its
-  `--verify-ui` run fails (#189, #190, #191).
+  `--verify-ui` run failed at first (#189, #190, #191, all changed below).
 - An application states the model it approves (`ModelApproval`, the package's content digest), and
   both classifier constructors refuse any other package, including a self-consistent one:
   `ModelError::NotApproved` on the static path, a `ValidationError` coded `ModelNotApproved` on the

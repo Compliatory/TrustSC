@@ -1,0 +1,27 @@
+{
+  "report_kind": "trustsc-screen-baker-report",
+  "toolchain_id": "trustsc-screen-baker-0.8.0",
+  "screen_id": "EndoscopeMonitor",
+  "source_path": "examples/endoscope_monitor/endoscope_monitor.medui",
+  "source_sha256": "423c3055c5123f7939ed817ba6a772bc8e29e412d58cf0a7c00294ae354ae9fe",
+  "recipe_sha256": "b8c61a3174c324ca32cc1d870ba2b72aaf48365b52bc02f178f5ff60bd0b6ad4",
+  "input_packages": [
+    {
+      "id": "font/roboto-regular-16px",
+      "sha256": "9ee64e885a013e7111f7631089e03a1a614d26467af738da4e62d1e0c7841e87"
+    },
+    {
+      "id": "font/roboto-display-48px",
+      "sha256": "9bbbb53aebb76e0268a85cb315fbfee810073da0a2c560fbe2dfd99077fac424"
+    },
+    {
+      "id": "font/roboto-display-160px",
+      "sha256": "3b9ac3f28891096e35f62820733b13c746035eef3738c0e901d7cb5c4b30f277"
+    },
+    {
+      "id": "image/acme-logo",
+      "sha256": "e0c907d06a6bfd8a1647705d94519f72556b1562fa9fd07d90db42ffef38c3e1"
+    }
+  ],
+  "package_sha256": "395d94fc28ffa4bb8f0ed22f9e8d52642b08ae715c98ed5f44e0bcfd1e39b75f"
+}

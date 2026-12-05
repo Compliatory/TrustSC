@@ -247,6 +247,10 @@
         {
           "recipe": "tools/trustsc-screen-baker/fixtures/container-layout.toml",
           "directory": "generated/screens/ContainerLayout"
+        },
+        {
+          "recipe": "tools/trustsc-screen-baker/fixtures/endoscope-monitor.toml",
+          "directory": "generated/screens/EndoscopeMonitor"
         }
       ]
     },
