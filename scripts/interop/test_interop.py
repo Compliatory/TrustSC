@@ -75,6 +75,14 @@ class Compare(unittest.TestCase):
         self.assertTrue(record.annotation_problems(one(AGREE, [214])))
         self.assertEqual(record.annotation_problems(one(DIFFER, [214])), [])
 
+    def test_reference_divergences_are_read_from_the_result(self):
+        same, other = {"mdux": [1], "trustsc": [1]}, {"mdux": [1], "trustsc": [2]}
+        for probe, agrees, differs in (("node order", same, other),
+                                       ("golden references", same, other),
+                                       ("rectangles", {"differing": {}}, {"differing": {"a": 1}})):
+            self.assertIs(record.diverges("reference", probe, agrees, {}), False, probe)
+            self.assertIs(record.diverges("reference", probe, differs, {}), True, probe)
+
     def test_update_does_not_classify(self):
         new = record.updated(one(AGREE, []), {"medui": {"probe/x": DIFFER}})
         self.assertIsNone(new["medui"]["probe/x"]["issues"])
@@ -87,7 +95,7 @@ class CommittedRecord(unittest.TestCase):
     def test_every_divergence_names_an_issue(self):
         committed = json.loads((HERE / "expected.json").read_text())
         self.assertEqual(record.annotation_problems(committed), [])
-        self.assertTrue(all(committed.values()) and len(committed) == 8)
+        self.assertTrue(all(committed.values()) and len(committed) == 9)
 
     def test_the_workflow_uses_the_pins(self):
         pins = tomllib.loads((HERE / "pins.toml").read_text())
@@ -100,6 +108,47 @@ class CommittedRecord(unittest.TestCase):
         # The manifest the build reads and the comparison names one contract commit.
         manifest = tomllib.loads((HERE.parent.parent / "medui-conformance.toml").read_text())
         self.assertEqual(manifest["commit"], pins["medui"]["commit"])
+
+
+class ReferenceScreen(unittest.TestCase):
+    """The proposed contribution holds what both projects actually bake."""
+
+    ROOT = HERE.parent.parent
+    PROPOSAL = ROOT / "docs/parity/reference-screen"
+
+    def load(self, path):
+        return tomllib.loads(path.read_text())
+
+    def test_resources_are_the_ones_trustsc_embeds(self):
+        for copy, original in (("resources/roboto", "assets/fonts/roboto"),
+                               ("resources/logo", "assets/images/acme-logo")):
+            for path in (self.ROOT / original).iterdir():
+                self.assertEqual((self.PROPOSAL / copy / path.name).read_bytes(), path.read_bytes(),
+                                 path.name)
+        ppm = (self.PROPOSAL / "resources/logo/logo-acme-144x48.ppm").read_bytes()
+        pixels = ppm.split(maxsplit=4)[4]
+        qoi = (self.PROPOSAL / "resources/logo/logo-acme-144x48.qoi").read_bytes()
+        # The QOI file holds one literal RGB chunk per pixel of the PPM.
+        self.assertEqual(qoi[14:-8], b"".join(b"\xfe" + pixels[i:i + 3]
+                                              for i in range(0, len(pixels), 3)))
+
+    def test_mdux_recipes_say_what_trustsc_approves(self):
+        fixture = self.load(self.ROOT / "tools/trustsc-font-baker/fixtures/roboto-demo.toml")
+        font = self.load(self.PROPOSAL / "mdux/font.toml")
+        self.assertEqual(font["locales"]["ids"], fixture["font"]["locales"])
+        self.assertEqual(font["package"]["pixelSize"], fixture["font"]["pixel_height"])
+        charset = font["charset"]
+        self.assertEqual(list(zip(charset["names"], charset["firstCodePoints"],
+                                  charset["lastCodePoints"])),
+                         [(c["name"], c["first"], c["last"]) for c in fixture["charset"]])
+        used = set(re.findall(r't\("([^"]+)"\)',
+                              (self.PROPOSAL / "ReferenceScreen.medui").read_text()))
+        for locale in font["locales"]["ids"]:
+            strings = self.load(self.PROPOSAL / f"mdux/text-{locale.lower()}.toml")["strings"]
+            approved = {a["id"]: a["value"] for a in fixture["approved_strings"]
+                        if a["locale"] == locale}
+            self.assertEqual(set(strings["keys"]), used, locale)
+            self.assertEqual(strings["values"], [approved[k] for k in strings["keys"]], locale)
 
 
 class CannotRun(unittest.TestCase):
