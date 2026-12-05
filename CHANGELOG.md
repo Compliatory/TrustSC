@@ -44,6 +44,10 @@ that owns the work, because it carries the reasoning and this file carries the o
   branch or background (#196, ADR-029). Before, such a cover compiled without a diagnostic and took
   the presses, so a `TriggerHalt` control could never be requested. To migrate, move or resize the
   later node, or declare it before the button.
+- **Screens that compiled before can now be refused:** a field written twice on a component or
+  container is `MEDUI-E010` at the repetition, even with the same value (#181). Before, the last
+  value silently won, while the MduX reference reads the first, so one source could compile to two
+  screens. To migrate, keep one of the two lines: the last one preserves what TrustSC compiled.
 - **`Classifier1D::new` takes the approval:** `new(&package, approved)`. There is no unpinned
   constructor.
 - **`StaticClassifier1D::new` takes the approval:** `new(validated, approved, exp)`.

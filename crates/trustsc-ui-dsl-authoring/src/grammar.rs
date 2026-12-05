@@ -266,7 +266,7 @@ pub const PRODUCTIONS: &[Production] = &[
     Production {
         name: "field",
         rule: "field = identifier \":\" value \";\" ;",
-        note: "One per line, ended by exactly one ';'. The value form is the field's domain in fieldDomains.",
+        note: "One per line, ended by exactly one ';', and written at most once in its component or container. The value form is the field's domain in fieldDomains.",
         accepts: &[screen!(
             "    // a comment line\n    Clock {\n        id: now;\n        width: Fill;\n        height: 20px;\n        format: DateTimeSeconds;\n    }\n"
         )],
@@ -282,6 +282,10 @@ pub const PRODUCTIONS: &[Production] = &[
             (
                 "MEDUI-E010",
                 screen!("    Clock {\n        id: now;;\n    }\n"),
+            ),
+            (
+                "MEDUI-E010",
+                screen!("    Clock {\n        id: now;\n        id: later;\n    }\n"),
             ),
             (
                 "MEDUI-E013",
