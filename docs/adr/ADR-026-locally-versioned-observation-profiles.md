@@ -19,6 +19,11 @@ of what it computes. The shared rules referred to below are `MEDUI-PROFILE-RENDE
 at the pinned commit. That profile is still a candidate upstream, and this record claims no support
 for it.
 
+> **Note, 2026-12-05.** MedUI 0.3.0 (`401bdcb`) marks `MEDUI-PROFILE-RENDERED` version 1 `stable`
+> and adds that shared check identities carry exactly the shared outcome and that the producer's
+> `configuration` token binds the ink-measurement ground and threshold and every check parameter.
+> The envelope's token does not bind them yet ([#235](https://github.com/Compliatory/TrustSC/issues/235)).
+
 As first written this ADR changed no code: §1 to §6 describe the six checks that existed then.
 §7, added with [#78](https://github.com/Compliatory/TrustSC/issues/78), records the three checks
 added beside them.

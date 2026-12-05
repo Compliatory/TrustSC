@@ -425,6 +425,10 @@ Identity fields that are specific to this producer:
 | `capture`, `frame` | `base` or `<scenario-id>/<label>`; always `0`, one rendered frame per capture |
 | `configuration` | SHA-256 of `{"backend":…,"format":…,"producerVersion":…,"surface":[w,h]}` |
 
+MedUI 0.3.0 requires the `configuration` token to bind the ink-measurement ground and threshold and
+every check parameter. It binds neither the ground, the threshold nor the parameters yet
+([#235](https://github.com/Compliatory/TrustSC/issues/235)).
+
 The envelope names the device and the build commit: it is derived, never committed.
 
 CI no longer validates an envelope of a rendered run (since #188): it only requires that the

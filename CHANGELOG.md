@@ -9,6 +9,10 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The MedUI pin is `0.3.0` (`401bdcb`, tagged `v0.3.0-rc.2` and `v0.3.0`; #234), and the
+  interoperability comparison is pinned to it and to MduX `df47915`. No compiler outcome changes.
+  The RENDERED profile, now `stable` upstream, gains two R02 vectors. The new rule that the evidence
+  envelope's `configuration` token bind ground, threshold and check parameters is not met yet (#235).
 - Buttons and critical buttons can be operated by keyboard (#197, ADR-027 amendment, Proposed).
   Tab and Shift+Tab now walk every button and text input the pointer can reach, in node order,
   from no initial focus; Enter activates the focused button on release, with the same trace and

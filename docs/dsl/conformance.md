@@ -1,7 +1,7 @@
 # Shared MedUI conformance baseline
 
-TrustSC adopts MedUI `v0.3.0-rc.2` at
-`401bdcb69fab413f2926e2965c54d231cff2df3f`, the release candidate on which `v0.3.0` is to be tagged
+TrustSC adopts MedUI `0.3.0` at
+`401bdcb69fab413f2926e2965c54d231cff2df3f`, tagged `v0.3.0-rc.2` and `v0.3.0`
 (Compliatory/MedUI#36). The exact commit in
 [`medui-conformance.toml`](../../medui-conformance.toml) controls both CI's checkout and the test
 harness. This adoption is tracked by [MduX #335](https://github.com/Compliatory/MduX/issues/335).
@@ -37,7 +37,7 @@ vector of that profile.
 
 | Profile | Claim | Gate |
 |---|---|---|
-| `MEDUI-PROFILE-RENDERED` version 1 | Claimed | All 33 pinned vectors, rules R01 to R04, in `crates/trustsc-ui-verify/tests/shared_rendered_profile.rs` |
+| `MEDUI-PROFILE-RENDERED` version 1 | Claimed | All 35 pinned vectors, rules R01 to R04, in `crates/trustsc-ui-verify/tests/shared_rendered_profile.rs` |
 | `MEDUI-PROFILE-EVIDENCE` version 1 | Claimed | All 31 pinned vectors, rules E01 to E03, and the 29 pinned evidence contract documents, in `crates/trustsc-ui-verify/tests/shared_evidence_profile.rs` |
 | INTERACTION, BINDING, PRESENTATION, PIXELS | Unclaimed | No adapter; a claim fails the suite |
 
@@ -49,11 +49,11 @@ baseline, identity equality) are made by the test adapter.
 What it does not cover: the `--verify-ui` checks. None of them is a shared rule
 ([ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md) §3), and no report carries a
 shared profile claim (a report's `candidate_profile` names a candidate rule, not support for it).
-The profile is a candidate upstream, and the claim says nothing about
+The profile is `stable` upstream since 0.3.0, as is EVIDENCE; the claim says nothing about
 captured pixels of any backend.
 
 The adapter fails if the corpus is absent in CI, its revision differs from the manifest, the number
-of vectors is not 33, a rule listed in `profiles/registry.json` has no vector, or an outcome
+of vectors is not 35, a rule listed in `profiles/registry.json` has no vector, or an outcome
 disagrees. The committed fixtures under
 `crates/trustsc-ui-verify/tests/fixtures/rendered-wrong-outcome/` state wrong outcomes that it must
 report. Both harnesses read the manifest and the corpus through the development-only crate
@@ -73,6 +73,11 @@ the EVIDENCE claim is about the aggregation function only and does not extend to
 Since #188 no committed screen yields an envelope at all (see the operator guide), so CI no longer
 checks one from a rendered run; it checks the emitter on a hand-built screen. The claim and its
 vectors are unchanged.
+
+0.3.0 also requires that a row under a shared check identity carry exactly the shared rule's outcome,
+and that the producer's `configuration` token bind its ink-measurement ground and threshold and every
+check parameter. The envelope's token binds neither the ground, the threshold nor the parameters yet
+([#235](https://github.com/Compliatory/TrustSC/issues/235)).
 
 The adapter fails if the corpus is absent in CI, its revision differs from the manifest, either
 count differs, a rule listed in `profiles/registry.json` has no vector, or an outcome disagrees.
