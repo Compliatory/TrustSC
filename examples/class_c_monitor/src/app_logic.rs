@@ -6,16 +6,23 @@
 //! This is the flagship demonstration of the "weights are data" story (ADR-017 §2): `MODEL` is
 //! whatever `generated/models/eeg-demo/package.json` the build compiled in. Swap that one
 //! committed file for a manufacturer's own clinically-qualified weights — baked by the exact same
-//! `tools/trustsc-ml-baker` pipeline — and every line below is unchanged.
+//! `tools/trustsc-ml-baker` pipeline — and the one line to change below is [`APPROVED_MODEL`].
 
 use std::sync::LazyLock;
 use std::{cell::Cell, rc::Rc};
 
 use trustsc::realtime::FrameInputs;
 use trustsc::{
-    AppDirective, Classifier1D, FieldBounds, FrameEvents, STANDARD_ASCII_TEXT_GLYPH_SET_ID,
-    TextInputModel, WidgetEvent, default_standard_text_package,
+    AppDirective, Classifier1D, FieldBounds, FrameEvents, ModelApproval,
+    STANDARD_ASCII_TEXT_GLYPH_SET_ID, TextInputModel, WidgetEvent, default_standard_text_package,
 };
+
+/// The one model this application accepts: the `package_sha256` of the reviewed
+/// `generated/models/eeg-demo/` package (ADR-017, amendment of #182). Written here by hand so
+/// that a re-baked or substituted package is refused until someone approves it by changing this.
+const APPROVED_MODEL: ModelApproval =
+    ModelApproval::from_hex("12327a26e41c8459435d30680b48bc6fcdc8150a419d22f3ed3b86dfe873cc50")
+        .expect("64 lowercase hexadecimal digits");
 
 /// Sized from the baked `eeg-demo` model's `max_layer_units()` (its widest activation is the
 /// flattened 64-bin input) with headroom; `MAX_OUT` covers the three labels (AWAKE, ADEQUATE,
@@ -131,8 +138,8 @@ impl AppLogic {
             mut simulator,
         } = self;
         let alert_for_input = Rc::clone(&alert_active);
-        let classifier = Classifier1D::<CLASSIFIER_MAX_UNITS, CLASSIFIER_MAX_OUT>::new(&MODEL)
-            .expect("baked eeg-demo model should pass its digest check and golden self-test (ADR-017)");
+        let classifier = Classifier1D::<CLASSIFIER_MAX_UNITS, CLASSIFIER_MAX_OUT>::new(&MODEL, APPROVED_MODEL)
+            .expect("the approved eeg-demo model should pass its checks and golden self-test (ADR-017)");
 
         let input = move |events: &mut FrameEvents, frame: &mut FrameInputs| {
             for event in events.drain() {

@@ -4,7 +4,9 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use trustsc::{MODEL_DIGEST_MISMATCH, MlLayer, MlTensor, ModelPackage};
+use trustsc::{
+    MODEL_DIGEST_MISMATCH, MODEL_NOT_APPROVED, MlLayer, MlTensor, ModelApproval, ModelPackage,
+};
 use trustsc_core::Validates;
 use trustsc_ml_runtime::Classifier1D;
 use trustsc_ml_static::{
@@ -19,6 +21,10 @@ include!(concat!(env!("OUT_DIR"), "/trustsc_ml_model_static.rs"));
 
 const UNITS: usize = 64;
 const CLASSES: usize = 3;
+/// What an application would write for the committed package.
+const APPROVED: ModelApproval =
+    ModelApproval::from_hex("12327a26e41c8459435d30680b48bc6fcdc8150a419d22f3ed3b86dfe873cc50")
+        .expect("64 lowercase hexadecimal digits");
 
 thread_local! {
     // Per thread, so the test harness's own threads cannot disturb a measurement.
@@ -81,7 +87,7 @@ fn inputs() -> Vec<Vec<f32>> {
 fn validating_and_predicting_on_the_static_path_never_allocates() {
     let (allocations, ()) = allocations_during(|| {
         let validated = MODEL.validate().expect("committed package");
-        let classifier = StaticClassifier1D::<UNITS, CLASSES>::new(validated, f32::exp)
+        let classifier = StaticClassifier1D::<UNITS, CLASSES>::new(validated, APPROVED, f32::exp)
             .expect("golden self-test");
         for vector in MODEL.golden_vectors {
             classifier.predict(vector.input).expect("prediction");
@@ -92,11 +98,11 @@ fn validating_and_predicting_on_the_static_path_never_allocates() {
             Err(ModelError::InputLength { expected: UNITS, actual: 1 })
         );
         assert_eq!(
-            StaticClassifier1D::<2, CLASSES>::new(validated, f32::exp).err(),
+            StaticClassifier1D::<2, CLASSES>::new(validated, APPROVED, f32::exp).err(),
             Some(ModelError::CapacityExceeded { units: UNITS, max_units: 2 })
         );
         assert_eq!(
-            StaticClassifier1D::<UNITS, 1>::new(validated, f32::exp).err(),
+            StaticClassifier1D::<UNITS, 1>::new(validated, APPROVED, f32::exp).err(),
             Some(ModelError::TooManyClasses { classes: CLASSES, max_out: 1 })
         );
     });
@@ -106,8 +112,8 @@ fn validating_and_predicting_on_the_static_path_never_allocates() {
 #[test]
 fn both_paths_produce_bit_identical_outputs() {
     let package = heap::model();
-    let heap = Classifier1D::<UNITS, CLASSES>::new(&package).expect("heap self-test");
-    let fixed = StaticClassifier1D::<UNITS, CLASSES>::new(MODEL.validate().unwrap(), f32::exp)
+    let heap = Classifier1D::<UNITS, CLASSES>::new(&package, APPROVED).expect("heap self-test");
+    let fixed = StaticClassifier1D::<UNITS, CLASSES>::new(MODEL.validate().unwrap(), APPROVED, f32::exp)
         .expect("static self-test");
 
     assert_eq!(MODEL.golden_vectors.len(), package.golden_vectors.len());
@@ -143,7 +149,7 @@ fn every_flipped_weight_bit_is_refused_on_both_paths() {
                 data[element] = f32::from_bits(original.to_bits() ^ mask);
                 package.tensors[index].data[element] = data[element];
 
-                let error = Classifier1D::<UNITS, CLASSES>::new(&package).expect_err("heap");
+                let error = Classifier1D::<UNITS, CLASSES>::new(&package, APPROVED).expect_err("heap");
                 assert_eq!(error.code(), Some(MODEL_DIGEST_MISMATCH), "{error}");
 
                 let mut tensors = MODEL.tensors.to_vec();
@@ -154,7 +160,7 @@ fn every_flipped_weight_bit_is_refused_on_both_paths() {
                 };
                 let (allocations, refusal) = allocations_during(|| {
                     let validated = swapped.validate().expect("still structurally valid");
-                    StaticClassifier1D::<UNITS, CLASSES>::new(validated, f32::exp).err()
+                    StaticClassifier1D::<UNITS, CLASSES>::new(validated, APPROVED, f32::exp).err()
                 });
                 assert_eq!(refusal, Some(ModelError::DigestMismatch));
                 assert_eq!(allocations, 0);
@@ -181,10 +187,11 @@ fn the_heap_and_static_forms_record_and_have_the_same_digest() {
     ));
 }
 
-/// The golden self-test stays behind the digest: a package whose evidence was recomputed after a
-/// weight changed, so that the digest agrees, is still refused when a golden output changes.
+/// A package whose evidence was recomputed after a weight changed agrees with itself. The
+/// approval refuses it; and the golden self-test stays behind the approval: even approved, it is
+/// refused when a golden output changes.
 #[test]
-fn a_resealed_weight_change_still_fails_the_self_test_on_both_paths() {
+fn a_resealed_weight_change_is_not_approved_and_still_fails_the_self_test() {
     const TENSOR: &str = "dense1.weight";
     const BIT: u32 = 1 << 30;
 
@@ -197,7 +204,11 @@ fn a_resealed_weight_change_still_fails_the_self_test_on_both_paths() {
         .map(|byte| format!("{byte:02x}"))
         .collect();
     package.evidence.package_sha256 = hex.clone();
-    let error = Classifier1D::<UNITS, CLASSES>::new(&package).expect_err("heap self-test");
+    package.verify_content().expect("self-consistent");
+    let error = Classifier1D::<UNITS, CLASSES>::new(&package, APPROVED).expect_err("not approved");
+    assert_eq!(error.code(), Some(MODEL_NOT_APPROVED), "{error}");
+    let resealed = ModelApproval { sha256: package.content_sha256() };
+    let error = Classifier1D::<UNITS, CLASSES>::new(&package, resealed).expect_err("heap self-test");
     assert!(error.to_string().contains("fail-closed"), "{error}");
 
     let mut data = MODEL.find_tensor(TENSOR).unwrap().data.to_vec();
@@ -218,8 +229,13 @@ fn a_resealed_weight_change_still_fails_the_self_test_on_both_paths() {
         ..MODEL
     };
     let validated = swapped.validate().expect("still structurally valid");
+    let (allocations, refusal) = allocations_during(|| {
+        StaticClassifier1D::<UNITS, CLASSES>::new(validated, APPROVED, f32::exp).err()
+    });
+    assert_eq!(refusal, Some(ModelError::NotApproved));
+    assert_eq!(allocations, 0);
     assert!(matches!(
-        StaticClassifier1D::<UNITS, CLASSES>::new(validated, f32::exp),
+        StaticClassifier1D::<UNITS, CLASSES>::new(validated, resealed, f32::exp),
         Err(ModelError::SelfTestFailed { .. })
     ));
 }

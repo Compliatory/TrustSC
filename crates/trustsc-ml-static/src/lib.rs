@@ -7,6 +7,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod approval;
 mod classifier;
 mod digest;
 mod kernel;
@@ -15,6 +16,7 @@ mod validate;
 
 use core::fmt;
 
+pub use approval::ModelApproval;
 pub use classifier::StaticClassifier1D;
 pub use digest::{ModelContent, content_sha256, digest_matches};
 pub use kernel::{Exp, Prediction, forward};
@@ -44,6 +46,9 @@ pub enum ModelError {
     TooManyClasses { classes: usize, max_out: usize },
     /// The content does not have the digest its evidence records (ADR-017, amendment of #169).
     DigestMismatch,
+    /// The package is intact but is not the one the application approved (ADR-017, amendment of
+    /// #182).
+    NotApproved,
     /// The golden-vector self-test diverged (ADR-017 §4).
     SelfTestFailed { vector: usize, class: usize },
 }
@@ -68,6 +73,9 @@ impl fmt::Display for ModelError {
             Self::DigestMismatch => formatter.write_str(
                 "model package content does not match its recorded package_sha256",
             ),
+            Self::NotApproved => {
+                formatter.write_str("model package is not the one the application approved")
+            }
             Self::SelfTestFailed { vector, class } => write!(
                 formatter,
                 "golden vector {vector} failed self-test: runtime output for class {class} \
@@ -145,10 +153,18 @@ mod tests {
         let package = sealed(&hex);
         let validated = package.validate().expect("valid");
         assert_eq!(validated.max_layer_units(), 8);
-        let classifier = StaticClassifier1D::<8, 2>::new(validated, unused_exp).expect("self-test");
+        let classifier = StaticClassifier1D::<8, 2>::new(validated, itself(&package), unused_exp)
+            .expect("self-test");
         let prediction = classifier.predict(CNN.golden_vectors[0].input).expect("predict");
         assert_eq!(prediction.scores(), &[9.0, 21.0]);
         assert_eq!(prediction.class, 1);
+    }
+
+    /// Approves whatever the fixture holds, for the tests about the other checks.
+    fn itself(package: &StaticModelPackage<'_>) -> ModelApproval {
+        ModelApproval {
+            sha256: package.content_sha256(),
+        }
     }
 
     fn hex_of(package: &StaticModelPackage<'_>) -> [u8; 64] {
@@ -171,8 +187,23 @@ mod tests {
     fn a_package_recording_another_digest_is_refused() {
         let validated = CNN.validate().expect("structurally valid");
         assert_eq!(
-            StaticClassifier1D::<8, 2>::new(validated, unused_exp).err(),
+            StaticClassifier1D::<8, 2>::new(validated, itself(&CNN), unused_exp).err(),
             Some(ModelError::DigestMismatch)
+        );
+    }
+
+    #[test]
+    fn a_self_consistent_package_that_is_not_the_approved_one_is_refused() {
+        let hex = hex_of(&CNN);
+        let approved = itself(&sealed(&hex));
+        let mut other = CNN;
+        other.model_id = "TEST-CNO";
+        let other_hex = hex_of(&other);
+        other.evidence.package_sha256 = core::str::from_utf8(&other_hex).expect("hex");
+        let validated = other.validate().expect("structurally valid");
+        assert_eq!(
+            StaticClassifier1D::<8, 2>::new(validated, approved, unused_exp).err(),
+            Some(ModelError::NotApproved)
         );
     }
 

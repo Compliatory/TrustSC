@@ -38,17 +38,19 @@ deterministic, allocation-free inference latency and the fail-closed self-test a
 ### Hazardous situation: a classification is computed from corrupted weights
 
 - **Situation:** the model package a classifier is built from is not the content that was baked (a
-  flipped bit in storage or during loading, a partial update), and a wrong state or index is shown
-  without any sign of it.
+  flipped bit in storage or during loading, a partial update), or is intact but is not the model
+  that was approved, and a wrong state or index is shown without any sign of it.
 - **Risk control:** both classifier constructors recompute the package's content digest and refuse a
-  difference before any inference, then re-run the golden vectors (ADR-017, amendment of #169).
+  difference from the recorded one, or from the digest the application states as approved, before
+  any inference, then re-run the golden vectors (ADR-017, amendments of #169 and #182).
 - **Verification:** `tools/trustsc-alloc-check/tests/static_model.rs`, every weight and bias bit of
-  `eeg-demo` flipped in turn, on both paths.
+  `eeg-demo` flipped in turn, on both paths, and a resealed package refused as not approved.
 - **Remaining, not controlled in software:** corruption after construction (there is no periodic
-  check), of the code, the scratch buffers or the inputs; content and digest changed together, or
-  another self-consistent package substituted. Memory protection or error correction, authentication
-  of the software image and any periodic re-construction of the classifier are the device
-  manufacturer's. So are severity, probability and acceptability. See
+  check), of the code, the scratch buffers or the inputs; the approved digest changed together with
+  the package; an application deriving the approval from the loaded package; a wrong model approved
+  as intended. Checking that the approval is written from the reviewed model, memory protection or
+  error correction, authentication of the software image and any periodic re-construction of the
+  classifier are the device manufacturer's. So are severity, probability and acceptability. See
   `ISO 14971:2019 §7.3 Implementation of risk control measures`.
 
 ### Hazardous situation: text drawn against a budget it was not checked for
@@ -221,7 +223,7 @@ governance model — this project provides the record type, not the intake proce
   "justification_id": "JUS-018",
   "standard": "ISO 14971",
   "clause_ref": "ISO 14971:2019 §7.3 Implementation of risk control measures",
-  "rationale": "Recomputing the model content digest at classifier construction is the implemented control for a package corrupted before it is loaded, verified by flipping every weight bit of the demonstrator model; it does not control corruption after loading.",
+  "rationale": "Recomputing the model content digest at classifier construction and comparing it with the recorded and the application-approved values is the implemented control for a package corrupted before it is loaded or substituted, verified by flipping every weight bit of the demonstrator model and by a resealed package; it does not control corruption after loading or a change of the approval together with the package.",
   "evidence_refs": [
     "crates/trustsc-ml-static/src/digest.rs",
     "docs/adr/ADR-017-zero-soup-ml-inference-pipeline.md",

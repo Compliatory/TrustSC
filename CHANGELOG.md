@@ -5,6 +5,25 @@ changed between two artefacts they hold. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries name the issue or pull request
 that owns the work, because it carries the reasoning and this file carries the outcome.
 
+## [Unreleased]
+
+### Added
+
+- An application states the model it approves (`ModelApproval`, the package's content digest), and
+  both classifier constructors refuse any other package, including a self-consistent one:
+  `ModelError::NotApproved` on the static path, a `ValidationError` coded `ModelNotApproved` on the
+  heap path (#182). The check runs at construction only.
+
+### Changed (source-breaking)
+
+- **`Classifier1D::new` takes the approval:** `new(&package, approved)`. There is no unpinned
+  constructor.
+- **`StaticClassifier1D::new` takes the approval:** `new(validated, approved, exp)`.
+- **`ModelError::NotApproved` is added** (an exhaustive `match` must handle it).
+- To migrate, write the reviewed model's `package_sha256` (from its `report.json`) into the
+  application source with `ModelApproval::from_hex`. Do not derive it from the loaded package. A
+  re-baked model is refused until this value is updated.
+
 ## [0.8.0] - 2026-12-04
 
 The first release of this repository. The version number matches that of the sibling project MduX;

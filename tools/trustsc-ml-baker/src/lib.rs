@@ -719,10 +719,12 @@ mod tests {
     /// must classify ADEQUATE; a high-energy, broadband window must classify AWAKE.
     #[test]
     fn baked_model_actually_detects_the_depth_of_anesthesia_state() {
-        use trustsc_ml_runtime::Classifier1D;
+        use trustsc_ml_runtime::{Classifier1D, ModelApproval};
 
         let artifacts = compile_recipe(fixture_recipe_path()).expect("compile should succeed");
-        let runtime = Classifier1D::<128, 4>::new(&artifacts.package)
+        // The package under test was just compiled: it has no approved digest to be held to.
+        let itself = ModelApproval { sha256: artifacts.package.content_sha256() };
+        let runtime = Classifier1D::<128, 4>::new(&artifacts.package, itself)
             .expect("golden self-test should pass");
 
         // Total energy ~2.0 (< 30 threshold): near-isoelectric EEG.

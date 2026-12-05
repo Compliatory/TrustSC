@@ -43,10 +43,10 @@ directly:
 
 - **`Classifier1D::new()`'s fail-closed self-test** (ADR-017) re-runs every baked golden vector at
   construction and refuses to proceed on any bit-mismatch. Framed as security verification rather than
-  purely a safety control, this is a runtime integrity check on the deployed model package — it would
-  catch a corrupted or substituted `package.json` as readily as a genuine toolchain miscompilation,
-  though it was not designed against an adversarial threat model and should not be relied on as the
-  sole defense against a deliberately crafted malicious package.
+  purely a safety control, it sits behind a content-digest check and a comparison with the digest the
+  application approves, which refuse a corrupted or substituted model package. None of this
+  authenticates the software image holding the approved digest, so it should not be relied on as
+  the sole defense against deliberate tampering.
 - **`tools/*-baker verify` in CI** (ADR-007) independently re-derives every committed evidence
   artifact's digest and fails the build on mismatch — functionally a build-integrity verification
   step, run on every CI invocation per `AGENTS.md`'s "Replaying CI locally" section, not just at
