@@ -95,6 +95,10 @@ generated (`cargo run -p trustsc-docs-lint -- tool-manifest`), never hand-edited
 [manual](docs/recipes/manual.schema.json) and [scenario](docs/recipes/scenario.schema.json). Tests
 compare each schema with the Rust types, so a new recipe key needs its schema entry.
 
+`.github/workflows/interop.yml` compares TrustSC with pinned MduX and MedUI commits against
+`scripts/interop/expected.json`. A change that closes or alters a divergence updates that record in
+the same pull request: see [The CI job](docs/parity/interoperability-audit.md#the-ci-job).
+
 ## The regulatory reference corpus — how to use `docs/`
 
 `docs/` contains an LLM- and human-navigable corpus of **original explanatory prose** for the

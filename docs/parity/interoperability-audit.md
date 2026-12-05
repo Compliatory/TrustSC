@@ -1,7 +1,7 @@
 # MduX and TrustSC interoperability audit
 
-Audit of 2026-12-05, step 1 of three (then a differential CI test, then a common reference screen in
-MedUI). Epic: [#227](https://github.com/Compliatory/TrustSC/issues/227). It records divergences; it
+Audit of 2026-12-05, step 1 of three (then [a differential CI test](#the-ci-job), then a common
+reference screen in MedUI). Epic: [#227](https://github.com/Compliatory/TrustSC/issues/227). It records divergences; it
 fixes none, and it is not a conformance claim.
 
 | Input | Commit |
@@ -114,7 +114,8 @@ Refused by TrustSC, compiled or accepted by MduX:
 Accepted by TrustSC, refused by MduX: `layout-horizontal` (MduX), `identifier-digit-first` (MedUI;
 the contract does not forbid a leading digit).
 
-Both refuse, differently: see the table in #221.
+Both refuse, differently: see the table in #221, to which the record also assigns `bom`,
+`container-depth-5`, `layout-unknown-kind` and `no-layout`.
 
 Both accept, among others: `minimal`, `no-surface`, `tabs`, `crlf`, `comment-own-line`,
 `layout-trailing-semicolon`, `overlay-covers-button`, `sc-twice`, `sc-cv-repeated`. Both refuse a
@@ -198,29 +199,51 @@ Not executed against a running window:
 - Diagnostic codes that need a broken or missing file (`E003`, recipe errors) and the MduX
   tool-local codes.
 
-## Step 2: the differential CI job
+## The CI job
 
-Run `scripts/interop/run.py` as a job of its own.
+[`.github/workflows/interop.yml`](../../.github/workflows/interop.yml) runs
+[`scripts/interop/run.py`](../../scripts/interop/run.py) on every pull request and on `main`
+(step 2). It builds, in the pinned `gcc:16.1.0` image with the pinned CMake, only the MduX tools and
+TrustSC tools the script calls, from clean checkouts of public repositories; it needs no secret and
+no Vulkan device. MduX is built afresh each time: a restored build directory would be rebuilt anyway,
+since a checkout gives every source a new time. TrustSC's `ci.yml` is unchanged.
 
-- **Pin** everything in `pins.toml`: the MduX and MedUI commits; build MduX in the `gcc:16.1.0`
-  container with CMake 4.3.6 as its CI does; TrustSC is the checkout under test. The script refuses
-  a checkout that is not at its pin, a modified MduX or MedUI checkout and a build directory of another source,
-  and it rebuilds the tools it calls on both sides before comparing. Also pin Python 3.11 or later (`tomllib`).
-- **Build MduX** with `-DMDUX_BUILD_TESTS=OFF -DMDUX_BUILD_EXAMPLES=OFF` and only the targets the
-  script calls: `mdux-medui-check mdux-meduic mdux-textbake mdux-imagebake mdux-mlbake
-  mdux-shaderbake mdux-scenariobake mdux-screenemit`. Checked here: 295 steps, 59 s with `-j4` on a
-  24-core desktop, no SpecLab fetch, no Vulkan device used, same results. A build of all targets
-  renders screens and needs a device. `libvulkan-dev` is expected for configuration (not tested
-  without it).
-- **Cache** the MduX build directory under a key of the MduX commit, compiler and CMake version: it
-  changes only when a pin changes.
-- **Cost**: the comparison itself takes a few seconds once both sides are built. A cold job adds the MduX
-  targets (a few minutes expected on a hosted runner, not measured) and `cargo build --locked
-  --workspace`; a warm one is about the TrustSC build.
-- **Gate**: any difference from `expected.json` fails. A change that closes a divergence updates the
-  record in the same pull request with `--update`, so the diff shows what closed. Run it on pull
-  requests and, weekly, against the MduX and MedUI branch heads as a non-blocking report.
-- **Later**: add the rendered frames and the two evidence envelopes (lavapipe), and replace the two
-  equivalent screens with step 3's common screen.
-- The record holds messages and package digests of both sides, so a harmless rewording also needs an
-  update. If that proves noisy, compare codes only.
+| Exit | Meaning | Messages |
+|---|---|---|
+| 0 | every probe ran and equals the record | |
+| 1 | a difference in either direction, or an unclassified divergence | `NEW DIVERGENCE`, `CLOSED DIVERGENCE`, `CHANGED RESULT`, `UNRECORDED PROBE`, `PROBE DID NOT RUN`, with the section, the probe and its issues |
+| 2 | no comparison could be made | `CANNOT COMPARE`: wrong or modified checkout, build failure, missing, crashing or silent tool, no JSON, no output file |
+
+[`test_interop.py`](../../scripts/interop/test_interop.py) tests the comparison and these guards with
+stand-in tools; the job runs it first.
+
+**The record.** `expected.json` holds, per probe, the observed `result` and `issues`, the TrustSC
+issues that track its divergence (`[]`: the two projects agree there). A divergence that is MduX's
+to fix points at the epic #227 and names its [draft](upstream-drafts.md) in `note`. Where the result
+itself shows agreement or divergence (verdicts, exit statuses, rectangles, table differences, theme
+values) the two are checked against each other; elsewhere the classification is a reviewed
+statement. It records messages and package digests of both sides, so a rewording is also a change.
+Rendering, input and evidence differences (#224, #225, #226) have no probe.
+
+**After a change that closes, adds or alters a divergence**, run the script with `--update` in the
+same pull request. A result that did not change keeps its `issues`; a new or changed one that is not
+visibly an agreement gets `null`, which fails until someone writes the issue numbers or `[]`.
+
+**Updating the pins.**
+
+1. Put the new MduX or MedUI commit in [`pins.toml`](../../scripts/interop/pins.toml). The MedUI
+   commit must equal the one of `medui-conformance.toml` (tested).
+2. For the compiler image (with its digest), CMake (with the SHA-256 of Kitware's published
+   manifest) or Rust, change `pins.toml` and `interop.yml` together (tested), and the entry in the
+   [SOUP register](../governance/soup-register.toml).
+3. Build both pinned checkouts as in "How it was run" and run
+   `run.py ... --update`; classify every `null`; update this audit and the issues.
+4. Commit pins and record together. The job's output on the pull request is the check that the
+   record also holds in the pinned image.
+
+**Weekly report.** On Mondays, and on a manual run with `heads` set, the job takes the MduX
+`develop` and MedUI `main` heads (`--any-commit`) with the same toolchain. It blocks nothing: the
+differences are in the job summary, and a head that needs another toolchain just fails there.
+
+Not yet covered: rendered frames and evidence envelopes (lavapipe), and step 3's common screen in
+place of the two equivalent ones.
