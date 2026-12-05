@@ -1,7 +1,8 @@
 # Shared MedUI conformance baseline
 
-TrustSC adopts MedUI `v0.3.0-rc.1` at
-`9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb`, the revision pinned by MduX. The exact commit in
+TrustSC adopts MedUI `v0.3.0-rc.2` at
+`401bdcb69fab413f2926e2965c54d231cff2df3f`, the release candidate on which `v0.3.0` is to be tagged
+(Compliatory/MedUI#36). The exact commit in
 [`medui-conformance.toml`](../../medui-conformance.toml) controls both CI's checkout and the test
 harness. This adoption is tracked by [MduX #335](https://github.com/Compliatory/MduX/issues/335).
 
