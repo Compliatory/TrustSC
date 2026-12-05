@@ -3,11 +3,11 @@
 
 [mdux]
 repository = "https://github.com/Compliatory/MduX"
-commit = "83eab2d9e6e5626419f651c582b08140284b519b"
+commit = "df479154d305b80f39b1dbdba78ae2360745af9b"
 
 [medui]
 repository = "https://github.com/Compliatory/MedUI"
-commit = "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb"
+commit = "401bdcb69fab413f2926e2965c54d231cff2df3f"
 
 [toolchain]
 # What .github/workflows/interop.yml builds with; a test checks that the workflow names these.

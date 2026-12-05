@@ -10,6 +10,14 @@ fixes none, and it is not a conformance claim.
 | TrustSC `main` | `0a44480` |
 | MedUI (pinned by both, `0.3.0-rc.1`) | `9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb` |
 
+> **Pins moved, 2026-12-05.** The table above and the commands below are what the audit was run on.
+> [`pins.toml`](../../scripts/interop/pins.toml) now names MduX
+> `df479154d305b80f39b1dbdba78ae2360745af9b` and MedUI `401bdcb69fab413f2926e2965c54d231cff2df3f`
+> (`v0.3.0-rc.2`, now also tagged `v0.3.0`). The comparison was rerun there: the only results that
+> differ are the two conformance manifests (commit and version label), which still agree, so no
+> divergence was closed or added. Reading the new contract text found one gap the probes do not
+> observe, in TrustSC's evidence envelope ([#235](https://github.com/Compliatory/TrustSC/issues/235)).
+
 **Answer: the two projects share the language contract and the nested layout arithmetic that was
 tried, and almost nothing else.** No bake recipe, compiled package, scenario or theme render is
 interchangeable.

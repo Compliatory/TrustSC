@@ -12,6 +12,12 @@ references, and both renders pass their own checks. **No evidence row is compara
 Measured at MduX `83eab2d9e6e5626419f651c582b08140284b519b`, MedUI
 `9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb` and the TrustSC commit that holds this file, on lavapipe.
 
+Checked again on 2026-12-05 at MduX `df479154d305b80f39b1dbdba78ae2360745af9b` and MedUI
+`401bdcb69fab413f2926e2965c54d231cff2df3f` (`v0.3.0-rc.2`, now also tagged `v0.3.0`):
+`scripts/interop/reference.py` on lavapipe exited 0, so both compilers give the expected layout and
+MduX's 32 envelope rows are those of `expected/mdux-rows.json`. The proposed text below still names
+the commits it was written at; update it before sending it upstream.
+
 ## Contents
 
 | Path | Content |

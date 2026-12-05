@@ -960,14 +960,14 @@
      "layout",
      "safety"
     ],
-    "commit": "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb",
+    "commit": "401bdcb69fab413f2926e2965c54d231cff2df3f",
     "positions": "full",
     "profiles": [
      "MEDUI-PROFILE-RENDERED",
      "MEDUI-PROFILE-EVIDENCE"
     ],
     "repository": "https://github.com/Compliatory/MedUI",
-    "version": "0.3.0-rc.1"
+    "version": "0.3.0"
    }
   },
   "theme RGBA": {
@@ -1102,7 +1102,7 @@
      "layout",
      "safety"
     ],
-    "commit": "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb",
+    "commit": "401bdcb69fab413f2926e2965c54d231cff2df3f",
     "positions": "full",
     "profiles": [
      {
@@ -1115,7 +1115,7 @@
      }
     ],
     "repository": "https://github.com/Compliatory/MedUI",
-    "version": "0.3.0-rc.1"
+    "version": "0.3.0"
    }
   }
  },
