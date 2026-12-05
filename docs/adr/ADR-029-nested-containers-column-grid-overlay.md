@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Proposed; [amended 2026-12-05](#amendment-of-2026-12-05-185).
 
 The change that adds this record changes no code. It is delivered by
 [#104](https://github.com/Compliatory/TrustSC/issues/104) (syntax),
@@ -301,6 +301,35 @@ z-order fields, and run-time visibility of an `Overlay` child.
   ]
 }
 ```
+
+## Amendment of 2026-12-05 (#185)
+
+This record stays Proposed.
+
+### Every `CriticalButton` is to be protected from covering
+
+§8 protects only nodes with a golden reference. A `CriticalButton` that is neither annotated nor
+positioned can therefore be covered, for example by an `Image` declared after it in an `Overlay`: the
+screen compiles with no diagnostic, the press resolves to the cover, and a `TriggerHalt` control is
+never requested.
+
+**Decided:** §8's rule (`TRUSTSC-X008`: no later node overlaps it, even partially) is extended to
+**every `CriticalButton`**, annotated or not. **Not implemented by this change:** it is delivered by
+[#196](https://github.com/Compliatory/TrustSC/issues/196). Until then the cover described above
+still compiles.
+
+### The known limit of §8 is wider than stated
+
+`golden_bounds` also fails a control of an ordinary `Row`, not only an annotated container, when an
+abutting node's ink lies in its search window
+([#189](https://github.com/Compliatory/TrustSC/issues/189)).
+
+### The rest
+
+The review judges the rest of the record acceptable as written: a container's `requirement` is
+traceable in the source only and not in verification reports (§6), and the rules stricter than the
+reference stay (§7 rule 3, §8). No committed screen overlaps two non-panel nodes, so layered painting
+rests on tests.
 
 ## Alternatives considered
 

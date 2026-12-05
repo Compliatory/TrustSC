@@ -2,7 +2,15 @@
 
 ## Status
 
-Proposed. Implemented by [#171](https://github.com/Compliatory/TrustSC/issues/171).
+Accepted (2026-12-05, maintainer decision, #185), following the
+[review](../governance/proposed-adr-review-025-031.md). Implemented by
+[#171](https://github.com/Compliatory/TrustSC/issues/171).
+
+The record is accepted as written: events carry no timestamp, the sink returns nothing, and a screen
+with a critical control may run without a sink, in which case a halt leaves no persisted trace.
+Refusing such a screen may be a later amendment; it is not decided. The sink belongs to the windowed
+adapter's `App`: another adapter, or a direct `Framework` user, has to write the same delivery.
+Scenario replay records no audit event.
 
 It completes [ADR-027](ADR-027-bounded-input-and-critical-action.md) §8, which left open how the
 audit events of a run are persisted.

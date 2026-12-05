@@ -114,8 +114,8 @@
         },
         "AC-03": {
           "status": "partial",
-          "note": "Its face quad is costed by screen_draw_cost and checked at bind; its label text is not, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Its face quad is costed by screen_draw_cost and checked at bind; its label text is not, and the build does not call the function. Tracked by #198.",
+          "closedBy": "#198",
           "evidence": [
             "crates/trustsc/src/draw_budget.rs"
           ]
@@ -134,8 +134,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "A press resolves to a traced critical action with occlusion that the host executes, but there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "A press resolves to a traced critical action with occlusion that the host executes, but there is no non-pointer operation. Tracked by #197.",
+          "closedBy": "#197",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"
@@ -143,8 +143,8 @@
         },
         "AC-07": {
           "status": "unmet",
-          "note": "No pressed, focused or disabled appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No pressed, focused or disabled appearance. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "met",
@@ -157,30 +157,23 @@
         "AC-09": {
           "status": "partial",
           "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
-          "closedBy": "#111",
+          "closedBy": "#201",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/lib.rs"
           ]
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no hand-assembled refusal for an empty field, allocation check or scenario step of its own. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no hand-assembled refusal for an empty field, allocation check or scenario step of its own. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc-ui-verify/src/lib.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -189,8 +182,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -216,8 +209,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "Not drawn through a draw list: no cost function covers it. Tracked by #198.",
+          "closedBy": "#198"
         },
         "AC-04": {
           "status": "met",
@@ -238,8 +231,8 @@
         },
         "AC-07": {
           "status": "unmet",
-          "note": "An unfed or stale stream looks like a flat reading, and non-finite samples are accepted. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "An unfed or stale stream looks like a flat reading, and non-finite samples are accepted. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "met",
@@ -252,27 +245,20 @@
         "AC-09": {
           "status": "unmet",
           "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
-          "closedBy": "#111"
+          "closedBy": "#201"
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel test of the drawn heights. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel test of the drawn heights. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/realtime.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -281,8 +267,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -308,8 +294,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "Not drawn through a draw list: no cost function covers it. Tracked by #198.",
+          "closedBy": "#198"
         },
         "AC-04": {
           "status": "met",
@@ -331,8 +317,8 @@
         },
         "AC-07": {
           "status": "unmet",
-          "note": "An unfed or stale trace looks like a flat reading, a saturated sample is not marked, and non-finite samples are accepted. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "An unfed or stale trace looks like a flat reading, a saturated sample is not marked, and non-finite samples are accepted. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "met",
@@ -345,27 +331,20 @@
         "AC-09": {
           "status": "unmet",
           "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
-          "closedBy": "#111"
+          "closedBy": "#201"
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel test of the drawn samples. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel test of the drawn samples. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/realtime.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -374,8 +353,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -401,8 +380,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "Not drawn through a draw list: no cost function covers it. Tracked by #198.",
+          "closedBy": "#198"
         },
         "AC-04": {
           "status": "met",
@@ -434,19 +413,15 @@
         "AC-09": {
           "status": "partial",
           "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
-          "closedBy": "#111",
+          "closedBy": "#201",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/lib.rs"
           ]
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no hand-assembled refusal for each malformed field. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no hand-assembled refusal for each malformed field. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/screen_text.rs",
             "tools/trustsc-alloc-check/tests/screen_text.rs"
@@ -454,11 +429,8 @@
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -467,8 +439,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -494,8 +466,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "Not drawn through a draw list: no cost function covers it. Tracked by #198.",
+          "closedBy": "#198"
         },
         "AC-04": {
           "status": "met",
@@ -517,13 +489,13 @@
         },
         "AC-07": {
           "status": "unmet",
-          "note": "No stale or invalid time appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No stale or invalid time appearance. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "partial",
-          "note": "Bounds and ink are checked, and scenario captures require something painted; the rendered time is not compared with a pinned clock. No issue is filed yet for this; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Bounds and ink are checked, and scenario captures require something painted; the rendered time is not compared with a pinned clock. Tracked by #200.",
+          "closedBy": "#200",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -532,30 +504,23 @@
         "AC-09": {
           "status": "partial",
           "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared. The date and time forms are fixed, not per locale.",
-          "closedBy": "#111",
+          "closedBy": "#201",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/lib.rs"
           ]
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the digits. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the digits. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/realtime.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -564,8 +529,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -591,8 +556,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "Not drawn through a draw list: no cost function covers it. Tracked by #198.",
+          "closedBy": "#198"
         },
         "AC-04": {
           "status": "met",
@@ -614,13 +579,13 @@
         },
         "AC-07": {
           "status": "unmet",
-          "note": "A value never supplied is drawn as zero, and there is no stale, invalid or out-of-range appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "A value never supplied is drawn as zero, and there is no stale, invalid or out-of-range appearance. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "partial",
-          "note": "Golden-referenced for bounds and colour hash; scenarios pin the bound value and require something painted, but the digits shown are not verified and no colour-hash baseline is committed. No issue is filed yet for this; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Golden-referenced for bounds and colour hash; scenarios pin the bound value and require something painted, but the digits shown are not verified and no colour-hash baseline is committed. Tracked by #200.",
+          "closedBy": "#200",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -629,30 +594,23 @@
         "AC-09": {
           "status": "partial",
           "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
-          "closedBy": "#111",
+          "closedBy": "#201",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/lib.rs"
           ]
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the digits. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the digits. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/realtime.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -661,8 +619,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -688,8 +646,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "Not drawn through a draw list: no cost function covers it. Tracked by #198.",
+          "closedBy": "#198"
         },
         "AC-04": {
           "status": "met",
@@ -710,13 +668,13 @@
         },
         "AC-07": {
           "status": "unmet",
-          "note": "A state never supplied is drawn as state zero, and there is no stale or invalid appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "A state never supplied is drawn as state zero, and there is no stale or invalid appearance. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "partial",
-          "note": "Bounds and ink are checked, and scenarios pin the state index and require something painted; the active state's label and colour are not verified. No issue is filed yet for this; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Bounds and ink are checked, and scenarios pin the state index and require something painted; the active state's label and colour are not verified. Tracked by #200.",
+          "closedBy": "#200",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -725,19 +683,15 @@
         "AC-09": {
           "status": "partial",
           "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
-          "closedBy": "#111",
+          "closedBy": "#201",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/lib.rs"
           ]
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison per state. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison per state. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/realtime.rs",
             "examples/class_c_monitor/tests/scenarios.rs"
@@ -745,11 +699,8 @@
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -758,8 +709,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -785,8 +736,8 @@
         },
         "AC-03": {
           "status": "unmet",
-          "note": "Not drawn through a draw list: no cost function covers it. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "Not drawn through a draw list: no cost function covers it. Tracked by #198.",
+          "closedBy": "#198"
         },
         "AC-04": {
           "status": "met",
@@ -809,8 +760,8 @@
         },
         "AC-08": {
           "status": "partial",
-          "note": "A missing image fails extent equality, but a wrong image of the same extent passes. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "A missing image fails extent equality, but a wrong image of the same extent passes. Tracked by #200.",
+          "closedBy": "#200",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/painted.rs"
@@ -819,27 +770,20 @@
         "AC-09": {
           "status": "unmet",
           "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
-          "closedBy": "#111"
+          "closedBy": "#201"
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison with the baked image. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison with the baked image. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/realtime.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -848,8 +792,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -875,8 +819,8 @@
         },
         "AC-03": {
           "status": "partial",
-          "note": "Its face quad is costed by screen_draw_cost and checked at bind; its label text is not, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Its face quad is costed by screen_draw_cost and checked at bind; its label text is not, and the build does not call the function. Tracked by #198.",
+          "closedBy": "#198",
           "evidence": [
             "crates/trustsc/src/draw_budget.rs"
           ]
@@ -895,10 +839,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "A press resolves to its source with occlusion, but there is no non-pointer operation. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
-          "closedBy": [
-            "#64"
-          ],
+          "note": "A press resolves to its source with occlusion, but there is no non-pointer operation. Tracked by #197.",
+          "closedBy": "#197",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"
@@ -906,8 +848,8 @@
         },
         "AC-07": {
           "status": "partial",
-          "note": "A pressed tint exists; no focused or disabled appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "A pressed tint exists; no focused or disabled appearance. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "met",
@@ -920,19 +862,15 @@
         "AC-09": {
           "status": "partial",
           "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared.",
-          "closedBy": "#111",
+          "closedBy": "#201",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/lib.rs"
           ]
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: the allocation check covers only its label layout, not its face or input path. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: the allocation check covers only its label layout, not its face or input path. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "tools/trustsc-alloc-check/tests/screen_text.rs",
             "examples/class_c_monitor/tests/scenarios.rs"
@@ -940,11 +878,8 @@
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -953,8 +888,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -980,8 +915,8 @@
         },
         "AC-03": {
           "status": "partial",
-          "note": "Its field and the caret are costed by screen_draw_cost and checked at bind; its echoed text is not, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Its field and the caret are costed by screen_draw_cost and checked at bind; its echoed text is not, and the build does not call the function. Tracked by #198.",
+          "closedBy": "#198",
           "evidence": [
             "crates/trustsc/src/draw_budget.rs"
           ]
@@ -1002,8 +937,8 @@
         },
         "AC-06": {
           "status": "partial",
-          "note": "Pointer focus, bounded editing and keyboard entry exist; Tab and Shift+Tab move focus, occlusion is resolved and editing is checked against the font repertoire and the node set. No issue is filed yet for focus order; it is tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Pointer focus, bounded editing and keyboard entry exist; Tab and Shift+Tab move focus, occlusion is resolved and editing is checked against the font repertoire and the node set. There is no compiled focus order. Tracked by #197.",
+          "closedBy": "#197",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"
@@ -1011,13 +946,13 @@
         },
         "AC-07": {
           "status": "partial",
-          "note": "A focus tint and caret exist; no disabled or invalid appearance. No issue is filed yet for these appearances; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "A focus tint and caret exist; no disabled or invalid appearance. Tracked by #199.",
+          "closedBy": "#199"
         },
         "AC-08": {
           "status": "partial",
-          "note": "Bounds and field colour are checked, and scenarios pin the echoed value; the glyphs drawn are not verified. No issue is filed yet for this; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Bounds and field colour are checked, and scenarios pin the echoed value; the glyphs drawn are not verified. Tracked by #200.",
+          "closedBy": "#200",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -1026,19 +961,15 @@
         "AC-09": {
           "status": "partial",
           "note": "Text is baked and budgeted at build time, but no right-to-left behaviour is declared. Typed content is limited to the baked glyph set.",
-          "closedBy": "#111",
+          "closedBy": "#201",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/lib.rs"
           ]
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the typed content. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: no allocation check and no pixel comparison of the typed content. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc/src/realtime.rs",
             "examples/class_c_monitor/tests/scenarios.rs"
@@ -1046,11 +977,8 @@
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and offered by Studio; not in a generated grammar file, not fully covered by the authoring skill, and has no gallery instance. No issue is filed yet for the gallery; tracked by the roadmap #64.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and offered by Studio; not fully covered by the authoring skill, and has no gallery instance. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -1059,8 +987,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -1086,8 +1014,8 @@
         },
         "AC-03": {
           "status": "partial",
-          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its children are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its children are costed only as far as their own entries say, and the build does not call the function. Tracked by #198.",
+          "closedBy": "#198",
           "evidence": [
             "crates/trustsc/src/draw_budget.rs"
           ]
@@ -1114,7 +1042,7 @@
         "AC-08": {
           "status": "partial",
           "note": "Its background becomes a Panel whose fill is checked, but a Panel receives no golden reference.",
-          "closedBy": "#64",
+          "closedBy": "#200",
           "evidence": [
             "examples/class_c_monitor/neurosense.medui",
             "crates/trustsc-ui-verify/src/lib.rs"
@@ -1123,27 +1051,20 @@
         "AC-09": {
           "status": "unmet",
           "note": "Shows no string of its own, but no right-to-left behaviour is declared.",
-          "closedBy": "#111"
+          "closedBy": "#201"
         },
         "AC-10": {
           "status": "partial",
-          "note": "Unit tests and a lavapipe run exist; not all five elements: it resolves into children and a background Panel at build time, and has no pinned pixel test of its own. Pinned rendered-profile vectors are not run.",
-          "closedBy": [
-            "#75",
-            "#86",
-            "#64"
-          ],
+          "note": "Unit tests and a lavapipe run exist; not all five elements: it resolves into children and a background Panel at build time, and has no pinned pixel test of its own. Which pinned upstream vectors name it and are run here has not been re-audited.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs"
           ]
         },
         "AC-11": {
           "status": "partial",
-          "note": "Documented, serialized and highlighted; not in a generated grammar file, no gallery instance, and Studio's palette lists leaf widgets only.",
-          "closedBy": [
-            "#115",
-            "#64"
-          ],
+          "note": "Documented, serialized, described by the generated grammar file and highlighted; no gallery instance, and Studio's palette lists leaf widgets only. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "docs/dsl/component-dictionary.md",
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
@@ -1152,8 +1073,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       },
       "note": "Resolved entirely by the compiler into its children's rectangles and, with a background, one Panel node."
@@ -1182,8 +1103,8 @@
         },
         "AC-03": {
           "status": "partial",
-          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. Tracked by #198.",
+          "closedBy": "#198",
           "evidence": [
             "crates/trustsc/src/draw_budget.rs"
           ]
@@ -1220,12 +1141,12 @@
         "AC-09": {
           "status": "unmet",
           "note": "Shows no string of its own, but no right-to-left behaviour is implemented; ADR-029 states that Start and End are logical edges.",
-          "closedBy": "#111"
+          "closedBy": "#201"
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. Tracked by #202.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
@@ -1235,8 +1156,8 @@
         },
         "AC-11": {
           "status": "partial",
-          "note": "Serialized, documented, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill or a generated grammar file.",
-          "closedBy": "#115",
+          "note": "Serialized, documented, described by the generated grammar file, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
             "docs/dsl/component-dictionary.md",
@@ -1246,8 +1167,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -1275,8 +1196,8 @@
         },
         "AC-03": {
           "status": "partial",
-          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. Tracked by #198.",
+          "closedBy": "#198",
           "evidence": [
             "crates/trustsc/src/draw_budget.rs"
           ]
@@ -1313,12 +1234,12 @@
         "AC-09": {
           "status": "unmet",
           "note": "Shows no string of its own, but no right-to-left behaviour is implemented; ADR-029 states that Start and End are logical edges.",
-          "closedBy": "#111"
+          "closedBy": "#201"
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. Tracked by #202.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
@@ -1328,8 +1249,8 @@
         },
         "AC-11": {
           "status": "partial",
-          "note": "Serialized, documented, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill or a generated grammar file.",
-          "closedBy": "#115",
+          "note": "Serialized, documented, described by the generated grammar file, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
             "docs/dsl/component-dictionary.md",
@@ -1339,8 +1260,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     },
@@ -1368,8 +1289,8 @@
         },
         "AC-03": {
           "status": "partial",
-          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Its background Panel quad is costed by screen_draw_cost and checked at bind; its descendants are costed only as far as their own entries say, and the build does not call the function. Tracked by #198.",
+          "closedBy": "#198",
           "evidence": [
             "crates/trustsc/src/draw_budget.rs"
           ]
@@ -1406,12 +1327,12 @@
         "AC-09": {
           "status": "unmet",
           "note": "Shows no string of its own, but no right-to-left behaviour is implemented; ADR-029 states that Start and End are logical edges.",
-          "closedBy": "#111"
+          "closedBy": "#201"
         },
         "AC-10": {
           "status": "partial",
-          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64",
+          "note": "Parser, serializer, solver, paint-layer and pixel tests on a committed screen; no allocation check of its own. Tracked by #202.",
+          "closedBy": "#202",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/tests/containers.rs",
             "crates/trustsc-ui-dsl-authoring/tests/container_layout.rs",
@@ -1421,8 +1342,8 @@
         },
         "AC-11": {
           "status": "partial",
-          "note": "Serialized, documented, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill or a generated grammar file.",
-          "closedBy": "#115",
+          "note": "Serialized, documented, described by the generated grammar file, highlighted by the editor grammar and edited in Studio; not yet in the authoring skill. Tracked by #203.",
+          "closedBy": "#203",
           "evidence": [
             "crates/trustsc-ui-dsl-authoring/src/serialize.rs",
             "docs/dsl/component-dictionary.md",
@@ -1432,8 +1353,8 @@
         },
         "AC-12": {
           "status": "unmet",
-          "note": "No per-component requirement or hazard record in software_development_file/. No issue is filed yet; tracked by the roadmap #64.",
-          "closedBy": "#64"
+          "note": "No per-component requirement or hazard record in software_development_file/. Tracked by #204.",
+          "closedBy": "#204"
         }
       }
     }

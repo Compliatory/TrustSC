@@ -69,7 +69,7 @@ deterministic, allocation-free inference latency and the fail-closed self-test a
 
 ### Hazardous situations: drawing through the governed draw list
 
-[ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed) §10
+[ADR-028](../../../docs/adr/ADR-028-governed-draw-list-and-tessellated-primitives.md) (Accepted) §10
 registers them: part of a screen dropped by a draw budget overflow (HAZ-DRAW-001), a vertex that
 differs between targets (HAZ-DRAW-002), a clip that fails open (HAZ-DRAW-003) and an aliased thin
 stroke that is hard to read (HAZ-DRAW-004). The renderer draws panels and interactive chrome from
@@ -115,10 +115,29 @@ container without a background, an annotation no component follows). Verificatio
 `crates/trustsc-ui-dsl-authoring/tests/container_safety.rs`.
 Residual: only nodes with a golden reference (annotated or positioned) are protected. Other content
 may be covered inside an `Overlay`, including content inside an annotated container, whose own
-content is exempt from the rule. The check is geometric and does not speak of run-time content that
+content is exempt from the rule. **A `CriticalButton` that is neither annotated nor positioned is
+not yet protected**: a halt control can be hidden and made inoperable with no diagnostic. ADR-029
+(amendment of 2026-12-05) extends the rule to every `CriticalButton`;
+[#196](https://github.com/Compliatory/TrustSC/issues/196) is to implement it. The check is geometric and does not speak of run-time content that
 leaves its rectangle. Where a node has content under or over it, pixel checks are reported
 `not_claimed`, and an annotated container background with content has no rendered proof of its
 extent. See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
+
+### Hazardous situation: a requested halt is not carried out, or cannot be requested
+
+A halt that an operator needs is not executed, executed late or in part, or its failure goes
+unnoticed; or the control cannot be operated. TrustSC resolves and traces a critical action and
+executes nothing
+([ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md) §8 and its amendment of
+2026-12-05, Proposed). The integrating manufacturer has to define and verify: what a halt means for
+the device; which software executes it; how its execution and failure are audited and persisted; how
+quickly it must happen; and what an orderly stop is. The startup refusal of a `TriggerHalt` screen
+without an input closure does not show that the closure acts on it. No control can be operated by
+keyboard, touch events are not handled, and a window of another aspect ratio refuses all pointer
+input with a message on stderr only: none of these is controlled in software, and a device has to
+provide the means to halt and a fixed window geometry, or another control. Severity, probability and
+acceptability are the manufacturer's to estimate. See
+`ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
 ### Hazardous situation: unreviewed wording is read by an operator
 
@@ -133,7 +152,7 @@ must have the wording reviewed, replaced or removed before clinical use.
 ### Hazardous situations: text in scripts that need shaping
 
 Identified before any of that support exists
-([ADR-030](../../../docs/adr/ADR-030-script-support-and-locale-approval.md), Proposed; identifiers
+([ADR-030](../../../docs/adr/ADR-030-script-support-and-locale-approval.md), accepted as direction only; identifiers
 shared with the sibling MduX). No severity, probability or acceptability is estimated: those are the
 device manufacturer's. See
 `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.

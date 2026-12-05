@@ -2,7 +2,20 @@
 
 ## Status
 
-Proposed.
+Accepted (2026-12-05, maintainer decision, #185), following the
+[review](../governance/proposed-adr-review-025-031.md).
+
+Acceptance does not settle these points, which stay as they are:
+
+- HAZ-DRAW-004 (thin aliased strokes) is open and has no issue: whether to leave it to each
+  component's admission or to file one is not decided.
+- A refused `add_*` ends the windowed run, not only the frame: whether to keep that or to define a
+  degraded behaviour is not decided.
+- The reference vectors of MduX#424 are unpublished; TrustSC's own pin stands until they are.
+
+Read two statements with their limits: the bind-time budget covers the two solid lists only (text,
+images, traces and the waterfall declare no cost), and no production code uses the curved
+primitives, the coverage or sampled quads, clip or opacity.
 
 The change that added this record changed no code. It is delivered by
 [#97](https://github.com/Compliatory/TrustSC/issues/97) to
