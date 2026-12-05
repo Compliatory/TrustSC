@@ -473,7 +473,8 @@ review; none has been evaluated with users, and none was tried on a physical key
 - **A held key acts once.** The resolver ignores `Commit` going down again before it has come up,
   and the adapter queues no auto-repeat of Enter. Enter held while the focus moves activates
   nothing. A surface focus loss forgets the held key, since its release may never be reported; the
-  button's focus is lost with it.
+  button's focus is lost with it. A release that a full queue drops is remembered, so that the next
+  press is not swallowed.
 - The adapter ignores key events the platform synthesises on a window focus change, and Enter
   pressed with Control, Alt or Super held.
 - With a text input focused, Enter commits the text and Space types; no button is reached. A held

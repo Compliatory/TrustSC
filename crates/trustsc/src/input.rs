@@ -278,6 +278,7 @@ pub enum InputEvent {
 /// the newest event, counts it (saturating) and marks the batch as overflowed. A pointer `Move`
 /// following a queued `Move` replaces it. A dropped surface focus `Leave` is still remembered and
 /// applied after the accepted events: a field must not stay focused behind the operator's back.
+/// A dropped `Commit` release is remembered too, so that the next press is not taken for a repeat.
 #[derive(Debug)]
 pub struct InputQueue {
     events: Vec<InputEvent>,
@@ -285,6 +286,7 @@ pub struct InputQueue {
     dropped: u32,
     overflowed: bool,
     surface_left: bool,
+    commit_released: bool,
 }
 
 /// By hand: a derived clone would drop the reserved capacity and allocate on a later push.
@@ -310,6 +312,7 @@ impl InputQueue {
             dropped: 0,
             overflowed: false,
             surface_left: false,
+            commit_released: false,
         }
     }
 
@@ -349,6 +352,13 @@ impl InputQueue {
                 InputEvent::Focus {
                     kind: FocusKind::Leave,
                     node: None
+                }
+            );
+            self.commit_released |= matches!(
+                event,
+                InputEvent::Key {
+                    kind: KeyKind::Up,
+                    code: KeyCode::Commit
                 }
             );
             return false;
@@ -786,6 +796,10 @@ impl InputResolver {
                     (FocusKind::Enter, None) => {}
                 },
             }
+        }
+        // The key came up, whatever else was lost; the latch is already cancelled below.
+        if std::mem::take(&mut queue.commit_released) {
+            self.commit_held = false;
         }
         // Everything accepted came before the dropped `Leave`.
         if std::mem::take(&mut queue.surface_left) {
@@ -2693,6 +2707,19 @@ mod tests {
         assert_eq!(session.resolver.focused_node(), None);
         session.run(&[key(KeyCode::FocusNext)]);
         assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), [traced(HALT, 2)]);
+    }
+
+    #[test]
+    fn a_release_dropped_by_a_full_queue_does_not_swallow_the_next_press() {
+        let mut session = Session::new(controls());
+        session.run(&[key(KeyCode::FocusNext)]);
+        session.queue = InputQueue::with_capacity(1);
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), []);
+        session.queue = InputQueue::new();
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), [traced(HALT, 1)]);
+        // A release dropped without any press stays harmless.
+        session.queue = InputQueue::with_capacity(1);
+        assert_eq!(session.run(&[ENTER_DOWN, SURFACE_LEAVE, ENTER_UP]), []);
     }
 
     #[test]
