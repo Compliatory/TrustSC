@@ -1,5 +1,5 @@
 repository = "https://github.com/Compliatory/MedUI"
-version = "0.3.0-rc.2"
+version = "0.3.0"
 # The single source of truth for the pin: CI derives its `actions/checkout` ref from this line,
 # and `crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs` reads the same file, so the
 # workflow and the harness cannot drift apart.
