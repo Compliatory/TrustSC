@@ -128,8 +128,8 @@ Notes common to the three:
   needs `background`
 - a node with a golden reference, and every `CriticalButton`, may not be covered by a later node,
   even partially (`TRUSTSC-X008`)
-- `golden_bounds` counts a neighbour's ink within 8 px of a golden rectangle as the node's own:
-  leave that clearance around a positioned or annotated node
+- `golden_bounds` does not attribute ink inside an adjacent non-`Panel` node, so it cannot see a
+  positioned or annotated node spilling into one (ADR-026, amendment for #189)
 
 ## `Label`
 

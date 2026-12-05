@@ -21,7 +21,7 @@
     {"nodeId": "badge-back", "check": "ink_containment", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/ink-containment", "version": 2}, "finding": "held"},
     {"nodeId": "badge-background", "check": "chrome_color", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/chrome-colour", "version": 2}, "finding": "held"},
     {"nodeId": "badge-mark", "check": "extent_equality", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/extent-equality", "version": 1}, "finding": "held"},
-    {"nodeId": "badge-mark", "check": "golden_bounds", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/ink-in-bounds", "version": 1}, "finding": "held"},
+    {"nodeId": "badge-mark", "check": "golden_bounds", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/ink-in-bounds", "version": 2}, "finding": "held"},
     {"nodeId": "badge-mark", "check": "ink_containment", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/ink-containment", "version": 2}, "finding": "held"},
     {"nodeId": "panel-background", "check": "chrome_color", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/chrome-colour", "version": 2}, "finding": "held"},
     {"nodeId": "tile-a", "check": "ink_containment", "scope": "locale-free", "observationProfile": {"id": "trustsc.local/ink-containment", "version": 2}, "finding": "held"},

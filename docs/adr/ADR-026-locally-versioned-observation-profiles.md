@@ -41,7 +41,7 @@ An observation profile is a pair of a string `id` and a positive integer `versio
 
 | Check (`CheckKind`) | Report `kind` | Profile | Shared rule |
 |---|---|---|---|
-| `GoldenBounds` | `golden_bounds` | `trustsc.local/ink-in-bounds` v1 | none |
+| `GoldenBounds` | `golden_bounds` | `trustsc.local/ink-in-bounds` v2 (§2.2) | none |
 | `InkContainment` | `ink_containment` | `trustsc.local/ink-containment` v2 (§2.3) | none |
 | `ColorHash` | `color_hash` | `trustsc.local/raw-image-digest` v1 | none |
 | `ChromeColor` | `chrome_color` | `trustsc.local/chrome-colour` v2 (§2.5) | none |
@@ -78,6 +78,8 @@ The sources are `crates/trustsc-ui-verify/src/checks.rs`, `contrast.rs`, `sha256
   order, that contains the point and whose token resolves; otherwise the caller's clear colour.
 
 #### 2.2 `trustsc.local/ink-in-bounds` v1
+
+Version 1; the build runs version 2 (amendment for #189 below).
 
 Applies to each golden reference whose `cv_checks` include `Bounds`.
 
@@ -488,6 +490,38 @@ uniform ground ([ADR-029](ADR-029-nested-containers-column-grid-overlay.md) §8)
 and its profile are unchanged, and no screen compiled before #106 has such a node. Changes to the
 renderer and to compiled node order change inputs of the predicates (§1), not their arithmetic.
 
+Amendment for #189, `trustsc.local/ink-in-bounds` version 2. It is version 1 (§2.2) with step 2
+replaced by:
+
+2. Take every present pixel of the region that is ink against its local background, except a pixel
+   that is outside the golden rectangle and inside the bounds of any **non-`Panel`** node with an id
+   other than the golden reference's.
+
+Applicability, the 8 pixel window, the ink threshold, the pass rule and the payload fields are
+version 1; the measured ink rectangle no longer covers the skipped pixels. Version 1 counted the ink
+of an abutting node as the golden node's own and failed a correct control. The exclusion is that of
+`ink-containment` version 2.
+
+On the same inputs every version 1 pass is a version 2 pass, but not the reverse: unlike for
+`ink-containment`, version 2 is the weaker test, and a version 2 pass says nothing about what version
+1 would have found. Version 1 is not run beside it, because its failures on abutting nodes cannot be
+told from real ones. A version 1 result keeps the meaning of §2.2. These are the limits:
+
+- ink the golden node draws inside the rectangle of another non-`Panel` node is not seen, so an
+  overflow into an abutting node passes;
+- for the same reason, content displaced towards an abutting node passes: what stays in the golden
+  rectangle looks like an inset, and what left it is skipped. For `Button`, `CriticalButton` and
+  `Image`, where `extent-equality` is owed (§7.5, and only with a uniform ground), the inset left
+  behind fails that check; a larger-than-rectangle spill fails neither;
+- a golden node surrounded on all sides by content nodes can only fail on pixels no node holds, and
+  has none if the surround covers the window;
+- ink beyond the 8 pixel window is not seen, and a node that drew nothing passes (both as in
+  version 1);
+- a neighbour's own ink drawn outside the neighbour's rectangle is still counted against this node.
+
+Attributing the skipped pixels needs an ink measurement independent of the neighbours, for example a
+capture of the node alone, as a further version. Version 2 maps to no shared rule.
+
 ## Amendment of 2026-12-05 (#185)
 
 This record stays Proposed. No predicate changes.
@@ -516,7 +550,8 @@ The body keeps superseded descriptions, and some amendments sit under "Known lim
 
 | Subject | Current text |
 |---|---|
-| `ink-in-bounds`, `raw-image-digest`, `text-contrast` | §2.2, §2.4, §2.7, version 1 |
+| `ink-in-bounds` | §2.2 as replaced in step 2 by the amendment for #189 (version 2) |
+| `raw-image-digest`, `text-contrast` | §2.4, §2.7, version 1 |
 | `ink-containment` | §2.3 as replaced in step 2 by the amendment for #170 (version 2) |
 | `chrome-colour` | §2.5 with the amendment of #107 (version 2) |
 | `glyph-area-coverage` | §2.6 with the amendment for #72 (version 2) |
@@ -534,6 +569,9 @@ faces). `ink-in-bounds` also passes an empty node and `raw-image-digest` zero-fi
 frame. Following the review, the record describes the published versions as they are and each defect
 is fixed by a new version, not by editing one; acceptance of this record, when given, covers the
 identity and description of the predicates, **not their adequacy**.
+
+Since then, #189 is addressed by `ink-in-bounds` version 2 (amendment for #189 above), with the
+limits recorded there.
 
 ### Left open
 

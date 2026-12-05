@@ -8,7 +8,7 @@ use trustsc_ui::{resolve_color_token,
 
 use crate::checks::{chrome_color_check, color_hash_check, golden_bounds_check, ink_containment_check, text_presence_check};
 use crate::{
-    CheckOutcome, CheckPayload, FrameExpectations, FramePixels, color_hash, coverage_band_for_glyphs,
+    CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, color_hash, coverage_band_for_glyphs,
     coverage_band_for_lines, verify_frame,
 };
 
@@ -264,6 +264,105 @@ fn golden_bounds_fails_when_ink_shifts_outside_entry_bounds() {
         CheckPayload::GoldenBounds { contained, .. } => assert!(!contained),
         other => panic!("expected GoldenBounds payload, got {other:?}"),
     }
+}
+
+/// A golden node abutted on both sides by content nodes, as a control in a `Row` is (#189).
+fn golden_between_neighbours() -> (Vec<CompiledNode>, GoldenReferenceEntry) {
+    let node = |id, x, width| CompiledNode {
+        id,
+        bounds: Rect { x, y: 50, width, height: 20 },
+        kind: CompiledNodeKind::Label(LabelSpec { text_key: "STR-X", color_token: "Theme.Colors.Title" }),
+    };
+    let nodes = vec![node("left", 10, 40), node("golden", 50, 40), node("right", 90, 40)];
+    let entry = GoldenReferenceEntry {
+        node_id: "golden",
+        bounds: GOLDEN_BOUNDS,
+        text_key: None,
+        color_token: None,
+        cv_checks: &[CvCheckKind::Bounds],
+    };
+    (nodes, entry)
+}
+
+fn golden_between_neighbours_outcome(
+    nodes: &[CompiledNode],
+    entry: &GoldenReferenceEntry,
+    ink: &[Rect],
+) -> (CheckOutcome, Option<Rect>) {
+    let mut builder = FrameBuilder::new(200, 150, BACKGROUND);
+    for &rect in ink {
+        builder.fill_rect(rect, [200, 200, 200, 255]);
+    }
+    let expectations = FrameExpectations::new(BACKGROUND);
+    match golden_bounds_check(entry, nodes, &builder.frame(), &expectations, None) {
+        CheckResult {
+            outcome,
+            payload: CheckPayload::GoldenBounds { measured_ink_bounds, .. },
+            ..
+        } => (outcome, measured_ink_bounds),
+        other => panic!("expected GoldenBounds payload, got {other:?}"),
+    }
+}
+
+#[test]
+fn golden_bounds_does_not_count_an_abutting_node_s_ink() {
+    let (nodes, entry) = golden_between_neighbours();
+    let left = Rect { x: 40, y: 55, width: 10, height: 5 };
+    let right = Rect { x: 90, y: 55, width: 10, height: 5 };
+    let own = Rect { x: 55, y: 55, width: 30, height: 10 };
+    assert_eq!(
+        golden_between_neighbours_outcome(&nodes, &entry, &[left, own, right]),
+        (CheckOutcome::Pass, Some(own))
+    );
+    // A node that drew nothing is still passed, as in version 1, and measures nothing of its
+    // neighbours'.
+    assert_eq!(
+        golden_between_neighbours_outcome(&nodes, &entry, &[left, right]),
+        (CheckOutcome::Pass, None)
+    );
+}
+
+#[test]
+fn golden_bounds_still_fails_on_ink_outside_every_content_node() {
+    let (nodes, entry) = golden_between_neighbours();
+    // Overflow below, and content displaced downwards: both leave the golden rectangle onto
+    // pixels no content node holds, beside abutting neighbours with ink of their own.
+    let right = Rect { x: 90, y: 55, width: 10, height: 5 };
+    for ink in [Rect { x: 55, y: 55, width: 30, height: 16 }, Rect { x: 55, y: 72, width: 30, height: 5 }] {
+        let (outcome, measured) = golden_between_neighbours_outcome(&nodes, &entry, &[ink, right]);
+        assert_eq!((outcome, measured), (CheckOutcome::Fail, Some(ink)));
+    }
+}
+
+#[test]
+fn golden_bounds_still_fails_on_ink_spilling_onto_a_panel() {
+    let (mut nodes, entry) = golden_between_neighbours();
+    nodes.insert(
+        0,
+        CompiledNode {
+            id: "under",
+            bounds: Rect { x: 0, y: 0, width: 200, height: 150 },
+            kind: CompiledNodeKind::Panel(PanelSpec { color_token: "Theme.Colors.TopbarBackground" }),
+        },
+    );
+    let mut builder = FrameBuilder::new(200, 150, BACKGROUND);
+    builder.fill_rect(nodes[0].bounds, [15, 23, 41, 255]);
+    builder.fill_rect(Rect { x: 55, y: 45, width: 10, height: 10 }, [200, 200, 200, 255]);
+    let expectations = FrameExpectations::new(BACKGROUND);
+    let result = golden_bounds_check(&entry, &nodes, &builder.frame(), &expectations, None);
+    assert_eq!(result.outcome, CheckOutcome::Fail);
+}
+
+/// The recorded limit of version 2 (ADR-026): what lies in a neighbour's rectangle is not
+/// attributed, even when the golden node drew it.
+#[test]
+fn golden_bounds_does_not_see_a_spill_into_an_abutting_node() {
+    let (nodes, entry) = golden_between_neighbours();
+    let spill = Rect { x: 55, y: 55, width: 40, height: 5 };
+    assert_eq!(
+        golden_between_neighbours_outcome(&nodes, &entry, &[spill]),
+        (CheckOutcome::Pass, Some(Rect { width: 35, ..spill }))
+    );
 }
 
 // ---- TextPresence -----------------------------------------------------------------------------

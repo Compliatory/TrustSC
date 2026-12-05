@@ -345,6 +345,10 @@ pub(crate) fn chrome_color_check(
     })
 }
 
+/// The ink found within [`GOLDEN_SEARCH_MARGIN`] of the golden rectangle lies inside it
+/// (`trustsc.local/ink-in-bounds` version 2, ADR-026). Outside the golden rectangle, pixels inside
+/// the bounds of another node that is not a [`Panel`](CompiledNodeKind::Panel) are that node's own
+/// content and are skipped, as in [`ink_containment_check`]: a spill into such a node is not seen.
 pub(crate) fn golden_bounds_check(
     entry: &GoldenReferenceEntry,
     all_nodes: &[CompiledNode],
@@ -362,6 +366,11 @@ pub(crate) fn golden_bounds_check(
 
     for y in search_region.y..(search_region.y + search_region.height as i32) {
         for x in search_region.x..(search_region.x + search_region.width as i32) {
+            if !point_in_rect(x, y, entry.bounds)
+                && inside_other_content(x, y, entry.node_id, all_nodes)
+            {
+                continue;
+            }
             let Some(pixel) = frame.pixel(x, y) else {
                 continue;
             };
@@ -599,6 +608,16 @@ fn text_contrast_result(
     }
 }
 
+/// Whether a node other than `node_id`, and not a [`Panel`](CompiledNodeKind::Panel), holds the
+/// point.
+fn inside_other_content(x: i32, y: i32, node_id: &str, all_nodes: &[CompiledNode]) -> bool {
+    all_nodes.iter().any(|other| {
+        other.id != node_id
+            && !matches!(other.kind, CompiledNodeKind::Panel(_))
+            && point_in_rect(x, y, other.bounds)
+    })
+}
+
 /// Zero ink pixels outside `node`'s own bounds within [`CONTAINMENT_MARGIN`]
 /// (`trustsc.local/ink-containment` version 2, ADR-026). Pixels inside the bounds of another node
 /// that is not a [`Panel`](CompiledNodeKind::Panel) are that node's own content and are skipped.
@@ -623,12 +642,7 @@ pub(crate) fn ink_containment_check(
             let Some(pixel) = frame.pixel(x, y) else {
                 continue;
             };
-            let inside_other_content = all_nodes.iter().any(|other| {
-                other.id != node.id
-                    && !matches!(other.kind, CompiledNodeKind::Panel(_))
-                    && point_in_rect(x, y, other.bounds)
-            });
-            if !inside_other_content && is_ink(pixel, local_background_at(x, y, all_nodes, clear)) {
+            if !inside_other_content(x, y, node.id, all_nodes) && is_ink(pixel, local_background_at(x, y, all_nodes, clear)) {
                 outside_ink_pixels += 1;
             }
         }

@@ -336,6 +336,13 @@ is a rule of the compiler: a hand-built screen package is not checked for it.
 abutting node's ink lies in its search window
 ([#189](https://github.com/Compliatory/TrustSC/issues/189)).
 
+Addressed (2026-12-05, [#189](https://github.com/Compliatory/TrustSC/issues/189)):
+`trustsc.local/ink-in-bounds` version 2 no longer counts pixels outside the golden rectangle that
+lie inside another non-`Panel` node. The known limit of §8, and the clearance it asked of an author,
+no longer apply to a neighbour's ink inside the neighbour's rectangle. What version 2 no longer sees
+is recorded in [ADR-026](ADR-026-locally-versioned-observation-profiles.md). The fixture of §9's
+delivery note keeps `badge-mark` clear of `badge-back`.
+
 ### The rest
 
 The review judges the rest of the record acceptable as written: a container's `requirement` is
