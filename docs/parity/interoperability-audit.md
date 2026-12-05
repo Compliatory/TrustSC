@@ -87,6 +87,9 @@ All 15 MduX sources, 6 TrustSC sources, 27 shared-corpus sources and 90 probes w
 - All 4 TrustSC example screens are accepted by `mdux-medui-check` (resources unchecked).
 - Corpus verdict differences between the two tools come from resources, not from the compilers: each
   compiler's own harness supplies the case inputs and passes.
+- On one corpus case (`safety-critical-already-required`) `mdux-medui-check` reports `MEDUI-E012`
+  and `MEDUI-E030`, `trustsc-medui-check` only the first: the number of findings per source can
+  differ too (probe `critical-open-source` is similar).
 - `nested-containers.medui` (a TrustSC parser fixture, never compiled) is refused by MduX with
   `MEDUI-E051` at `mark`. TrustSC's tool stops on resources first, so its layout verdict is unknown.
 
