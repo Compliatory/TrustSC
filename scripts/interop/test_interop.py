@@ -1,0 +1,184 @@
+"""Tests of the comparison and of the guards that keep a probe from passing without running.
+
+    python3 -I -m unittest discover -s scripts/interop      (or: python3 -I scripts/interop/test_interop.py)
+"""
+
+import contextlib
+import io
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE))
+import record  # noqa: E402
+import run  # noqa: E402
+
+AGREE = {"mdux": {"errors": [], "exit": 0}, "trustsc": {"errors": [], "exit": 0}}
+DIFFER = {"mdux": {"errors": [], "exit": 0}, "trustsc": {"errors": ["MEDUI-E010@1:1"], "exit": 1}}
+
+
+def one(result, issues, probe="probe/x"):
+    return {"medui": {probe: {"issues": issues, "result": result}}}
+
+
+class Compare(unittest.TestCase):
+    def assert_one(self, messages, *parts):
+        self.assertEqual(len(messages), 1, messages)
+        for part in parts:
+            self.assertIn(part, messages[0])
+
+    def test_equal_results_pass(self):
+        self.assertEqual(record.compare(one(DIFFER, [214]), {"medui": {"probe/x": DIFFER}}), [])
+
+    def test_new_divergence_names_the_probe(self):
+        self.assert_one(record.compare(one(AGREE, []), {"medui": {"probe/x": DIFFER}}),
+                        "NEW DIVERGENCE", "medui / probe/x", "recorded as agreeing")
+
+    def test_closed_divergence_names_the_probe_and_issue(self):
+        self.assert_one(record.compare(one(DIFFER, [214]), {"medui": {"probe/x": AGREE}}),
+                        "CLOSED DIVERGENCE", "medui / probe/x", "#214")
+
+    def test_changed_divergence_names_the_issue(self):
+        other = {"mdux": DIFFER["mdux"], "trustsc": {"errors": ["MEDUI-E012@1:1"], "exit": 1}}
+        self.assert_one(record.compare(one(DIFFER, [214]), {"medui": {"probe/x": other}}),
+                        "CHANGED RESULT", "#214")
+
+    def test_missing_and_extra_probes(self):
+        two = {"medui": {"probe/x": DIFFER, "probe/y": DIFFER}}
+        self.assert_one(record.compare(one(DIFFER, [214]), two), "NEW DIVERGENCE", "probe/y")
+        record_of_two = record.updated({}, two)
+        self.assert_one(record.compare(record_of_two, {"medui": {"probe/x": DIFFER}}),
+                        "PROBE DID NOT RUN", "probe/y")
+
+    def test_empty_runs_never_pass(self):
+        self.assert_one(record.compare(one(DIFFER, [214]), {}), "no probe of this section ran")
+        self.assert_one(record.compare(one(DIFFER, [214]), {"medui": {}}), "no probe")
+        self.assert_one(record.compare({}, {}), "empty")
+
+    def test_types_are_not_conflated(self):
+        was = {"contract": {"mdux committed grammar matches the tool": {"issues": [], "result": True}}}
+        self.assert_one(record.compare(was, {"contract": {"mdux committed grammar matches the tool": 1}}),
+                        "CHANGED RESULT")
+
+    def test_divergence_must_name_an_issue(self):
+        for issues in ([], None, ["214"], [0]):
+            self.assertTrue(record.annotation_problems(one(DIFFER, issues)), issues)
+        self.assertTrue(record.annotation_problems(one(AGREE, [214])))
+        self.assertEqual(record.annotation_problems(one(DIFFER, [214])), [])
+
+    def test_update_does_not_classify(self):
+        new = record.updated(one(AGREE, []), {"medui": {"probe/x": DIFFER}})
+        self.assertIsNone(new["medui"]["probe/x"]["issues"])
+        self.assertTrue(record.annotation_problems(new))
+        kept = record.updated(one(DIFFER, [214]), {"medui": {"probe/x": DIFFER}})
+        self.assertEqual(kept["medui"]["probe/x"]["issues"], [214])
+
+
+class CommittedRecord(unittest.TestCase):
+    def test_every_divergence_names_an_issue(self):
+        committed = json.loads((HERE / "expected.json").read_text())
+        self.assertEqual(record.annotation_problems(committed), [])
+        self.assertTrue(all(committed.values()) and len(committed) == 8)
+
+    def test_the_workflow_uses_the_pins(self):
+        pins = tomllib.loads((HERE / "pins.toml").read_text())
+        workflow = (HERE.parent.parent / ".github/workflows/interop.yml").read_text()
+        tools = pins["toolchain"]
+        for value in (tools["image"], tools["cmake_version"], tools["cmake_sha256"], tools["rust"]):
+            self.assertIn(value, workflow)
+        for action in re.findall(r"uses:\s*(\S+)", workflow):
+            self.assertRegex(action, r"@[0-9a-f]{40}$")
+        # The manifest the build reads and the comparison names one contract commit.
+        manifest = tomllib.loads((HERE.parent.parent / "medui-conformance.toml").read_text())
+        self.assertEqual(manifest["commit"], pins["medui"]["commit"])
+
+
+class CannotRun(unittest.TestCase):
+    """A probe that cannot run fails; it never produces a result to compare."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name).resolve()
+        args = SimpleNamespace(mdux_source=self.dir, mdux_build=self.dir / "build", medui=self.dir)
+        self.run_ = run.Run(args, self.dir / "work")
+
+    def tool(self, body):
+        path = self.dir / "tool"
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(0o755)
+        return path
+
+    def refuses(self, call, part):
+        with self.assertRaisesRegex(run.ProbeError, part):
+            call()
+
+    def test_missing_tool(self):
+        self.refuses(lambda: self.run_.outcome([self.dir / "absent"], self.dir), "cannot run")
+
+    def test_silent_tool(self):
+        for body in ("exit 0\n", "exit 1\n"):
+            self.refuses(lambda: self.run_.outcome([self.tool(body)], self.dir), "printed nothing")
+
+    def test_crashing_tool(self):
+        for body in ("echo x; exit 101\n", "echo x; exit 127\n", "echo x; kill -SEGV $$\n"):
+            self.refuses(lambda: self.run_.outcome([self.tool(body)], self.dir), "crashed")
+
+    def test_success_without_output_files(self):
+        out = self.dir / "out"
+        out.mkdir()
+        self.refuses(lambda: self.run_.outcome([self.tool("echo ok\n")], self.dir, [out]),
+                     "wrote nothing")
+
+    def test_checker_without_findings(self):
+        self.refuses(lambda: self.run_.check([self.tool("echo usage; exit 2\n")]), "no JSON findings")
+        self.refuses(lambda: self.run_.check([self.tool("echo '{\"findings\": []}'; exit 1\n")]),
+                     "contradicts")
+
+    def test_build_directory_of_something_else(self):
+        self.refuses(lambda: run.build_tools(self.dir, self.dir), "is not a build of")
+
+    def test_build_failure(self):
+        (self.dir / "CMakeCache.txt").write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={self.dir}\n")
+        failed = subprocess.CompletedProcess([], 2, "ninja: build stopped", "")
+        with mock.patch.object(run.subprocess, "run", return_value=failed):
+            self.refuses(lambda: run.build_tools(self.dir, self.dir), "build failed")
+
+    def main(self, observe):
+        expected = self.dir / "expected.json"
+        expected.write_text(record.dumps(one(DIFFER, [214])))
+        argv = ["--mdux-source", ".", "--mdux-build", ".", "--medui", ".", "--expected", str(expected)]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = run.main(argv, observe=observe)
+        return status, out.getvalue()
+
+    def test_exit_status(self):
+        def broken(_):
+            raise run.ProbeError("cannot run `mdux-meduic`")
+
+        def surprise(_):
+            raise KeyError("nodes")
+
+        self.assertEqual(self.main(lambda _: {"medui": {"probe/x": DIFFER}})[0], 0)
+        status, text = self.main(lambda _: {"medui": {"probe/x": AGREE}})
+        self.assertEqual(status, 1)
+        self.assertIn("CLOSED DIVERGENCE  medui / probe/x (tracked by #214)", text)
+        for observe in (broken, surprise):
+            status, text = self.main(observe)
+            self.assertEqual(status, 2)
+            self.assertIn("CANNOT COMPARE", text)
+        self.assertEqual(self.main(lambda _: {})[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

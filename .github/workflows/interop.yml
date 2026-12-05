@@ -1,0 +1,117 @@
+name: Interoperability
+
+# The differential test between TrustSC (this checkout) and the MduX and MedUI commits of
+# scripts/interop/pins.toml: docs/parity/interoperability-audit.md, "The CI job". The weekly run
+# takes the branch heads instead and only reports. The image, CMake and Rust versions repeat
+# pins.toml, which scripts/interop/test_interop.py checks.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      heads:
+        description: Compare against the MduX and MedUI branch heads (report only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  HEADS: ${{ github.event_name == 'schedule' || inputs.heads == true }}
+
+jobs:
+  interop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container: gcc:16.1.0@sha256:d8dec2859f964120119abd1380563247bf02c5d64f5bcdea496dbace1f48c6f0
+    continue-on-error: ${{ github.event_name == 'schedule' || inputs.heads == true }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends ninja-build libvulkan-dev pkg-config python3
+          archive="${RUNNER_TEMP}/cmake.tar.gz"
+          curl -fsSL -o "$archive" https://github.com/Kitware/CMake/releases/download/v4.3.6/cmake-4.3.6-linux-x86_64.tar.gz
+          echo "fba967b44c7b40f155f9492dacb5477aab8333699986e1e07a7d90803aba7219  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C /opt
+          echo /opt/cmake-4.3.6-linux-x86_64/bin >> "$GITHUB_PATH"
+
+      - name: Check out TrustSC
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trustsc
+          persist-credentials: false
+
+      - name: Test the comparison and its guards
+        run: python3 -I trustsc/scripts/interop/test_interop.py -v
+
+      - name: Resolve the pinned commits
+        id: pins
+        run: |
+          set -euo pipefail
+          python3 -I - >> "$GITHUB_OUTPUT" <<'EOF'
+          import os, tomllib
+          pins = tomllib.load(open("trustsc/scripts/interop/pins.toml", "rb"))
+          heads = {"mdux": "develop", "medui": "main"} if os.environ["HEADS"] == "true" else {}
+          for name in ("mdux", "medui"):
+              print(f"{name}={heads.get(name, pins[name]['commit'])}")
+          EOF
+
+      # Both repositories are public: the workflow token is enough, and it is not persisted.
+      # They are siblings of the TrustSC checkout so that no tool finds TrustSC's workspace above them.
+      - name: Check out MduX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Compliatory/MduX
+          ref: ${{ steps.pins.outputs.mdux }}
+          path: mdux
+          persist-credentials: false
+
+      - name: Check out MedUI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Compliatory/MedUI
+          ref: ${{ steps.pins.outputs.medui }}
+          path: medui
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: "1.96.0"
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: trustsc -> target
+
+      # Only the host tools the comparison calls: no tests, no examples, no Vulkan device.
+      - name: Configure MduX
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$PWD/trustsc"
+          git config --global --add safe.directory "$PWD/mdux"
+          git config --global --add safe.directory "$PWD/medui"
+          cmake -S mdux -B mdux-build -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release \
+                -DMDUX_BUILD_TESTS=OFF -DMDUX_BUILD_EXAMPLES=OFF -DMDUX_BUILD_PREVIEW=ON
+
+      # run.py builds both sides, and exits 2 if it cannot, 1 if a result differs from the record.
+      - name: Compare with the record
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$HEADS" = true ]; then flags+=(--any-commit); fi
+          status=0
+          python3 -I trustsc/scripts/interop/run.py --mdux-source mdux --mdux-build mdux-build \
+            --medui medui "${flags[@]}" 2>&1 | tee interop-report.txt || status=$?
+          { echo '```'; head -c 900000 interop-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
