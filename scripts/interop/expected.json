@@ -1,0 +1,2697 @@
+{
+ "artifacts": {
+  "MduX screen container-layout source through trustsc-screen-baker verify": {
+   "exit": 1,
+   "says": "recipes/screen/container-layout/ContainerLayout.medui: Image tile-a references unknown image package brand-mark recipes/screen/container-layout/ContainerLayout.medui: Image tile-b references unknown image package brand-mark recipes/screen/c"
+  },
+  "MduX screen endoscope-monitor source through trustsc-screen-baker verify": {
+   "exit": 1,
+   "says": "recipes/screen/endoscope-monitor/EndoscopeMonitor.medui: unsupported charset `PATIENT-ID` at line 138, so what the field can produce is not bounded; approved charsets are: AsciiText"
+  },
+  "MduX screen notice-panel source through trustsc-screen-baker verify": {
+   "exit": 1,
+   "says": "recipes/screen/notice-panel/NoticePanel.medui: text key STR-EM-NOTICE for component notice does not exist in the approved text package"
+  },
+  "TrustSC screen ContainerLayout in mdux-screenemit": {
+   "exit": 1,
+   "says": "<trustsc>/generated/screens/ContainerLayout/package.json: error: [SCP003] the package carries a member 'approvedFontPackages' the compiled-screen format does not define fix: the format is fixed by ADR-012; a member that is not in it means t"
+  },
+  "TrustSC screen EndoscopeMonitor in mdux-screenemit": {
+   "exit": 1,
+   "says": "<trustsc>/generated/screens/EndoscopeMonitor/package.json: error: [SCP003] the package carries a member 'approvedFontPackages' the compiled-screen format does not define fix: the format is fixed by ADR-012; a member that is not in it means "
+  },
+  "TrustSC screen HelloWorld in mdux-screenemit": {
+   "exit": 1,
+   "says": "<trustsc>/generated/screens/HelloWorld/package.json: error: [SCP003] the package carries a member 'approvedFontPackages' the compiled-screen format does not define fix: the format is fixed by ADR-012; a member that is not in it means the fi"
+  },
+  "TrustSC screen NeuroSense500 in mdux-screenemit": {
+   "exit": 1,
+   "says": "<trustsc>/generated/screens/NeuroSense500/package.json: error: [SCP003] the package carries a member 'approvedFontPackages' the compiled-screen format does not define fix: the format is fixed by ADR-012; a member that is not in it means the"
+  },
+  "top-level keys of committed documents": {
+   "mdux font/package.json": [
+    "atlas",
+    "glyphs",
+    "id",
+    "kerning",
+    "kind",
+    "locales",
+    "pixelSize",
+    "restrictedCharset",
+    "schemaVersion",
+    "unitsPerEm"
+   ],
+   "mdux font/report.json": [
+    "inputs",
+    "options",
+    "outputs",
+    "recipe",
+    "schemaVersion",
+    "tool",
+    "toolVersion"
+   ],
+   "mdux image/package.json": [
+    "height",
+    "id",
+    "kind",
+    "pixelFormat",
+    "schemaVersion",
+    "sidecar",
+    "width"
+   ],
+   "mdux image/report.json": [
+    "inputs",
+    "options",
+    "outputs",
+    "recipe",
+    "schemaVersion",
+    "tool",
+    "toolVersion"
+   ],
+   "mdux model/package.json": [
+    "goldens",
+    "id",
+    "inputLength",
+    "kind",
+    "layers",
+    "maxScratchFloats",
+    "outputLength",
+    "schemaVersion",
+    "weights"
+   ],
+   "mdux model/report.json": [
+    "inputs",
+    "options",
+    "outputs",
+    "recipe",
+    "schemaVersion",
+    "tool",
+    "toolVersion"
+   ],
+   "mdux scenario/report.json": [
+    "inputs",
+    "options",
+    "outputs",
+    "recipe",
+    "schemaVersion",
+    "stages",
+    "tool",
+    "toolVersion"
+   ],
+   "mdux scenario/scenario-verification.json": [
+    "captures",
+    "id",
+    "inputs",
+    "kind",
+    "outcomes",
+    "renderScopes",
+    "schemaVersion"
+   ],
+   "mdux scenario/scenario.json": [
+    "captureNames",
+    "id",
+    "kind",
+    "pinnedClock",
+    "requirements",
+    "sampleSeed",
+    "schemaVersion",
+    "screenId",
+    "steps"
+   ],
+   "mdux screen/goldens.json": [
+    "<array>"
+   ],
+   "mdux screen/package.json": [
+    "approvedImagePackages",
+    "approvedTextPackages",
+    "budget",
+    "id",
+    "kind",
+    "nodes",
+    "schemaVersion",
+    "surfaceHeight",
+    "surfaceWidth"
+   ],
+   "mdux screen/report.json": [
+    "inputs",
+    "options",
+    "outputs",
+    "recipe",
+    "schemaVersion",
+    "stages",
+    "tool",
+    "toolVersion"
+   ],
+   "mdux screen/verification.json": [
+    "id",
+    "inputs",
+    "kind",
+    "outcomes",
+    "renderScopes",
+    "schemaVersion"
+   ],
+   "mdux shader/package.json": [
+    "descriptors",
+    "id",
+    "kind",
+    "modules",
+    "pushConstants",
+    "schemaVersion",
+    "sidecar"
+   ],
+   "mdux shader/report.json": [
+    "inputs",
+    "options",
+    "outputs",
+    "recipe",
+    "schemaVersion",
+    "tool",
+    "toolVersion"
+   ],
+   "mdux text/package.json": [
+    "atlas",
+    "id",
+    "kind",
+    "locale",
+    "runs",
+    "schemaVersion",
+    "sidecar"
+   ],
+   "mdux text/report.json": [
+    "inputs",
+    "options",
+    "outputs",
+    "recipe",
+    "schemaVersion",
+    "tool",
+    "toolVersion"
+   ],
+   "trustsc fonts/package.json": [
+    "approved_strings",
+    "atlas_glyphs",
+    "atlases",
+    "evidence",
+    "fonts",
+    "numeric_glyph_sets",
+    "numeric_templates",
+    "runs"
+   ],
+   "trustsc fonts/report.json": [
+    "approved_string_count",
+    "atlas_sha256",
+    "font_manifest_path",
+    "font_sha256",
+    "font_source_path",
+    "glyph_count",
+    "numeric_template_count",
+    "package_sha256",
+    "pipeline",
+    "recipe_sha256",
+    "report_kind",
+    "run_count"
+   ],
+   "trustsc images/package.json": [
+    "evidence",
+    "height",
+    "id",
+    "pixels_hex",
+    "width"
+   ],
+   "trustsc images/report.json": [
+    "height",
+    "image_id",
+    "manifest_path",
+    "package_sha256",
+    "pipeline",
+    "recipe_sha256",
+    "report_kind",
+    "source_sha256",
+    "width"
+   ],
+   "trustsc models/package.json": [
+    "dtype",
+    "evidence",
+    "golden_vectors",
+    "input_spec",
+    "layers",
+    "model_id",
+    "output_spec",
+    "tensors"
+   ],
+   "trustsc models/report.json": [
+    "golden_vector_count",
+    "labels",
+    "layer_count",
+    "model_id",
+    "package_sha256",
+    "param_count",
+    "pipeline",
+    "recipe_sha256",
+    "report_kind",
+    "tensor_count",
+    "weights_source_sha256"
+   ],
+   "trustsc scenarios/scenario-verification.json": [
+    "captures",
+    "id",
+    "inputs",
+    "kind",
+    "outcomes",
+    "renderScopes",
+    "schemaVersion"
+   ],
+   "trustsc screens/package.json": [
+    "approvedFontPackages",
+    "approvedImagePackages",
+    "approvedTextPackages",
+    "goldenReferences",
+    "id",
+    "layout",
+    "nodes",
+    "schemaVersion",
+    "surface"
+   ],
+   "trustsc screens/report.json": [
+    "input_packages",
+    "package_sha256",
+    "recipe_sha256",
+    "report_kind",
+    "screen_id",
+    "source_path",
+    "source_sha256",
+    "toolchain_id"
+   ],
+   "trustsc screens/verification.json": [
+    "id",
+    "inputs",
+    "kind",
+    "outcomes",
+    "renderScopes",
+    "schemaVersion"
+   ]
+  }
+ },
+ "assets": {
+  "DejaVuSans.ttf in trustsc-font-baker (roboto-demo strings)": {
+   "exit": 0,
+   "says": "baked package_sha256=fd3a784c0cd7c32dfee870ec805c2106ca7254cec689aeeb140c23fb20b0df8f atlas_sha256=271e1c3582472fbcde346d82b8064585b449958c69f6ead39f8582a87e98bce5 glyphs=573 runs=38 templates=1"
+  },
+  "MduX ui GLSL in trustsc-shader-baker": {
+   "exit": 0,
+   "says": "baked artifacts=2"
+  },
+  "PPM in mdux-imagebake": {
+   "exit": 1,
+   "says": "logo.ppm: error: [IMB004] QOI source was rejected: QOI magic is not 'qoif' fix: Export the source as QOI with RGB or RGBA channels; PNG is not accepted."
+  },
+  "QOI in trustsc-image-baker": {
+   "exit": 1,
+   "says": "unsupported image source format qoi (only ppm-p6 is approved)"
+  },
+  "Roboto-Regular.ttf in mdux-textbake": {
+   "exit": 0,
+   "says": "mdux-textbake: OK (baked roboto-ui: 0 run(s), 16384 sidecar bytes)"
+  },
+  "TrustSC SPIR-V in mdux-shaderbake": {
+   "exit": 0,
+   "says": "mdux-shaderbake: OK (baked trustsc-flat: 2 modules, 1060 sidecar bytes)"
+  },
+  "ecg-demo architecture and weights rewritten as a TrustSC recipe": {
+   "exit": 0,
+   "says": "baked package_sha256=ceadaa2678bac366f888f41948aaf81a0cc3d84d72c10be8473d59872ed9e5b4 layers=8 tensors=6 params=3236 golden_vectors=4"
+  },
+  "ecg-demo-alt.safetensors in trustsc-ml-baker import": {
+   "exit": 0,
+   "says": ""
+  },
+  "ecg-demo.safetensors in trustsc-ml-baker import": {
+   "exit": 0,
+   "says": ""
+  }
+ },
+ "cli": {
+  "compiler --explain MEDUI-E010": {
+   "mdux": 0,
+   "trustsc": 1
+  },
+  "compiler --format=json": {
+   "mdux": 2,
+   "trustsc": 1
+  },
+  "compiler --grammar": {
+   "mdux": 0,
+   "trustsc": 1
+  },
+  "compiler --help": {
+   "mdux": 2,
+   "trustsc": 0
+  },
+  "image --format=json": {
+   "mdux": 2,
+   "trustsc": 1
+  },
+  "image --help": {
+   "mdux": 2,
+   "trustsc": 0
+  },
+  "mdux tools and options": {
+   "mdux-imagebake": [
+    "--format",
+    "--help"
+   ],
+   "mdux-medui-check": [
+    "--format",
+    "--help"
+   ],
+   "mdux-meduic": [
+    "--dump-ir",
+    "--explain",
+    "--format",
+    "--grammar",
+    "--help"
+   ],
+   "mdux-mlbake": [
+    "--format",
+    "--help"
+   ],
+   "mdux-mlemit": [
+    "--format",
+    "--help"
+   ],
+   "mdux-preview": [
+    "--help",
+    "--port",
+    "--proposal-git-dir",
+    "--proposal-pull-requests",
+    "--proposal-remote",
+    "--root",
+    "--token-file"
+   ],
+   "mdux-scenariobake": [
+    "--format",
+    "--help"
+   ],
+   "mdux-scenarioemit": [],
+   "mdux-screenemit": [
+    "--format",
+    "--help"
+   ],
+   "mdux-shaderbake": [
+    "--format",
+    "--help"
+   ],
+   "mdux-shaderemit": [
+    "--format",
+    "--help"
+   ],
+   "mdux-textbake": [
+    "--format",
+    "--help"
+   ],
+   "mdux-verify-bake": [
+    "--help"
+   ],
+   "mdux-verify-scenario": [
+    "--capture-digest-out",
+    "--format",
+    "--frame-image-dir",
+    "--help",
+    "--locales",
+    "--scenario"
+   ],
+   "mdux-verify-scenario-bake": [
+    "--help"
+   ],
+   "mdux-verify-ui": [
+    "--diff-image-dir",
+    "--format",
+    "--frame-image-dir",
+    "--help",
+    "--locales",
+    "--medui-evidence-out",
+    "--screen"
+   ]
+  },
+  "medui-check --explain MEDUI-E010": {
+   "mdux": 2,
+   "trustsc": 0
+  },
+  "medui-check --format=json": {
+   "mdux": 2,
+   "trustsc": 2
+  },
+  "medui-check --grammar": {
+   "mdux": 2,
+   "trustsc": 0
+  },
+  "medui-check --help": {
+   "mdux": 0,
+   "trustsc": 0
+  },
+  "model --format=json": {
+   "mdux": 2,
+   "trustsc": 1
+  },
+  "model --help": {
+   "mdux": 2,
+   "trustsc": 0
+  },
+  "shader --format=json": {
+   "mdux": 2,
+   "trustsc": 1
+  },
+  "shader --help": {
+   "mdux": 2,
+   "trustsc": 0
+  },
+  "text --format=json": {
+   "mdux": 2,
+   "trustsc": 1
+  },
+  "text --help": {
+   "mdux": 2,
+   "trustsc": 0
+  },
+  "trustsc tools and options": {
+   "trustsc-alloc-check": [],
+   "trustsc-conformance-support": [],
+   "trustsc-docs-lint": [
+    "--check",
+    "--help"
+   ],
+   "trustsc-font-baker": [
+    "--help"
+   ],
+   "trustsc-image-baker": [
+    "--help"
+   ],
+   "trustsc-manual-gen": [
+    "--help"
+   ],
+   "trustsc-medui-check": [
+    "--dump-ir",
+    "--explain",
+    "--format",
+    "--grammar",
+    "--help"
+   ],
+   "trustsc-medui-studio": [
+    "--help",
+    "--listen",
+    "--repo",
+    "--self-test",
+    "--version"
+   ],
+   "trustsc-ml-baker": [
+    "--help"
+   ],
+   "trustsc-screen-baker": [
+    "--help"
+   ],
+   "trustsc-shader-baker": [
+    "--help"
+   ]
+  }
+ },
+ "compiled": {
+  "empty-screen": {
+   "exit": 0,
+   "says": "mdux-meduic: OK (compiled probe: 0 nodes, 0 golden references)"
+  },
+  "field-repeated": {
+   "exit": 0,
+   "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
+  },
+  "image-size-mismatch": {
+   "exit": 1,
+   "says": "probe.toml: error: [MEDUI-E002] Image 'i' resolves to 100x100, but package 'brand-mark' is intrinsically 240x72 fix: export the QOI at the exact component size; S1 performs no runtime scaling"
+  },
+  "layout-horizontal": {
+   "exit": 1,
+   "says": "probe.medui:2:5: error: [MEDUI-E016] the bounded layout solver accepts Vertical screens; Row supplies the only horizontal grouping fix: express the screen at its maximum extent and hide what is unused. These make the primitive count depend "
+  },
+  "minimal": {
+   "exit": 0,
+   "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
+  },
+  "overlay-covers-button": {
+   "exit": 0,
+   "says": "mdux-meduic: OK (compiled probe: 2 nodes, 0 golden references)"
+  },
+  "overlay-covers-critical": {
+   "exit": 0,
+   "says": "mdux-meduic: OK (compiled probe: 2 nodes, 0 golden references)"
+  },
+  "overlay-covers-golden": {
+   "exit": 0,
+   "says": "mdux-meduic: OK (compiled probe: 2 nodes, 1 golden references)"
+  },
+  "status-count-mismatch": {
+   "exit": 1,
+   "says": "probe.toml: error: [MEDUI-E000] the compiler stopped on an internal error: the compiled screen does not satisfy its own schema: per-state colours do not pair one-to-one with the states fix: this is a defect in mdux-meduic rather than in the"
+  },
+  "two-fields-per-line": {
+   "exit": 0,
+   "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
+  }
+ },
+ "contract": {
+  "differing component fields": {
+   "Column.spacing": {
+    "mdux": "Size",
+    "trustsc": "Pixels"
+   },
+   "Grid.spacing": {
+    "mdux": "Size",
+    "trustsc": "Pixels"
+   },
+   "Row.spacing": {
+    "mdux": "Size",
+    "trustsc": "Pixels"
+   },
+   "TextInput.charset": {
+    "mdux": "Identifier",
+    "trustsc": "CharsetName"
+   },
+   "TextInput.max_length": {
+    "mdux": "Number required",
+    "trustsc": "CharacterCount required"
+   }
+  },
+  "differing diagnostic codes": {
+   "MEDUI-E000": {
+    "mdux": "error",
+    "trustsc": null
+   },
+   "MEDUI-E001": {
+    "mdux": "error",
+    "trustsc": null
+   },
+   "MEDUI-E002": {
+    "mdux": "error",
+    "trustsc": null
+   },
+   "TRUSTSC-X001": {
+    "mdux": null,
+    "trustsc": "error"
+   },
+   "TRUSTSC-X002": {
+    "mdux": null,
+    "trustsc": "error"
+   },
+   "TRUSTSC-X003": {
+    "mdux": null,
+    "trustsc": "error"
+   },
+   "TRUSTSC-X004": {
+    "mdux": null,
+    "trustsc": "error"
+   },
+   "TRUSTSC-X005": {
+    "mdux": null,
+    "trustsc": "error"
+   },
+   "TRUSTSC-X006": {
+    "mdux": null,
+    "trustsc": "error"
+   },
+   "TRUSTSC-X007": {
+    "mdux": null,
+    "trustsc": "error"
+   },
+   "TRUSTSC-X008": {
+    "mdux": null,
+    "trustsc": "error"
+   }
+  },
+  "differing named values": {
+   "charset": {
+    "mdux": null,
+    "trustsc": "AsciiText"
+   },
+   "cv_check": {
+    "mdux": null,
+    "trustsc": "Bounds, ColorHash"
+   },
+   "layout": {
+    "mdux": null,
+    "trustsc": "Vertical, Horizontal"
+   }
+  },
+  "differing theme token names": {},
+  "mdux committed grammar matches the tool": true,
+  "mdux manifest": {
+   "capabilities": [
+    "syntax",
+    "semantics",
+    "layout",
+    "safety"
+   ],
+   "commit": "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb",
+   "positions": "full",
+   "profiles": [
+    "MEDUI-PROFILE-RENDERED",
+    "MEDUI-PROFILE-EVIDENCE"
+   ],
+   "repository": "https://github.com/Compliatory/MedUI",
+   "version": "0.3.0-rc.1"
+  },
+  "theme RGBA": {
+   "Theme.Colors.Alert": {
+    "mdux": [
+     0.95,
+     0.65,
+     0.15,
+     1.0
+    ],
+    "trustsc": [
+     0.95,
+     0.65,
+     0.15,
+     1.0
+    ]
+   },
+   "Theme.Colors.Fault": {
+    "mdux": [
+     0.86,
+     0.2,
+     0.18,
+     1.0
+    ],
+    "trustsc": [
+     1.0,
+     0.42,
+     0.38,
+     1.0
+    ]
+   },
+   "Theme.Colors.Neutral": {
+    "mdux": [
+     0.62,
+     0.66,
+     0.7,
+     1.0
+    ],
+    "trustsc": [
+     0.62,
+     0.66,
+     0.7,
+     1.0
+    ]
+   },
+   "Theme.Colors.Nominal": {
+    "mdux": [
+     0.13,
+     0.72,
+     0.42,
+     1.0
+    ],
+    "trustsc": [
+     0.13,
+     0.72,
+     0.42,
+     1.0
+    ]
+   },
+   "Theme.Colors.PrimaryAction": {
+    "mdux": [
+     0.16,
+     0.44,
+     0.86,
+     1.0
+    ],
+    "trustsc": [
+     0.14,
+     0.4,
+     0.8,
+     1.0
+    ]
+   },
+   "Theme.Colors.ScoreDigits": {
+    "mdux": [
+     0.13,
+     0.72,
+     0.42,
+     1.0
+    ],
+    "trustsc": [
+     0.13,
+     0.72,
+     0.42,
+     1.0
+    ]
+   },
+   "Theme.Colors.Title": {
+    "mdux": [
+     0.1,
+     0.12,
+     0.16,
+     1.0
+    ],
+    "trustsc": [
+     0.94,
+     0.96,
+     1.0,
+     1.0
+    ]
+   },
+   "Theme.Colors.TopbarBackground": {
+    "mdux": [
+     0.82,
+     0.84,
+     0.86,
+     1.0
+    ],
+    "trustsc": [
+     0.06,
+     0.09,
+     0.16,
+     1.0
+    ]
+   }
+  },
+  "trustsc committed grammar matches the tool": true,
+  "trustsc manifest": {
+   "capabilities": [
+    "syntax",
+    "semantics",
+    "layout",
+    "safety"
+   ],
+   "commit": "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb",
+   "positions": "full",
+   "profiles": [
+    {
+     "id": "MEDUI-PROFILE-RENDERED",
+     "version": 1
+    },
+    {
+     "id": "MEDUI-PROFILE-EVIDENCE",
+     "version": 1
+    }
+   ],
+   "repository": "https://github.com/Compliatory/MedUI",
+   "version": "0.3.0-rc.1"
+  }
+ },
+ "layout": {
+  "differing rectangles": {},
+  "nodes": 8,
+  "same order": true
+ },
+ "medui": {
+  "mdux/recipes/screen/container-layout/ContainerLayout.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E035@32:25",
+     "MEDUI-E035@39:25",
+     "MEDUI-E035@46:25",
+     "MEDUI-E035@64:25",
+     "MEDUI-E035@72:25"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/recipes/screen/endoscope-monitor/EndoscopeMonitor.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E053@138:22"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/recipes/screen/notice-panel/NoticePanel.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@15:15"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/accepted-every-component.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E053@105:18"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/accepted-goldens.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@21:16",
+     "MEDUI-E031@32:15",
+     "MEDUI-E035@43:19",
+     "MEDUI-E031@55:18",
+     "MEDUI-E031@55:31",
+     "MEDUI-E031@63:15"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/accepted-layout.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@18:19",
+     "MEDUI-E031@33:22",
+     "MEDUI-E035@42:19"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/accepted-neurosense.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@31:19"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/accepted-numeric-only.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E035@18:19"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/accepted-textless.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E035@25:21"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/rejected-bad-unit.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@5:18"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/rejected-duplicate-id.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E014@8:13"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/rejected-forbidden-construct.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E016@3:5",
+     "MEDUI-E010@6:1"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/rejected-nested-row.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E015@6:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/rejected-safety-without-requirement.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E070@11:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@16:16"
+    ],
+    "exit": 1
+   }
+  },
+  "mdux/tests/medui/fixtures/rejected-unterminated-string.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@5:22",
+     "MEDUI-E010@6:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/layout/position-requires-fixed/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@8:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/layout/positioned-node-overflow/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E051@8:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@9:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/layout/surface-exceeded/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E052@6:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@8:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/safety/missing-requirement/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E070@3:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@8:16"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/safety/unknown-cv-check/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E071@3:33"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E071@3:33"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/clock-format-members/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "medui/conformance/semantics/hardcoded-text/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E017@7:15"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E017@7:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/malformed-color-token/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@8:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@8:16"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/missing-approved-locale/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@7:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/missing-required-field/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E012@3:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@3:5"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/safety-critical-already-required/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E012@4:5",
+     "MEDUI-E030@9:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/system-event-members/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@8:16",
+     "MEDUI-E031@17:16"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-clock-format/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E034@7:17"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E034@7:17"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-color-token/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E030@8:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@7:15",
+     "MEDUI-E030@8:16"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-component/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E011@3:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E011@3:5"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-field/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E013@8:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E013@8:9"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-image-id/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E035@7:17"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-system-event/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E034@10:19"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E034@10:19"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-template/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E030@10:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E035@8:19",
+     "MEDUI-E030@10:16"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/unknown-text-key/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@7:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/valid-resolution/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@7:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/semantics/wrong-field-value-kind/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@5:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@5:16"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/syntax/accepted-comments/source.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@8:15"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/syntax/duplicate-node-id/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E014@11:13"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E014@11:13"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/syntax/rejected-nested-row/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E015@6:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E015@6:9"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/syntax/source-not-utf8/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E004@1:8"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E004@1:8"
+    ],
+    "exit": 1
+   }
+  },
+  "medui/conformance/syntax/unexpected-token/source.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@5:22"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@5:22"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/bom": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@1:1",
+     "MEDUI-E010@1:2",
+     "MEDUI-E010@1:3"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@1:1"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/brace-on-next-line": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/button-no-source": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/button-on-press": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E012@4:5",
+     "MEDUI-E013@10:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E016@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/button-requirement": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/charset-asciitext": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/charset-omitted": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/charset-product-name": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E053@11:18"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/charset-quoted": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@11:18"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@11:18"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/clock-no-format": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/column": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/column-empty": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/comment-own-line": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/comment-trailing": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@5:16"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/component-one-line": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/container-depth-5": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@20:21",
+     "MEDUI-E010@36:1"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@20:21"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/container-position": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E013@8:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E013@8:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/critical-no-requirement": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/critical-open-source": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E012@4:5",
+     "MEDUI-E013@11:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E013@11:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/crlf": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/empty-screen": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@1:1"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/field-double-semicolon": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@6:22"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@6:22"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/field-repeated": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@10:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/field-unknown": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E013@10:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E013@10:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/field-without-semicolon": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@7:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@7:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/grid": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/grid-zero-columns": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@8:18"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@8:18"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/hex-colour": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@9:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@9:16"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/identifier-digit-first": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@5:14"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/identifier-dot": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@5:13"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/identifier-non-ascii": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@5:13",
+     "MEDUI-E010@5:14"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@5:13"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/identifier-quoted": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@5:13"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@5:13"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/image-size-mismatch": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "TRUSTSC-X003@6:16"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/layout-after-node": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/layout-horizontal": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E016@2:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/layout-no-padding": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/layout-repeated": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@3:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/layout-trailing-semicolon": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/layout-unknown-entry": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E013@2:52"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/layout-unknown-kind": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E016@2:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "TRUSTSC-X001@2:13"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/max-length-over-u16": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@9:21"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/max-length-zero": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@9:21"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@9:21"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/minimal": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/no-layout": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E016@0:0"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/no-surface": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/outside-surface": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E051@10:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E051@10:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/overlay-covers-button": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/overlay-covers-critical": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "TRUSTSC-X008@17:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/overlay-covers-golden": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "TRUSTSC-X008@18:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/overlay-overlap": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/positioned-fill": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E054@10:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E054@10:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/positioned-over-flow": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E051@17:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E051@17:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/positioned-overlap": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E051@10:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E051@10:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/requirement-empty": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@10:22"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/row": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/row-background": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/row-empty": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E012@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/row-in-column-in-row": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E015@11:13"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E015@11:13"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/row-spacing-fill": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E051@7:18"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@7:18"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-button-requirement": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/sc-colorhash-clock": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E013@9:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E013@9:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-critical": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/sc-cv-empty": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E071@4:33"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-cv-repeated": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/sc-dangling": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@12:1"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@11:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-label": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E070@4:5"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E070@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-label-requirement": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E013@11:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E013@11:9"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-no-argument": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-on-row": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E013@8:9"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E016@5:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-same-line": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@4:53"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/sc-twice": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/screen-name-hyphen": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/semicolon-after-block": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@10:6"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@10:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/source-empty": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@10:17"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/status-count-mismatch": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "TRUSTSC-X004@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/status-empty-states": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@10:17",
+     "MEDUI-E033@11:17"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@10:17"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/string-escape": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/surface-before-layout": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@2:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/surface-repeated": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@4:5"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/surface-zero": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E052@1:1"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@3:14"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/t-with-spaces": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/tabs": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/text-input-requirement": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/two-fields-per-line": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@5:16"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/two-screens": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E010@12:1"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E010@12:1"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/unknown-theme-token": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E030@9:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E030@9:16"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/width-leading-zero": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "probe/width-no-unit": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E033@6:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@6:16"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/width-over-u16": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E052@6:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@6:16"
+    ],
+    "exit": 1
+   }
+  },
+  "probe/width-zero": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E051@6:16"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E033@6:16"
+    ],
+    "exit": 1
+   }
+  },
+  "trustsc/crates/trustsc-ui-dsl-authoring/tests/fixtures/ContainerLayout.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E035@32:25",
+     "MEDUI-E035@39:25",
+     "MEDUI-E035@46:25",
+     "MEDUI-E035@64:25",
+     "MEDUI-E035@72:25"
+    ],
+    "exit": 1
+   }
+  },
+  "trustsc/crates/trustsc-ui-dsl-authoring/tests/fixtures/nested-containers.medui": {
+   "mdux": {
+    "errors": [
+     "MEDUI-E051@44:21"
+    ],
+    "exit": 1
+   },
+   "trustsc": {
+    "errors": [
+     "MEDUI-E031@36:31",
+     "MEDUI-E035@45:29"
+    ],
+    "exit": 1
+   }
+  },
+  "trustsc/examples/class_c_monitor/neurosense.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "trustsc/examples/container_layout/container_layout.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "trustsc/examples/endoscope_monitor/endoscope_monitor.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  },
+  "trustsc/examples/hello_world/hello_world.medui": {
+   "mdux": {
+    "errors": [],
+    "exit": 0
+   },
+   "trustsc": {
+    "errors": [],
+    "exit": 0
+   }
+  }
+ },
+ "recipes": {
+  "mdux recipes/font/dejavu-ui.toml": {
+   "exit": 1,
+   "says": "failed to parse bake recipe <mdux>/recipes/font/dejavu-ui.toml: TOML parse error at line 83, column 1 | 83 | [charset]",
+   "tool": "trustsc-font-baker"
+  },
+  "mdux recipes/image/brand-mark.toml": {
+   "exit": 1,
+   "says": "failed to parse image bake recipe <mdux>/recipes/image/brand-mark.toml: TOML parse error at line 7, column 2 | 7 | [package]",
+   "tool": "trustsc-image-baker"
+  },
+  "mdux recipes/model/ecg-demo-alt.toml": {
+   "exit": 1,
+   "says": "failed to parse bake recipe <mdux>/recipes/model/ecg-demo-alt.toml: TOML parse error at line 29, column 2 | 29 | [goldens]",
+   "tool": "trustsc-ml-baker"
+  },
+  "mdux recipes/model/ecg-demo.toml": {
+   "exit": 1,
+   "says": "failed to parse bake recipe <mdux>/recipes/model/ecg-demo.toml: TOML parse error at line 47, column 2 | 47 | [goldens]",
+   "tool": "trustsc-ml-baker"
+  },
+  "mdux recipes/scenario/endoscope-monitor-basics.toml": {
+   "says": "TrustSC has no scenario compiler",
+   "tool": "none"
+  },
+  "mdux recipes/screen/container-layout.toml": {
+   "exit": 1,
+   "says": "<mdux>/recipes/screen/container-layout.toml: TOML parse error at line 18, column 2 | 18 | [budget]",
+   "tool": "trustsc-screen-baker"
+  },
+  "mdux recipes/screen/endoscope-monitor.toml": {
+   "exit": 1,
+   "says": "<mdux>/recipes/screen/endoscope-monitor.toml: TOML parse error at line 42, column 2 | 42 | [budget]",
+   "tool": "trustsc-screen-baker"
+  },
+  "mdux recipes/screen/notice-panel.toml": {
+   "exit": 1,
+   "says": "<mdux>/recipes/screen/notice-panel.toml: TOML parse error at line 15, column 2 | 15 | [budget]",
+   "tool": "trustsc-screen-baker"
+  },
+  "mdux recipes/shader/mdux-ui.toml": {
+   "exit": 1,
+   "says": "failed to parse manifest <mdux>/recipes/shader/mdux-ui.toml: TOML parse error at line 38, column 2 | 38 | [modules]",
+   "tool": "trustsc-shader-baker"
+  },
+  "mdux recipes/shader/triangle.toml": {
+   "exit": 1,
+   "says": "failed to parse manifest <mdux>/recipes/shader/triangle.toml: TOML parse error at line 26, column 2 | 26 | [modules]",
+   "tool": "trustsc-shader-baker"
+  },
+  "mdux recipes/text/endoscope-monitor-en-us.toml": {
+   "exit": 1,
+   "says": "failed to parse bake recipe <mdux>/recipes/text/endoscope-monitor-en-us.toml: TOML parse error at line 38, column 2 | 38 | [package]",
+   "tool": "trustsc-font-baker"
+  },
+  "mdux recipes/text/endoscope-monitor-fr-fr.toml": {
+   "exit": 1,
+   "says": "failed to parse bake recipe <mdux>/recipes/text/endoscope-monitor-fr-fr.toml: TOML parse error at line 27, column 2 | 27 | [package]",
+   "tool": "trustsc-font-baker"
+  },
+  "mdux recipes/text/endoscope-monitor-ru-ru.toml": {
+   "exit": 1,
+   "says": "failed to parse bake recipe <mdux>/recipes/text/endoscope-monitor-ru-ru.toml: TOML parse error at line 14, column 2 | 14 | [package]",
+   "tool": "trustsc-font-baker"
+  },
+  "mdux recipes/text/endoscope-monitor-vi-vn.toml": {
+   "exit": 1,
+   "says": "failed to parse bake recipe <mdux>/recipes/text/endoscope-monitor-vi-vn.toml: TOML parse error at line 14, column 2 | 14 | [package]",
+   "tool": "trustsc-font-baker"
+  },
+  "trustsc examples/class_c_monitor/manual.toml": {
+   "says": "MduX has no manual generator",
+   "tool": "none"
+  },
+  "trustsc examples/class_c_monitor/verify/scenarios/ack-flow.toml": {
+   "exit": 1,
+   "says": "<trustsc>/examples/class_c_monitor/verify/scenarios/ack-flow.toml:8: error: [SCN020] arrays of tables are outside this TOML subset fix: See tools/scenario/Scenario.cppm for the recipe format.",
+   "tool": "mdux-scenariobake"
+  },
+  "trustsc examples/class_c_monitor/verify/scenarios/adequate-anesthesia.toml": {
+   "exit": 1,
+   "says": "<trustsc>/examples/class_c_monitor/verify/scenarios/adequate-anesthesia.toml:8: error: [SCN020] arrays of tables are outside this TOML subset fix: See tools/scenario/Scenario.cppm for the recipe format.",
+   "tool": "mdux-scenariobake"
+  },
+  "trustsc examples/class_c_monitor/verify/scenarios/burst-suppression-alert.toml": {
+   "exit": 1,
+   "says": "<trustsc>/examples/class_c_monitor/verify/scenarios/burst-suppression-alert.toml:9: error: [SCN020] arrays of tables are outside this TOML subset fix: See tools/scenario/Scenario.cppm for the recipe format.",
+   "tool": "mdux-scenariobake"
+  },
+  "trustsc tools/trustsc-font-baker/fixtures/roboto-demo.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-font-baker/fixtures/roboto-demo.toml:21: error: [TXT001] arrays of tables are outside this TOML subset fix: See tools/text/TextBake.cppm for the recipe format.",
+   "tool": "mdux-textbake"
+  },
+  "trustsc tools/trustsc-font-baker/fixtures/roboto-display-160px.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-font-baker/fixtures/roboto-display-160px.toml:13: error: [TXT001] arrays of tables are outside this TOML subset fix: See tools/text/TextBake.cppm for the recipe format.",
+   "tool": "mdux-textbake"
+  },
+  "trustsc tools/trustsc-font-baker/fixtures/roboto-display-48px.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-font-baker/fixtures/roboto-display-48px.toml:13: error: [TXT001] arrays of tables are outside this TOML subset fix: See tools/text/TextBake.cppm for the recipe format.",
+   "tool": "mdux-textbake"
+  },
+  "trustsc tools/trustsc-image-baker/fixtures/acme-logo.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-image-baker/fixtures/acme-logo.toml: error: [IMB002] recipe has no [package] table fix: Add id, source and sidecar members.",
+   "tool": "mdux-imagebake"
+  },
+  "trustsc tools/trustsc-ml-baker/fixtures/eeg-demo.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-ml-baker/fixtures/eeg-demo.toml:29: error: [mdux.ml.bake.recipeInvalid] arrays of tables are outside this TOML subset",
+   "tool": "mdux-mlbake"
+  },
+  "trustsc tools/trustsc-screen-baker/fixtures/container-layout.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-screen-baker/fixtures/container-layout.toml: error: [MEDUI-E002] recipe has no [package] table fix: add a [package] table with 'id' and 'source' keys",
+   "tool": "mdux-meduic"
+  },
+  "trustsc tools/trustsc-screen-baker/fixtures/endoscope-monitor.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-screen-baker/fixtures/endoscope-monitor.toml: error: [MEDUI-E002] recipe has no [package] table fix: add a [package] table with 'id' and 'source' keys",
+   "tool": "mdux-meduic"
+  },
+  "trustsc tools/trustsc-screen-baker/fixtures/hello-world.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-screen-baker/fixtures/hello-world.toml: error: [MEDUI-E002] recipe has no [package] table fix: add a [package] table with 'id' and 'source' keys",
+   "tool": "mdux-meduic"
+  },
+  "trustsc tools/trustsc-screen-baker/fixtures/neurosense.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-screen-baker/fixtures/neurosense.toml: error: [MEDUI-E002] recipe has no [package] table fix: add a [package] table with 'id' and 'source' keys",
+   "tool": "mdux-meduic"
+  },
+  "trustsc tools/trustsc-shader-baker/fixtures/text-shaders.toml": {
+   "exit": 1,
+   "says": "<trustsc>/tools/trustsc-shader-baker/fixtures/text-shaders.toml:3: error: [SHB001] arrays of tables are outside this TOML subset fix: See tools/shader/ShaderBake.cppm for the recipe format.",
+   "tool": "mdux-shaderbake"
+  }
+ }
+}
