@@ -458,6 +458,8 @@ pub struct VulkanRenderer {
     // Per-text-input chrome, derived once from the theme table (ADR-015 §6): no color is
     // computed per frame.
     text_input_chrome: Vec<TextInputChrome>,
+    // The focus ring of each button, critical ones included, computed once at construction.
+    focus_rings: Vec<(&'static str, FocusRing)>,
     // Offscreen render target (ADR-016 §1): the single color image an offscreen-constructed
     // renderer renders into instead of a swapchain image. Null for a windowed renderer.
     offscreen_image: vk::Image,
@@ -476,7 +478,11 @@ pub struct InteractionSnapshot {
     pub focused_input: Option<usize>,
     /// Caret position (character index) inside the focused input's echoed content.
     pub caret: u16,
+    /// Node id of the button, critical or not, that renders the keyboard focus ring.
+    pub focused_button: Option<&'static str>,
 }
+
+type FocusRing = [(trustsc::Rect, [f32; 4]); trustsc::FOCUS_RING_QUADS];
 
 /// A text input's render chrome, resolved once at construction from the governed theme table.
 struct TextInputChrome {
@@ -727,6 +733,7 @@ impl VulkanRenderer {
             chrome_storage: ListStorage::default(),
             chrome_list: GpuList::empty(SolidList::Chrome),
             text_input_chrome: Vec::new(),
+            focus_rings: Vec::new(),
             offscreen_image: vk::Image::null(),
             offscreen_image_memory: vk::DeviceMemory::null(),
             offscreen_image_view: vk::ImageView::null(),
@@ -1601,6 +1608,26 @@ impl VulkanRenderer {
             });
         }
 
+        for binding in self
+            .bindings
+            .buttons
+            .iter()
+            .chain(&self.bindings.critical_button_chrome)
+        {
+            // The box of the label's glyphs, empty ones aside.
+            let label = self
+                .text_layout
+                .find_run(binding.node_id)
+                .and_then(|run| union_of(run.commands.iter()));
+            let ring = trustsc::focus_ring(binding.bounds, label).ok_or_else(|| {
+                box_error(format!(
+                    "button {} leaves no room for a focus ring around its label",
+                    binding.node_id
+                ))
+            })?;
+            self.focus_rings.push((binding.node_id, ring));
+        }
+
         let cost = self.bindings.draw_cost();
         self.underlay_list.allocate(
             &self.instance,
@@ -1661,14 +1688,17 @@ impl VulkanRenderer {
                     binding.rgba
                 };
                 add_face(&mut list, binding.bounds, rgba)?;
+                add_focus_ring(&mut list, &self.focus_rings, interaction, binding.node_id)?;
             }
 
             // CriticalButtons have no rendering-visible pressed state here: their press is
             // dispatched through the adapter's separate framework-governed path (ADR-015 §4),
-            // which does not feed this presentation snapshot. Only the static face renders.
+            // which does not feed this presentation snapshot. Only the face and, when it has the
+            // keyboard focus, the ring render.
             for binding in &self.bindings.critical_button_chrome {
                 if layers.of(binding.node_id) == layer {
                     add_face(&mut list, binding.bounds, binding.rgba)?;
+                    add_focus_ring(&mut list, &self.focus_rings, interaction, binding.node_id)?;
                 }
             }
 
@@ -3741,6 +3771,46 @@ fn add_face(
         h: extent(bounds.height)?,
     };
     list.add_solid_rect(rect, quantise(rgba))
+}
+
+/// The ring of `node_id`, over its face, when it is the focused button.
+fn add_focus_ring(
+    list: &mut DrawList<'_>,
+    rings: &[(&'static str, FocusRing)],
+    interaction: InteractionSnapshot,
+    node_id: &str,
+) -> Result<(), DrawError> {
+    if interaction.focused_button != Some(node_id) {
+        return Ok(());
+    }
+    for (_, ring) in rings.iter().filter(|(id, _)| *id == node_id) {
+        for (bounds, rgba) in ring {
+            // A side left out of the ring is an empty rectangle.
+            if bounds.width > 0 && bounds.height > 0 {
+                add_face(list, *bounds, *rgba)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The smallest rectangle holding every glyph drawn; `None` when there is none.
+fn union_of<'a>(
+    commands: impl Iterator<Item = &'a trustsc::GlyphDrawCommand>,
+) -> Option<trustsc::Rect> {
+    commands
+        .map(|glyph| {
+            let right = glyph.x + i32::from(glyph.width);
+            let bottom = glyph.y + i32::from(glyph.height);
+            (glyph.x, glyph.y, right, bottom)
+        })
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+        .map(|(left, top, right, bottom)| trustsc::Rect {
+            x: left,
+            y: top,
+            width: (right - left) as u32,
+            height: (bottom - top) as u32,
+        })
 }
 
 /// RGB scaled once at construction (alpha untouched) — pressed/field tint derivation.

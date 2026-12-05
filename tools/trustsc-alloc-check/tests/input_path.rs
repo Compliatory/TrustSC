@@ -238,6 +238,18 @@ fn drive(resolver: &mut InputResolver, queue: &mut InputQueue, screen: &'static 
     ] {
         queue.push(key(code));
     }
+    // Keyboard operation: from nothing, back through the untraced control (refused), the halt
+    // and the button, each activated by Enter.
+    let enter = |kind| InputEvent::Key {
+        kind,
+        code: KeyCode::Commit,
+    };
+    queue.push(enter(KeyKind::Up));
+    for _ in 0..3 {
+        queue.push(key(KeyCode::FocusPrev));
+        queue.push(enter(KeyKind::Down));
+        queue.push(enter(KeyKind::Up));
+    }
     for row in [INPUTS, INPUTS + 1, INPUTS + 2] {
         queue.push(pointer(PointerKind::Down, row));
         queue.push(pointer(PointerKind::Up, row));
@@ -264,7 +276,7 @@ fn drive(resolver: &mut InputResolver, queue: &mut InputQueue, screen: &'static 
     resolver.resolve(queue, screen, &Fields, &mut emit);
     assert_eq!(resolver.pressed_node(screen), None);
 
-    assert_eq!((activations, refusals, typed), (2, 2, INPUTS));
+    assert_eq!((activations, refusals, typed), (4, 3, INPUTS));
 }
 
 #[test]

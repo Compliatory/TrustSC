@@ -202,14 +202,15 @@ name each component has not been re-audited.
   by the renderer's constructors only. No component records AC-03 as `met` (#198).
 - AC-12 asks for requirements and hazards before admission. It is `unmet` for every component, which
   is consistent with their `provisional` status (#204).
-- AC-06 asks that an actionable component can be operated without a pointer. No button can be
-  today. See the decision below.
+- AC-06 asks that an actionable component can be operated without a pointer. No button could be
+  when this was written. See the decision below.
 
 **Keyboard operation (decided 2026-12-05).** Some target devices have a keyboard and others do not.
 Operating buttons by keyboard is therefore **required**, so AC-06 stays as written, and nothing may
-depend on a keyboard being present. **Not implemented:** it is to be delivered by
-[#197](https://github.com/Compliatory/TrustSC/issues/197); until then the AC-06 entries stay
-`partial`.
+depend on a keyboard being present. **Implemented by #197**
+([ADR-027](ADR-027-bounded-input-and-critical-action.md), amendment on keyboard operation): the
+AC-06 entries of `Button`, `CriticalButton` and `TextInput` are `met`. The focus order is the
+compiled node order of the controls the pointer can reach; no author can declare another.
 
 ## Alternatives considered
 

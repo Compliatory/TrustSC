@@ -133,9 +133,7 @@
           "reason": "Draws a build-time label and face colour; no run-time value."
         },
         "AC-06": {
-          "status": "partial",
-          "note": "A press resolves to a traced critical action with occlusion that the host executes, but there is no non-pointer operation. Tracked by #197.",
-          "closedBy": "#197",
+          "status": "met",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"
@@ -838,9 +836,7 @@
           "reason": "Draws a build-time label and face; its source names an outbound event, not a drawn value."
         },
         "AC-06": {
-          "status": "partial",
-          "note": "A press resolves to its source with occlusion, but there is no non-pointer operation. Tracked by #197.",
-          "closedBy": "#197",
+          "status": "met",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"
@@ -936,9 +932,7 @@
           ]
         },
         "AC-06": {
-          "status": "partial",
-          "note": "Pointer focus, bounded editing and keyboard entry exist; Tab and Shift+Tab move focus, occlusion is resolved and editing is checked against the font repertoire and the node set. There is no compiled focus order. Tracked by #197.",
-          "closedBy": "#197",
+          "status": "met",
           "evidence": [
             "crates/trustsc/src/input.rs",
             "adapters/trustsc-vulkan-winit/src/lib.rs"

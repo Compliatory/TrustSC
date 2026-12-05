@@ -537,3 +537,115 @@ fn a_screen_above_a_list_capacity_fails_at_bind_naming_both_numbers() {
         "{message}"
     );
 }
+
+/// A light face under a dark label: the pair a focus ring must leave legible.
+const FOCUSABLE: CompiledScreenPackage = CompiledScreenPackage {
+    screen_id: "FocusRingPixelTest",
+    layout: LayoutSpec {
+        kind: LayoutKind::Vertical,
+        spacing: 0,
+        padding: 0,
+    },
+    nodes: &[trustsc::CompiledNode {
+        id: "halt",
+        bounds: Rect {
+            x: 8,
+            y: 8,
+            width: 240,
+            height: 48,
+        },
+        kind: trustsc::CompiledNodeKind::CriticalButton(trustsc::CriticalButtonSpec {
+            requirement_id: "REQ-1",
+            text_key: trustsc::DEFAULT_STANDARD_HELLO_WORLD_STRING_ID,
+            color_token: "Theme.Colors.Fault",
+            on_press: trustsc::SystemEvent::NoOp,
+        }),
+    }],
+    golden_references: &[],
+    approved_text_packages: &[],
+    approved_font_packages: &[],
+    approved_image_packages: &[],
+};
+
+#[test]
+fn the_focus_ring_changes_the_face_edge_only_and_leaves_the_label_as_it_was() {
+    if !device_available() {
+        return;
+    }
+    let screen = approved(&FOCUSABLE);
+    let standard = || trustsc::default_standard_text_package().expect("standard package");
+    let bindings = || {
+        ScreenBindings::from_screen(
+            screen,
+            standard(),
+            trustsc::default_display_text_packages().expect("display packages"),
+            &[],
+            "en-US",
+        )
+        .expect("bindings")
+    };
+    let layout = ScreenTextLayout::from_screen(screen, standard(), "en-US").expect("layout");
+    let run = layout.find_run("halt").expect("label");
+    let left = run.commands.iter().map(|glyph| glyph.x).min().expect("glyphs");
+    let top = run.commands.iter().map(|glyph| glyph.y).min().expect("glyphs");
+    let right = run
+        .commands
+        .iter()
+        .map(|glyph| glyph.x + i32::from(glyph.width))
+        .max()
+        .expect("glyphs");
+    let bottom = run
+        .commands
+        .iter()
+        .map(|glyph| glyph.y + i32::from(glyph.height))
+        .max()
+        .expect("glyphs");
+
+    let mut renderer =
+        crate::OffscreenRenderer::new("focus-ring", layout, bindings(), 256, 64).expect("renderer");
+    let inputs = trustsc::realtime::FrameInputs::from_bindings(&bindings()).expect("inputs");
+    let clock = crate::WallClock {
+        year: 2026,
+        month: 1,
+        day: 1,
+        hours: 12,
+        minutes: 0,
+        seconds: 0,
+    };
+    let mut frame = |focused_button| {
+        let snapshot = crate::InteractionSnapshot {
+            focused_button,
+            ..Default::default()
+        };
+        renderer.draw_frame(&inputs, clock, snapshot).expect("draw");
+        renderer.read_pixels().expect("pixels").rgba
+    };
+    let plain = frame(None);
+    let focused = frame(Some("halt"));
+    assert_eq!(plain, frame(Some("no such node")));
+
+    let at = |pixels: &[u8], x: i32, y: i32| -> [u8; 4] {
+        let offset = (y * 256 + x) as usize * 4;
+        pixels[offset..offset + 4].try_into().expect("a pixel")
+    };
+    let theme = |token| {
+        crate::draw_list::quantise(trustsc::resolve_color_token(token).expect("token"))
+    };
+    // The light band at the face's edge, the dark one inside it, then the untouched face.
+    assert_eq!(
+        at(&focused, 8, 32),
+        crate::draw_list::quantise(trustsc::OVERLAY_TEXT_COLOR)
+    );
+    assert_eq!(at(&focused, 11, 32), theme("Theme.Colors.TopbarBackground"));
+    assert_eq!(at(&focused, 14, 32), theme("Theme.Colors.Fault"));
+    for y in 0..64 {
+        for x in 0..256 {
+            if at(&plain, x, y) == at(&focused, x, y) {
+                continue;
+            }
+            let inside_face = (8..248).contains(&x) && (8..56).contains(&y);
+            let inside_label = (left..right).contains(&x) && (top..bottom).contains(&y);
+            assert!(inside_face && !inside_label, "({x}, {y}) changed");
+        }
+    }
+}

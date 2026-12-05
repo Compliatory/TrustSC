@@ -47,13 +47,22 @@ a deterministic, build-time-only UI description language. `examples/hello_world/
 is a minimal worked specification; `examples/class_c_monitor` is a fuller one (NeuroSense 500,
 1920×1080, 156 lines, 6 golden references).
 
-**Keyboard operation (decided 2026-12-05, not implemented).** Some target devices have a keyboard
-and others do not: operating buttons by keyboard is required, and nothing may depend on a keyboard
-being present
-([ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md), amendment of
-2026-12-05). Today no button can be operated by keyboard;
-[#197](https://github.com/Compliatory/TrustSC/issues/197) is to implement it. Touch events are not
-handled.
+**Keyboard operation (#197).** Some target devices have a keyboard and others do not: buttons and
+text inputs can be operated by keyboard, and nothing depends on a keyboard being present
+([ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md), amendment on keyboard
+operation, Proposed). Specified behaviour:
+
+- Tab and Shift+Tab walk the controls the pointer can reach, in screen declaration order, wrapping.
+  Nothing is focused at the start. Escape, a pointer press and window focus loss leave a button.
+- Enter, and no other key, activates the focused button, on release. A held Enter acts once; moving
+  the focus, or any cause that cancels a pointer press, cancels it. In a text input Enter commits
+  the text and activates nothing.
+- The focused button has a light and a dark band inside its face, clear of its label.
+
+Hazard-related use scenarios for the manufacturer's evaluation: a critical button activated by an
+operator who did not look at where the focus was; a halt that takes several Tab presses to reach; a
+text input now further away by Tab. No confirmation step exists. None of this has been evaluated
+with users or tried on a physical keyboard. Touch is not implemented.
 
 ## 4. User interface evaluation plan
 

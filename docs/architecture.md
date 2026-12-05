@@ -117,8 +117,8 @@ part of `cargo test`:
 
 - both bounded queues (`InputQueue`, `FrameEvents`) up to and beyond capacity, drop counter
   saturation included;
-- `SurfaceMapping`, `resolve_press`, `PressLatch` and `InputResolver`, refusals and an overflowed
-  batch included;
+- `SurfaceMapping`, `resolve_press`, `PressLatch` and `InputResolver`, keyboard focus and
+  activation, refusals and an overflowed batch included;
 - every `TextInputModel` operation, accepted and refused;
 - every `FrameInputs` write, accepted (full stream and trace rings included) and refused;
 - `replay_scenario` over every Class C monitor scenario, with the monitor's own closures

@@ -9,6 +9,16 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- Buttons and critical buttons can be operated by keyboard (#197, ADR-027 amendment, Proposed).
+  Tab and Shift+Tab now walk every button and text input the pointer can reach, in node order,
+  from no initial focus; Enter activates the focused button on release, with the same trace and
+  audit record as a pointer press; a held Enter acts once, in a text input too. The focused button
+  has a light and a dark band inside its face, clear of the label. Nothing requires a keyboard,
+  pointer behaviour is unchanged and touch is still not handled. **A screen whose button leaves no
+  room for the bands is now refused by the Vulkan renderer.** API, source-breaking:
+  `InteractionSnapshot` has a `focused_button` field, `InputResolver::focused_node` can name a
+  button, and an adapter has to queue `KeyKind::Up` for `Commit` and filter its auto-repeat.
+
 - Button labels are drawn in the colour paired with their face: dark (the `TopbarBackground` colour)
   on `Title`, `ScoreDigits`, `Nominal`, `Alert`, `Fault` and `Neutral`, near-white as before on
   `TopbarBackground` and `PrimaryAction` (#191). Near-white failed the 4.5:1 `text_contrast` check on
@@ -36,7 +46,7 @@ that owns the work, because it carries the reasoning and this file carries the o
   ADR-030 is Accepted as direction only (no shaper chosen, nothing implemented, no locale approved).
   ADR-025, 026, 027 and 029 are amended and stay Proposed. The halt policy is an integrator
   obligation, recorded in the SDD and the risk file. Keyboard operation of buttons is required, and
-  nothing may depend on a keyboard being present (not implemented, #197). `TRUSTSC-X008` is to cover every
+  nothing may depend on a keyboard being present (delivered below, #197). `TRUSTSC-X008` is to cover every
   `CriticalButton` (#196, delivered below). Component inventory gaps now name open issues
   (#197 to #204).
 - [Review sheets](docs/verification/locale-review/README.md) for a native-reader review of the

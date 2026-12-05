@@ -142,14 +142,27 @@ executes nothing
 2026-12-05, Proposed). The integrating manufacturer has to define and verify: what a halt means for
 the device; which software executes it; how its execution and failure are audited and persisted; how
 quickly it must happen; and what an orderly stop is. The startup refusal of a `TriggerHalt` screen
-without an input closure does not show that the closure acts on it. No control can be operated by
-keyboard, touch events are not handled, and a window of another aspect ratio refuses all pointer
-input with a message on stderr only: none of these is controlled in software today. Keyboard
-operation of buttons is required, without anything depending on a keyboard being present, but is not
-implemented ([#197](https://github.com/Compliatory/TrustSC/issues/197)). A device has to
+without an input closure does not show that the closure acts on it. Controls can be operated by
+pointer and, where the device has one, by keyboard
+([ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md), amendment on keyboard
+operation). Touch events are not handled, and a window of another aspect ratio refuses all pointer
+input with a message on stderr only: on a device without a keyboard no control can then be
+operated, and this is not controlled in software. A device has to
 provide the means to halt and a fixed window geometry, or another control. Severity, probability and
 acceptability are the manufacturer's to estimate. See
 `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
+
+### Hazardous situation: a control is activated by keyboard without being intended
+
+An operator presses Enter while the focus is on a button they did not mean to operate, a critical
+one included. Controls in software (ADR-027, amendment on keyboard operation): nothing is focused at
+the start; one activation key, which types nothing; activation on release; a held key acts once and
+never follows a focus change; every cause that cancels a pointer press cancels a key press; a ring
+shows the focused button, and the renderer refuses a screen where it cannot be drawn clear of the
+label. Residual: there is no confirmation step, a critical button can be the first control Tab
+reaches, and a `CriticalButton` has no pressed appearance. The audit trail does not say whether a
+key or the pointer activated. Severity, probability and acceptability are the manufacturer's to
+estimate. See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
 ### Hazardous situation: unreviewed wording is read by an operator
 
