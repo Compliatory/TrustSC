@@ -70,8 +70,8 @@ pub use trustsc_ui::{
     CriticalButtonSpec, CvCheckKind, FrameStatistics, GoldenReferenceEntry, GraphicsProfile,
     ImageSpec, LabelSpec, LayoutKind, LayoutSpec, MedicalUiRuntime, NumericDisplaySpec,
     PanelSpec, PipelineMode, Rect, SignalTraceSpec, StatusIndicatorSpec, SystemEvent,
-    THEME_COLORS, TextInputSpec, UiComponent, UiSdkConfig, ViewportReservation,
-    resolve_color_token,
+    OVERLAY_TEXT_COLOR, THEME_COLORS, TextInputSpec, UiComponent, UiSdkConfig, ViewportReservation,
+    button_label_color_token, pressed_face_color, resolve_color_token,
 };
 pub use standard_text::{
     DEFAULT_DISPLAY_DIGITS_GLYPH_SET_ID, DEFAULT_DISPLAY_FONT,

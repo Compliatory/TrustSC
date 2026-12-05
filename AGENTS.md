@@ -67,11 +67,14 @@ cargo run --locked -q -p trustsc-ml-baker -- verify tools/trustsc-ml-baker/fixtu
 cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/hello-world.toml generated/screens/HelloWorld/package.json generated/screens/HelloWorld/report.json
 cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/neurosense.toml generated/screens/NeuroSense500/package.json generated/screens/NeuroSense500/report.json
 cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/container-layout.toml generated/screens/ContainerLayout/package.json generated/screens/ContainerLayout/report.json
+cargo run --locked -q -p trustsc-screen-baker -- verify tools/trustsc-screen-baker/fixtures/endoscope-monitor.toml generated/screens/EndoscopeMonitor/package.json generated/screens/EndoscopeMonitor/report.json
 cargo run --locked -q -p hello_world -- --headless-smoke
 cargo run --locked -q -p container_layout -- --headless-smoke
 cargo run --locked -q -p class_c_monitor -- --headless-smoke
+cargo run --locked -q -p endoscope_monitor -- --headless-smoke
 cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all
 cargo run --locked -q -p container_layout -- --verify-ui=generated/verification --locales=all
+cargo run --locked -q -p endoscope_monitor -- --verify-ui=generated/verification --locales=all
 cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence
 # needs MEDUI_CONFORMANCE_DIR (the pinned MedUI checkout)
 TRUSTSC_MEDUI_EVIDENCE=generated/verification/medui-evidence/NeuroSense500.medui-evidence.json cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile derived_envelope -- --ignored --exact
@@ -160,6 +163,7 @@ register.
   ```bash
   cargo run --locked -q -p hello_world -- --verify-ui=generated/verification --locales=all --bake-verification
   cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --bake-verification
+  cargo run --locked -q -p endoscope_monitor -- --verify-ui=generated/verification --locales=all --bake-verification
   ```
 - [`docs/dsl/grammar.json`](docs/dsl/grammar.json) is the machine-readable `.medui` contract
   (components, fields, closed sets, theme tokens, diagnostics): read it instead of the compiler

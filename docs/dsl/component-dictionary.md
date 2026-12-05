@@ -27,6 +27,7 @@ Notes:
 
 - `requirement` is a TrustSC traceability extension used to keep the generated UI aligned with the existing governance path.
 - `label` must be `t("key")`.
+- `color` is the face; the label takes its approved pair, as for [`Button`](#button).
 - `on_press` accepts the closed named values `NoOp` and `TriggerHalt`.
 - No later node may cover it, even partially, annotated or not (`TRUSTSC-X008`, a local extension,
   ADR-029 §8): a later `Overlay` branch or background over it does not compile.
@@ -213,6 +214,11 @@ Notes:
 
 - the label is static approved text, budgeted at compile time against **every** approved locale
 - the face and pressed tints are derived from the `color` token at binding time, never per frame
+- the label colour is not declared: it is the approved pair of the face, for `Button` and
+  `CriticalButton` alike. `TopbarBackground` and `PrimaryAction` carry the near-white overlay colour;
+  every other face carries the `TopbarBackground` colour. A pressed face is the resting one darkened
+  (to 80 % under a light label, 85 % under a dark one). This is a TrustSC rendering choice, not part
+  of the shared contract
 - eligible for `@safety_critical`; its golden reference pins label key, color and bounds
 
 ## `TextInput`

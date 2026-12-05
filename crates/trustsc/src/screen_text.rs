@@ -12,7 +12,7 @@ use arrayvec::ArrayVec;
 
 use crate::{
     CompiledNode, CompiledNodeKind, CompiledScreenPackage, GlyphDrawCommand, TrustScResult,
-    TextPackage, TextRuntime, ValidationError,
+    TextPackage, TextRuntime, ValidationError, button_label_color_token,
 };
 
 /// Upper bound on glyph commands rendered for a single text run. This is one-time startup work
@@ -24,8 +24,9 @@ pub const MAX_GLYPH_COMMANDS_PER_RUN: usize = 256;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScreenTextRun {
     pub node_id: &'static str,
-    /// The `color:` a `Label` declares. `None` for button captions, whose declared color is the
-    /// face they sit on: those keep the overlay text color.
+    /// The token the run is drawn in; `None` is the overlay text color. For a `Label` it is the
+    /// declared `color:`. A button's declared color is the face its caption sits on, so the caption
+    /// takes that face's approved pair ([`button_label_color_token`](crate::button_label_color_token)).
     pub color_token: Option<&'static str>,
     pub run_id: String,
     pub origin_x: i32,
@@ -212,6 +213,12 @@ fn resolve_node_run<'package, const MAX_COMMANDS: usize>(
 
     let color_token = match node.kind {
         CompiledNodeKind::Label(specification) => Some(specification.color_token),
+        CompiledNodeKind::Button(specification) => {
+            button_label_color_token(specification.color_token)
+        }
+        CompiledNodeKind::CriticalButton(specification) => {
+            button_label_color_token(specification.color_token)
+        }
         _ => None,
     };
 
@@ -314,6 +321,42 @@ mod tests {
             + (node.bounds.height.saturating_sub(run_bounds.height()) / 2) as i32;
         assert_eq!(run.origin_x, expected_x);
         assert_eq!(run.origin_y, expected_y);
+    }
+
+    #[test]
+    fn a_button_caption_takes_the_label_of_its_face() {
+        for &(token, _) in crate::THEME_COLORS {
+            for critical in [false, true] {
+                let kind = if critical {
+                    CompiledNodeKind::CriticalButton(CriticalButtonSpec {
+                        requirement_id: "REQ-TEST-001",
+                        text_key: DEFAULT_STANDARD_HELLO_WORLD_STRING_ID,
+                        color_token: token,
+                        on_press: SystemEvent::NoOp,
+                    })
+                } else {
+                    CompiledNodeKind::Button(crate::ButtonSpec {
+                        text_key: DEFAULT_STANDARD_HELLO_WORLD_STRING_ID,
+                        color_token: token,
+                        source: "A",
+                        requirement_id: None,
+                    })
+                };
+                let screen: &'static CompiledScreenPackage =
+                    Box::leak(Box::new(CompiledScreenPackage {
+                        nodes: Box::leak(Box::new([CompiledNode {
+                            id: "button",
+                            bounds: Rect { x: 0, y: 0, width: 400, height: 80 },
+                            kind,
+                        }])),
+                        ..SCREEN
+                    }));
+                let package = default_standard_text_package().expect("standard package");
+                let layout = ScreenTextLayout::from_screen(approved(screen), package, "en-US")
+                    .expect("layout should build");
+                assert_eq!(layout.runs[0].color_token, crate::button_label_color_token(token));
+            }
+        }
     }
 
     #[test]

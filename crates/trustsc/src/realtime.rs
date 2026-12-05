@@ -11,7 +11,10 @@ use crate::{EditRefusal, FieldBounds, PaintLayers, paint_layers};
 use trustsc_core::{TrustScResult, ValidationError};
 use trustsc_text_schema::TextPackage;
 use trustsc_image_schema::ImagePackage;
-use trustsc_ui::{ClockFormat, CompiledNodeKind, CompiledScreenPackage, Rect, resolve_color_token};
+use trustsc_ui::{
+    ClockFormat, CompiledNodeKind, CompiledScreenPackage, Rect, pressed_face_color,
+    resolve_color_token,
+};
 
 /// Default ring-buffer dimensions for a streaming viewport (rows of history × bins per row).
 pub const DEFAULT_STREAM_ROWS: usize = 64;
@@ -414,7 +417,7 @@ impl ScreenBindings {
                         bounds: node.bounds,
                         source: node.id,
                         rgba,
-                        pressed_rgba: pressed_tint(rgba),
+                        pressed_rgba: pressed_face_color(spec.color_token, rgba),
                     });
                 }
                 CompiledNodeKind::Button(spec) => {
@@ -430,7 +433,7 @@ impl ScreenBindings {
                         bounds: node.bounds,
                         source: spec.source,
                         rgba,
-                        pressed_rgba: pressed_tint(rgba),
+                        pressed_rgba: pressed_face_color(spec.color_token, rgba),
                     });
                 }
                 CompiledNodeKind::TextInput(spec) => {
@@ -501,12 +504,6 @@ impl ScreenBindings {
             + self.statuses.iter().map(|binding| binding.capacity).sum::<usize>()
             + self.text_inputs.iter().map(|binding| binding.capacity).sum::<usize>()
     }
-}
-
-/// The pressed-state tint of a button face: the face color darkened once at binding time
-/// (RGB × 0.8, alpha unchanged) — no color is computed per frame.
-fn pressed_tint(rgba: [f32; 4]) -> [f32; 4] {
-    [rgba[0] * 0.8, rgba[1] * 0.8, rgba[2] * 0.8, rgba[3]]
 }
 
 fn centered_origin_y(bounds: Rect, glyph_height: u32) -> i32 {

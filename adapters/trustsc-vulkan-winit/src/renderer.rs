@@ -125,7 +125,7 @@ impl TextPushConstants {
                 [0.0, 0.0, 1.0, 0.0],
                 [0.0, 0.0, 0.0, 1.0],
             ],
-            text_color: [0.97, 0.98, 1.0, 1.0],
+            text_color: trustsc::OVERLAY_TEXT_COLOR,
         }
     }
 }

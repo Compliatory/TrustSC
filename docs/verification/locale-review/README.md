@@ -29,8 +29,7 @@ cargo run --locked -p endoscope_monitor -- --verify-ui=generated/verification --
 
 The pictures are `generated/verification/<item>/<locale>/screenshot.ppm` (start-up screen) and
 `step-<scenario>-<label>.ppm` (NeuroSense 500 only), with `<item>` one of `hello-world-ui`,
-`neurosense-ui` and `endoscope-monitor-ui`. The third command is expected to end in an error (#189,
-#190, #191); it still writes its screenshots. PPM opens in most image viewers; ImageMagick converts
+`neurosense-ui` and `endoscope-monitor-ui`. PPM opens in most image viewers; ImageMagick converts
 it (`magick screenshot.ppm screenshot.png`).
 
 - Normal status: `step-adequate-anesthesia-adequate.ppm`. Fault status:
