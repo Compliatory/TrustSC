@@ -29,6 +29,9 @@ quickstart; the pages below go deeper.
   lavapipe `ColorHash` baseline bootstrap/refresh procedure.
 - **[MduX and TrustSC evidence comparison](parity/evidence-comparison.md)** — one dated run of both
   projects on an equivalent screen, outcome by outcome.
+- **[MduX and TrustSC interoperability audit](parity/interoperability-audit.md)** — what one
+  project's tools accept of the other's inputs, each difference with its issue, and the
+  [drafts for MduX and MedUI](parity/upstream-drafts.md).
 - **[SOUP register](governance/soup-register.toml)** — the structured, audit-ready register of
   every third-party dependency reachable from host tooling and presentation adapters.
 - **[AI agent onboarding](../AGENTS.md)** — the canonical, tool-neutral instruction file for AI
