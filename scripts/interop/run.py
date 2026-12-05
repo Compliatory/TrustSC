@@ -3,15 +3,19 @@
 
     python3 -I scripts/interop/run.py --mdux-source DIR --mdux-build DIR --medui DIR
                                       [--expected scripts/interop/expected.json] [--update]
+                                      [--any-commit]
 
 Configure the MduX build directory first; the script then brings the MduX tools it calls and the
 TrustSC workspace up to date. The MduX and MedUI checkouts must be at the commits of pins.toml.
-The comparison writes only to a temporary directory, and to `--expected` with `--update`. Without `--update`, a result that differs from `--expected` exits 1: either a
-new divergence, or a closed one whose record must be updated.
+The comparison writes only to a temporary directory, and to `--expected` with `--update`.
+
+Exit status: 0 the results match the record; 1 they differ (a new divergence, or a closed one whose
+record must be updated) or the record does not name an issue for a divergence; 2 the comparison
+could not be made (a build failure, a missing or crashing tool, a probe without output).
+`--any-commit` compares checkouts that are not at the pins, for the weekly branch-head report.
 """
 
 import argparse
-import difflib
 import hashlib
 import json
 import re
@@ -26,10 +30,17 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 from probes import PROBES  # noqa: E402
+import record  # noqa: E402
 
 TRUSTSC = HERE.parent.parent
 MDUX_TOOLS = ["mdux-medui-check", "mdux-meduic", "mdux-textbake", "mdux-imagebake", "mdux-mlbake",
               "mdux-shaderbake", "mdux-scenariobake", "mdux-screenemit"]
+TRUSTSC_TOOLS = ["trustsc-medui-check", "trustsc-screen-baker", "trustsc-font-baker",
+                 "trustsc-image-baker", "trustsc-ml-baker", "trustsc-shader-baker"]
+
+
+class ProbeError(Exception):
+    """A probe could not run, so there is nothing to compare."""
 
 
 class Run:
@@ -41,8 +52,19 @@ class Run:
         self.work = work
 
     def exec(self, argv, cwd):
-        done = subprocess.run([str(a) for a in argv], cwd=cwd, capture_output=True, text=True,
-                              timeout=600, errors="replace")
+        argv = [str(a) for a in argv]
+        shown = self.clean(" ".join(argv))
+        try:
+            done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
+                                  timeout=600, errors="replace")
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ProbeError(f"cannot run `{shown}`: {self.clean(str(error))}") from error
+        # A signal, a Rust panic, or a shell that could not start the program is not a verdict.
+        if done.returncode < 0 or done.returncode in (101, 126, 127):
+            raise ProbeError(f"`{shown}` crashed or could not start (exit {done.returncode}): "
+                             f"{self.clean(done.stderr)[-1000:]}")
+        if not (done.stdout.strip() or done.stderr.strip()):
+            raise ProbeError(f"`{shown}` printed nothing (exit {done.returncode})")
         return done.returncode, done.stdout, done.stderr
 
     def clean(self, text):
@@ -73,6 +95,8 @@ class Run:
         if code == 0 and writes:
             files = [f for w in writes for f in (sorted(w.rglob("*")) if w.is_dir() else [w])]
             result["outputs"] = {f.name: _sha256(f) for f in files if f.is_file()}
+            if not result["outputs"]:
+                raise ProbeError(f"`{self.clean(' '.join(map(str, argv)))}` succeeded but wrote nothing")
         return result
 
     def tracked(self, root, *patterns):
@@ -80,7 +104,7 @@ class Run:
         code, out, _ = self.exec(["git", "ls-files", "-z", "--",
                                   *(f":(glob){p}" for p in patterns)], root)
         if code or not out:
-            raise SystemExit(f"git ls-files found nothing for {patterns} in {root}")
+            raise ProbeError(f"git ls-files found nothing for {patterns} in {root}")
         return [root / name for name in sorted(out.split("\0")) if name]
 
     def mtool(self, name):
@@ -95,10 +119,14 @@ class Run:
         code, out, err = self.exec(argv, TRUSTSC)
         try:
             findings = json.loads(out)["findings"]
-        except (ValueError, KeyError):
-            return {"exit": code, "errors": [self.first_line(out, err)]}
-        errors = [f"{f['code']}@{f.get('line')}:{f.get('column')}" for f in findings
-                  if f.get("severity") == "error"]
+            errors = [f"{f['code']}@{f.get('line')}:{f.get('column')}" for f in findings
+                      if f.get("severity") == "error"]
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise ProbeError(f"no JSON findings from `{self.clean(' '.join(map(str, argv)))}`: "
+                             f"{self.first_line(out, err)}") from error
+        if (code == 0) == bool(errors):
+            raise ProbeError(f"`{self.clean(' '.join(map(str, argv)))}` exit {code} contradicts "
+                             f"its {len(errors)} errors")
         return {"exit": code, "errors": errors}
 
     def medui_sources(self):
@@ -128,7 +156,7 @@ class Run:
         recipe = (self.mdux / "recipes/screen/endoscope-monitor.toml").read_text()
         source_line = 'source        = "recipes/screen/endoscope-monitor/EndoscopeMonitor.medui"'
         if source_line not in recipe:
-            raise SystemExit("MduX endoscope-monitor recipe changed shape")
+            raise ProbeError("MduX endoscope-monitor recipe changed shape")
         recipe = recipe.replace(source_line, 'source        = "probe.medui"')
         recipe = recipe.replace('"endoscope-monitor"', '"probe"')
         # mdux-meduic refuses a table the screen does not use, so each probe gets only its own.
@@ -160,7 +188,7 @@ class Run:
             TRUSTSC / "assets/images/acme-logo/logo-acme-144x48.ppm").read_bytes().split(maxsplit=4)
         width, height = int(width), int(height)
         if magic != b"P6" or len(pixels) != width * height * 3:
-            raise SystemExit("TrustSC logo is no longer a plain P6")
+            raise ProbeError("TrustSC logo is no longer a plain P6")
         qoi = b"qoif" + width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x03\x00"
         qoi += b"".join(b"\xfe" + pixels[i:i + 3] for i in range(0, len(pixels), 3))
         (root / "logo.qoi").write_bytes(qoi + b"\x00" * 7 + b"\x01")
@@ -169,7 +197,7 @@ class Run:
         code, out, err = self.exec([self.mtool("mdux-imagebake"), "bake", "image.toml",
                                     "generated/image/logo-acme"], root)
         if code:
-            raise SystemExit(f"cannot bake the logo with mdux-imagebake: {out}{err}")
+            raise ProbeError(f"cannot bake the logo with mdux-imagebake: {out}{err}")
         source = TRUSTSC / "examples/container_layout/container_layout.medui"
         (root / "screen.medui").write_text(source.read_text().replace("LOGO-ACME", "logo-acme"))
         (root / "screen.toml").write_text(
@@ -178,7 +206,7 @@ class Run:
             '[images]\npackages = ["generated/image/logo-acme/package.json"]\n')
         compiled = self.outcome([self.mtool("mdux-meduic"), "bake", "screen.toml", "out"], root)
         if compiled["exit"]:
-            return {"mdux": compiled}
+            return {"container_layout": {"mdux": compiled}}
 
         def rects(document):
             return {n["id"]: [n["bounds"][k] for k in ("x", "y", "width", "height")]
@@ -187,10 +215,12 @@ class Run:
         theirs = rects(json.loads((root / "out/package.json").read_text()))
         ours = rects(json.loads(self.exec(
             [self.ttool("trustsc-medui-check"), "--dump-ir", source], TRUSTSC)[1]))
-        return {"nodes": len(ours), "same order": list(theirs) == list(ours),
+        if not theirs or not ours:
+            raise ProbeError("the layout comparison solved no node")
+        return {"container_layout": {"nodes": len(ours), "same order": list(theirs) == list(ours),
                 "differing rectangles": {k: {"mdux": theirs.get(k), "trustsc": ours.get(k)}
                                          for k in sorted(set(theirs) | set(ours))
-                                         if theirs.get(k) != ours.get(k)}}
+                                         if theirs.get(k) != ours.get(k)}}}
 
     # -- recipes: each project's own files given to the other's tool ----------------------------
 
@@ -439,7 +469,7 @@ class Run:
                             ("trustsc", TRUSTSC / "crates/trustsc-ui/src/lib.rs")):
             tables[label] = {m[0]: [float(x) for x in m[1:]] for m in re.findall(entry, path.read_text())}
             if len(tables[label]) != 8:
-                raise SystemExit(f"theme table of {label} not found")
+                raise ProbeError(f"theme table of {label} not found")
         results["theme RGBA"] = {token: {k: v[token] for k, v in tables.items()}
                                  for token in sorted(tables["trustsc"])}
         return results
@@ -455,51 +485,84 @@ def build_tools(mdux, build):
     home = re.search(r"^CMAKE_HOME_DIRECTORY:INTERNAL=(.*)$",
                      cache.read_text() if cache.is_file() else "", re.M)
     if not home or Path(home.group(1)).resolve() != mdux:
-        raise SystemExit(f"{build} is not a build of {mdux}")
+        raise ProbeError(f"{build} is not a build of {mdux}")
     cargo = shutil.which("cargo") or str(Path.home() / ".cargo/bin/cargo")
     for argv in (["cmake", "--build", build, "--target", *MDUX_TOOLS],
-                 [cargo, "build", "--locked", "--workspace", "--target-dir", TRUSTSC / "target"]):
-        done = subprocess.run([str(a) for a in argv], cwd=TRUSTSC, capture_output=True, text=True,
-                              errors="replace")
+                 [cargo, "build", "--locked", "--target-dir", TRUSTSC / "target",
+                  *(a for tool in TRUSTSC_TOOLS for a in ("-p", tool))]):
+        try:
+            done = subprocess.run([str(a) for a in argv], cwd=TRUSTSC, capture_output=True,
+                                  text=True, errors="replace")
+        except OSError as error:
+            raise ProbeError(f"build failed: cannot run {argv[0]}: {error}") from error
         if done.returncode:
-            raise SystemExit(f"build failed: {done.stdout[-4000:]}{done.stderr[-4000:]}")
+            raise ProbeError(f"build failed: {done.stdout[-4000:]}{done.stderr[-4000:]}")
 
 
-def main():
+def check_checkouts(args, pins):
+    for name, path in (("mdux", args.mdux_source), ("medui", args.medui)):
+        def git(*argv):
+            done = subprocess.run(["git", "-C", str(path), *argv], capture_output=True, text=True)
+            if done.returncode:
+                raise ProbeError(f"git failed in the {name} checkout: {done.stderr.strip()}")
+            return done.stdout.strip()
+
+        head = git("rev-parse", "HEAD")
+        if args.any_commit:
+            print(f"{name} checkout is at {head}")
+        elif head != pins[name]["commit"]:
+            raise ProbeError(f"{name} checkout is at {head}, pins.toml names {pins[name]['commit']}")
+        dirty = git("status", "--porcelain", "--untracked-files=no")
+        if dirty:
+            raise ProbeError(f"the {name} checkout has local changes:\n{dirty}")
+
+
+def observe(args):
+    """Build both sides and run every probe."""
+    check_checkouts(args, tomllib.loads((HERE / "pins.toml").read_text()))
+    build_tools(Path(args.mdux_source).resolve(), Path(args.mdux_build).resolve())
+    with tempfile.TemporaryDirectory(prefix="interop-") as tmp:
+        run = Run(args, Path(tmp).resolve())
+        return {"medui": run.medui_matrix(), "compiled": run.compiled(), "layout": run.layout(),
+                "recipes": run.recipes(), "assets": run.assets(), "artifacts": run.artifacts(),
+                "cli": run.cli(), "contract": run.contract()}
+
+
+def main(argv=None, observe=observe):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("--mdux-source", required=True)
     parser.add_argument("--mdux-build", required=True)
     parser.add_argument("--medui", required=True)
     parser.add_argument("--expected", default=str(HERE / "expected.json"))
     parser.add_argument("--update", action="store_true")
-    args = parser.parse_args()
-    pins = tomllib.loads((HERE / "pins.toml").read_text())
-    for name, path in (("mdux", args.mdux_source), ("medui", args.medui)):
-        head = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True,
-                              text=True, check=True).stdout.strip()
-        if head != pins[name]["commit"]:
-            raise SystemExit(f"{name} checkout is at {head}, pins.toml names {pins[name]['commit']}")
-        dirty = subprocess.run(["git", "-C", path, "status", "--porcelain", "--untracked-files=no"],
-                               capture_output=True, text=True, check=True).stdout
-        if dirty:
-            raise SystemExit(f"the {name} checkout has local changes:\n{dirty}")
-    build_tools(Path(args.mdux_source).resolve(), Path(args.mdux_build).resolve())
-    with tempfile.TemporaryDirectory(prefix="interop-") as tmp:
-        run = Run(args, Path(tmp).resolve())
-        results = {"medui": run.medui_matrix(), "compiled": run.compiled(), "layout": run.layout(), "recipes": run.recipes(), "assets": run.assets(),
-                   "artifacts": run.artifacts(), "cli": run.cli(), "contract": run.contract()}
-    text = json.dumps(results, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    parser.add_argument("--any-commit", action="store_true")
+    args = parser.parse_args(argv)
+    if args.update and args.any_commit:
+        parser.error("the record is only made from the pinned commits")
     expected = Path(args.expected)
+    try:
+        recorded = json.loads(expected.read_text())
+        observed = observe(args)
+    # Anything that stops the run, expected or not, must not read as a comparison result.
+    except Exception as error:
+        print(f"CANNOT COMPARE: {type(error).__name__}: {error}")
+        return 2
     if args.update:
-        expected.write_text(text)
+        new = record.updated(recorded, observed)
+        expected.write_text(record.dumps(new))
         print(f"wrote {expected}")
+        problems = record.annotation_problems(new)
+        for problem in problems:
+            print(problem)
+        return 1 if problems else 0
+    problems = record.compare(recorded, observed) + record.annotation_problems(recorded)
+    if not problems:
+        print(f"results match the record: {sum(map(len, observed.values()))} probes")
         return 0
-    recorded = expected.read_text()
-    if recorded == text:
-        print("results match the record")
-        return 0
-    sys.stdout.writelines(difflib.unified_diff(recorded.splitlines(True), text.splitlines(True),
-                                               "recorded", "observed"))
+    print("\n".join(problems))
+    print(f"\n{len(problems)} difference(s) from {expected.name}. A change that closes or adds a "
+          "divergence updates the record in the same pull request: see "
+          "docs/parity/interoperability-audit.md, 'The CI job'.")
     return 1
 
 
