@@ -20,7 +20,12 @@ below are unchanged and were not re-run.
 A later lavapipe run of `examples/endoscope_monitor` alone passes it on `emergency-halt` in all four
 locales (en-US measured ink `{x:750, y:29, width:83, height:13}`). The run still fails on
 `text_presence` and `text_contrast` (#190, #191). The recorded results below are version 1 results;
-MduX was not re-run.
+MduX was not re-run. With [#190](https://github.com/Compliatory/TrustSC/issues/190),
+`text_presence` is `trustsc.local/glyph-area-coverage` version 3, and a later lavapipe run of the
+example passes it on `screen-title`, `freeze` and `emergency-halt` in all four locales; only
+`text_contrast` still fails, on `freeze` and `emergency-halt` (#191). Version 3 compares the amount
+of ink, not its shape; MduX's localized text presence check compares coverage pixel by pixel, so the
+two passes are not equivalent.
 
 ## What was run
 

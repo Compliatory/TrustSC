@@ -51,10 +51,8 @@ impl CheckKind {
     /// The profile of the arithmetic this build runs for the check.
     pub fn observation_profile(&self) -> ObservationProfile {
         let version = match self {
-            CheckKind::GoldenBounds
-            | CheckKind::ChromeColor
-            | CheckKind::TextPresence
-            | CheckKind::InkContainment => 2,
+            CheckKind::TextPresence => 3,
+            CheckKind::GoldenBounds | CheckKind::ChromeColor | CheckKind::InkContainment => 2,
             _ => 1,
         };
         let id = match self {
@@ -107,7 +105,7 @@ mod tests {
             [
                 ("ink-in-bounds", 2),
                 ("chrome-colour", 2),
-                ("glyph-area-coverage", 2),
+                ("glyph-area-coverage", 3),
                 ("ink-containment", 2),
                 ("text-contrast", 1),
                 ("raw-image-digest", 1),

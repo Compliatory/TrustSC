@@ -231,16 +231,15 @@ pub struct CheckResult {
 }
 
 /// Per-locale expectations the caller resolves before calling [`verify_frame`]: the frame's
-/// clear/background color, the active locale's compiled glyph count for every text-bearing node
-/// (static or scenario-known dynamic — this engine does not distinguish the two, since it only
-/// depends on `trustsc-ui`, not the text runtime), and any committed `ColorHash` baseline per node.
-/// A node absent from the glyph-count map is skipped for `TextPresence`; a golden reference
+/// clear/background color, the pixels the active locale's baked run paints for every text-bearing
+/// node (the caller counts them, since this engine only depends on `trustsc-ui`, not the text
+/// package), and any committed `ColorHash` baseline per node.
+/// A node without a run ink is skipped for `TextPresence`; a golden reference
 /// absent from the baseline map reports `NoBaseline` for `ColorHash`, never a pass.
 #[derive(Clone, Debug, Default)]
 pub struct FrameExpectations {
     background_rgba: [u8; 4],
-    glyph_counts: HashMap<String, u32>,
-    line_counts: HashMap<String, u32>,
+    run_inks: HashMap<String, (u32, u32)>,
     color_hash_baselines: HashMap<String, String>,
     excluded_regions: HashMap<String, Rect>,
     grounds: HashMap<String, [u8; 4]>,
@@ -251,8 +250,7 @@ impl FrameExpectations {
     pub fn new(background_rgba: [u8; 4]) -> Self {
         Self {
             background_rgba,
-            glyph_counts: HashMap::new(),
-            line_counts: HashMap::new(),
+            run_inks: HashMap::new(),
             color_hash_baselines: HashMap::new(),
             excluded_regions: HashMap::new(),
             grounds: HashMap::new(),
@@ -282,19 +280,11 @@ impl FrameExpectations {
         self.grounds.get(node_id).copied()
     }
 
-    pub fn with_glyph_count(mut self, node_id: impl Into<String>, glyph_count: u32) -> Self {
-        self.glyph_counts.insert(node_id.into(), glyph_count);
+    /// The pixels a node's baked run paints: `visible` of them at a coverage that must show, out of
+    /// `painted` covered at all (`TextPackage::run_ink`).
+    pub fn with_run_ink(mut self, node_id: impl Into<String>, visible: u32, painted: u32) -> Self {
+        self.run_inks.insert(node_id.into(), (visible, painted));
         self
-    }
-
-    /// The lines a node's baked run occupies. A node without one has a single line.
-    pub fn with_line_count(mut self, node_id: impl Into<String>, lines: u32) -> Self {
-        self.line_counts.insert(node_id.into(), lines);
-        self
-    }
-
-    pub fn line_count(&self, node_id: &str) -> u32 {
-        self.line_counts.get(node_id).copied().unwrap_or(1)
     }
 
     pub fn with_color_hash_baseline(mut self, node_id: impl Into<String>, baseline_hex: impl Into<String>) -> Self {
@@ -318,45 +308,14 @@ impl FrameExpectations {
         self.background_rgba
     }
 
-    pub fn glyph_count(&self, node_id: &str) -> Option<u32> {
-        self.glyph_counts.get(node_id).copied()
+    /// `(visible, painted)`, as given to [`FrameExpectations::with_run_ink`].
+    pub fn run_ink(&self, node_id: &str) -> Option<(u32, u32)> {
+        self.run_inks.get(node_id).copied()
     }
 
     pub fn color_hash_baseline(&self, node_id: &str) -> Option<&str> {
         self.color_hash_baselines.get(node_id).map(String::as_str)
     }
-}
-
-/// A generous, documented heuristic for how many ink pixels (parts-per-million of `bounds`'
-/// area) a rendered run of `glyph_count` glyphs should occupy — wide enough to span condensed and
-/// bold fonts, punctuation-heavy and dense text, without false-failing on any real rendered
-/// glyph set, while still catching a blank region (too little ink) or garbled/overflowing text
-/// (way too much ink).
-///
-/// Model: each glyph is assumed to occupy a roughly square cell whose side is half of `bounds`'
-/// height (a typical glyph aspect ratio), and to paint somewhere between 5% (a sparse glyph like
-/// `.` or a narrow `l`, averaged in with spaces) and 70% (a dense, bold glyph like `M` or `@`) of
-/// that cell with ink. `(0, 0)` when there is no area or no glyphs to check.
-pub fn coverage_band_for_glyphs(glyph_count: u32, bounds: Rect) -> (u32, u32) {
-    coverage_band_for_lines(glyph_count, 1, bounds)
-}
-
-/// [`coverage_band_for_glyphs`] for a run of `lines` lines: they share the height, so the cell
-/// side is half of one line's share of it.
-pub fn coverage_band_for_lines(glyph_count: u32, lines: u32, bounds: Rect) -> (u32, u32) {
-    let area = u64::from(bounds.width) * u64::from(bounds.height);
-    if area == 0 || glyph_count == 0 {
-        return (0, 0);
-    }
-
-    let cell_side = (u64::from(bounds.height) / u64::from(lines.max(1)) / 2).max(1);
-    let glyph_cell_area = cell_side * cell_side;
-    let min_ink = glyph_cell_area * u64::from(glyph_count) * 5 / 100;
-    let max_ink = glyph_cell_area * u64::from(glyph_count) * 70 / 100;
-
-    let min_ppm = ((min_ink.saturating_mul(1_000_000)) / area).min(1_000_000) as u32;
-    let max_ppm = ((max_ink.saturating_mul(1_000_000)) / area).min(1_000_000) as u32;
-    (min_ppm, max_ppm.max(min_ppm))
 }
 
 /// `sha256(RGBA8 bytes of the rect `bounds`, row-major, top-to-bottom, tightly packed)` per
@@ -386,7 +345,7 @@ pub fn color_hash(frame: FramePixels, bounds: Rect) -> String {
 /// Runs every applicable check from ADR-016 §2 against `frame`: `ChromeColor` and
 /// `InkContainment` for every node (the latter skipped for `Panel`, which is an underlay by
 /// definition and exempt from the ADR-014 overlap rule), `TextPresence` for every node
-/// `expectations` declares a glyph count for, and `GoldenBounds`/`ColorHash` for every golden
+/// `expectations` declares a run ink for, and `GoldenBounds`/`ColorHash` for every golden
 /// reference entry that declares the corresponding `CvCheckKind`.
 ///
 /// For a node with a supplied ground, and only on the kinds ADR-026 lists: `ExtentEquality` beside
@@ -432,11 +391,11 @@ pub fn verify_frame(
             results.push(painted::region_painted_check(node, &frame, ground, requirement_id.clone()));
         }
 
-        if let Some(glyph_count) = expectations.glyph_count(node.id) {
+        if let Some(run_ink) = expectations.run_ink(node.id) {
             results.push(checks::text_presence_check(
                 node,
                 screen.nodes,
-                glyph_count,
+                run_ink,
                 &frame,
                 expectations,
                 requirement_id.clone(),

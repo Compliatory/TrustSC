@@ -97,5 +97,6 @@ maxWidths = [440]     # one line width in pixels per key, 1..=32767
 - **Verification**: the ink coverage band of `text_presence` assumed one line filling the box. It
   now divides the height by the number of lines. One-line text is banded as before. The changed
   arithmetic is `trustsc.local/glyph-area-coverage` version 2
-  ([ADR-026](ADR-026-locally-versioned-observation-profiles.md), amendment for #72).
+  ([ADR-026](ADR-026-locally-versioned-observation-profiles.md), amendment for #72). Since #190
+  (version 3) the band no longer uses the box height or a line count: it counts the baked run's ink.
 

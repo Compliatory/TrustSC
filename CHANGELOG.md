@@ -9,6 +9,14 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- `text_presence` is observation profile `trustsc.local/glyph-area-coverage` version 3: the accepted
+  ink is what the locale's baked run paints, no longer a figure derived from the box height, so
+  correct text in a box much taller than the font passes (#190). The band is narrower than before,
+  but only the amount of ink is compared, not its position or shape; text differing very little from
+  its background (below about 34/255 on every channel) can now fail. API: `FrameExpectations::with_run_ink`
+  replaces `with_glyph_count` and `with_line_count`; `coverage_band_for_glyphs` and
+  `coverage_band_for_lines` are removed. The committed verification files are re-baked; earlier
+  results keep their meaning.
 - `golden_bounds` is observation profile `trustsc.local/ink-in-bounds` version 2: outside the golden
   rectangle it no longer counts pixels inside another node that is not a `Panel`, so an abutting
   control's ink no longer fails a correct one (#189). It consequently no longer sees an overflow or a

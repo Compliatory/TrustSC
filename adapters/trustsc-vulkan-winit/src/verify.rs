@@ -342,18 +342,19 @@ pub(crate) fn run_verify(
         let frame_inputs_template = FrameInputs::from_bindings(&bindings)?;
 
         // Static text nodes only (Label/Button/CriticalButton): dynamic content (Clock,
-        // NumericDisplay, StatusIndicator, TextInput) has no compile-time-known glyph count, so
+        // NumericDisplay, StatusIndicator, TextInput) has no compile-time-known run, so
         // TextPresence is skipped for them here — GoldenBounds/ChromeColor/InkContainment still
         // fully cover their geometry and color.
-        let mut glyph_counts: Vec<(&'static str, u32, u32)> = Vec::new();
+        // The ink is counted from the approved package's run, not from the draw commands, so a
+        // command the layout dropped is missed ink rather than a smaller expectation.
+        let mut run_inks = Vec::new();
         for node in screen.nodes {
             if node.kind.text_key().is_some() {
                 if let Some(run) = layout.find_run(node.id) {
                     let compiled = standard_package.find_run(&run.run_id).ok_or_else(|| {
                         format!("run {} is not in the text package", run.run_id)
                     })?;
-                    let lines = standard_package.measure_run(compiled)?.lines;
-                    glyph_counts.push((node.id, run.commands.len() as u32, lines));
+                    run_inks.push((node.id, standard_package.run_ink(compiled)?));
                 }
             }
         }
@@ -388,10 +389,8 @@ pub(crate) fn run_verify(
         let baseline_already_existed = baseline_path.exists();
 
         let mut expectations = FrameExpectations::new(clear_color_bytes());
-        for (node_id, count, lines) in &glyph_counts {
-            expectations = expectations
-                .with_glyph_count(*node_id, *count)
-                .with_line_count(*node_id, *lines);
+        for (node_id, ink) in &run_inks {
+            expectations = expectations.with_run_ink(*node_id, ink.visible, ink.painted);
         }
         for (node_id, hex) in &baselines {
             expectations = expectations.with_color_hash_baseline(node_id.clone(), hex.clone());

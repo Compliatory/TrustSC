@@ -8,8 +8,8 @@ use trustsc_ui::{resolve_color_token,
 
 use crate::checks::{chrome_color_check, color_hash_check, golden_bounds_check, ink_containment_check, text_presence_check};
 use crate::{
-    CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, color_hash, coverage_band_for_glyphs,
-    coverage_band_for_lines, verify_frame,
+    CheckOutcome, CheckPayload, CheckResult, FrameExpectations, FramePixels, color_hash,
+    verify_frame,
 };
 
 /// A synthetic RGBA8 frame builder: fills a background, then lets tests stamp solid rects on top
@@ -369,96 +369,94 @@ fn golden_bounds_does_not_see_a_spill_into_an_abutting_node() {
 
 const TEXT_BOUNDS: Rect = Rect { x: 0, y: 0, width: 100, height: 20 };
 
-#[test]
-fn text_presence_passes_within_the_expected_coverage_band() {
-    let mut builder = FrameBuilder::new(100, 20, [255, 255, 255, 255]);
-    // 5x10 = 50 ink pixels inside a 2000px area -> 25,000 ppm, inside the band for 5 glyphs.
-    builder.fill_rect(Rect { x: 10, y: 5, width: 5, height: 10 }, [0, 0, 0, 255]);
-    let node = CompiledNode {
-        id: "clock",
-        bounds: TEXT_BOUNDS,
+fn label_node(bounds: Rect) -> CompiledNode {
+    CompiledNode {
+        id: "caption",
+        bounds,
         kind: CompiledNodeKind::Label(LabelSpec {
-            text_key: "STR-CLOCK",
+            text_key: "STR-CAPTION",
             color_token: "Theme.Colors.Title",
         }),
-    };
-    let expectations = FrameExpectations::new([255, 255, 255, 255]);
+    }
+}
 
-    let (min_ppm, max_ppm) = coverage_band_for_glyphs(5, TEXT_BOUNDS);
-    let result = text_presence_check(&node, std::slice::from_ref(&node), 5, &builder.frame(), &expectations, None);
-    assert_eq!(result.outcome, CheckOutcome::Pass);
-    match result.payload {
+/// A run covering 120 pixels, 80 of them visibly, drawn as `ink` black pixels in `bounds`.
+fn presence(bounds: Rect, ink: u32) -> CheckResult {
+    let mut builder = FrameBuilder::new(400, 100, [255, 255, 255, 255]);
+    for index in 0..ink {
+        let x = bounds.x + (index % 20) as i32;
+        let y = bounds.y + (index / 20) as i32;
+        builder.fill_rect(Rect { x, y, width: 1, height: 1 }, [0, 0, 0, 255]);
+    }
+    let node = label_node(bounds);
+    let expectations = FrameExpectations::new([255, 255, 255, 255]);
+    text_presence_check(&node, std::slice::from_ref(&node), (80, 120), &builder.frame(), &expectations, None)
+}
+
+const TALL_BOUNDS: Rect = Rect { x: 0, y: 0, width: 338, height: 72 };
+
+#[test]
+fn text_presence_passes_correct_ink_whatever_the_box() {
+    for bounds in [TEXT_BOUNDS, TALL_BOUNDS] {
+        for ink in [80, 100, 120] {
+            assert_eq!(presence(bounds, ink).outcome, CheckOutcome::Pass, "{bounds:?} {ink}");
+        }
+    }
+}
+
+#[test]
+fn text_presence_fails_missing_or_wrong_density_ink() {
+    // Nothing, half the run, one pixel short, one pixel over, a run twice as dense.
+    for bounds in [TEXT_BOUNDS, TALL_BOUNDS] {
+        for ink in [0, 40, 79, 121, 200] {
+            assert_eq!(presence(bounds, ink).outcome, CheckOutcome::Fail, "{bounds:?} {ink}");
+        }
+    }
+}
+
+#[test]
+fn text_presence_reports_the_band_per_node_area() {
+    let bounds = Rect { x: 0, y: 0, width: 100, height: 20 };
+    match presence(bounds, 100).payload {
         CheckPayload::TextPresence {
             coverage_ppm,
             expected_min_ppm,
             expected_max_ppm,
-        } => {
-            assert_eq!(coverage_ppm, 25_000);
-            assert_eq!(expected_min_ppm, min_ppm);
-            assert_eq!(expected_max_ppm, max_ppm);
-        }
+        } => assert_eq!((coverage_ppm, expected_min_ppm, expected_max_ppm), (50_000, 40_000, 60_000)),
         other => panic!("expected TextPresence payload, got {other:?}"),
     }
 }
 
+/// A box of solid ink where glyphs belong (a replacement block per glyph, or a filled face).
 #[test]
-fn text_presence_fails_on_a_blank_region() {
-    let builder = FrameBuilder::new(100, 20, [255, 255, 255, 255]);
-    let node = CompiledNode {
-        id: "clock",
-        bounds: TEXT_BOUNDS,
-        kind: CompiledNodeKind::Label(LabelSpec {
-            text_key: "STR-CLOCK",
-            color_token: "Theme.Colors.Title",
-        }),
-    };
-    let expectations = FrameExpectations::new([255, 255, 255, 255]);
-
-    let result = text_presence_check(&node, std::slice::from_ref(&node), 5, &builder.frame(), &expectations, None);
-    assert_eq!(result.outcome, CheckOutcome::Fail);
-    match result.payload {
-        CheckPayload::TextPresence { coverage_ppm, .. } => assert_eq!(coverage_ppm, 0),
-        other => panic!("expected TextPresence payload, got {other:?}"),
-    }
-}
-
-#[test]
-fn text_presence_fails_on_over_coverage() {
+fn text_presence_fails_solid_blocks() {
     let mut builder = FrameBuilder::new(100, 20, [255, 255, 255, 255]);
-    builder.fill_rect(TEXT_BOUNDS, [0, 0, 0, 255]);
-    let node = CompiledNode {
-        id: "clock",
-        bounds: TEXT_BOUNDS,
-        kind: CompiledNodeKind::Label(LabelSpec {
-            text_key: "STR-CLOCK",
-            color_token: "Theme.Colors.Title",
-        }),
-    };
-    let expectations = FrameExpectations::new([255, 255, 255, 255]);
-
-    let result = text_presence_check(&node, std::slice::from_ref(&node), 5, &builder.frame(), &expectations, None);
-    assert_eq!(result.outcome, CheckOutcome::Fail);
-    match result.payload {
-        CheckPayload::TextPresence { coverage_ppm, .. } => assert_eq!(coverage_ppm, 1_000_000),
-        other => panic!("expected TextPresence payload, got {other:?}"),
+    for glyph in 0..5 {
+        builder.fill_rect(Rect { x: glyph * 10, y: 4, width: 8, height: 12 }, [0, 0, 0, 255]);
     }
+    let node = label_node(TEXT_BOUNDS);
+    let expectations = FrameExpectations::new([255, 255, 255, 255]);
+    let result = text_presence_check(&node, std::slice::from_ref(&node), (150, 240), &builder.frame(), &expectations, None);
+    assert_eq!(result.outcome, CheckOutcome::Fail);
+}
+
+/// The stated blind spot: only the number of ink pixels is compared.
+#[test]
+fn text_presence_does_not_see_where_the_ink_is_or_its_shape() {
+    // A solid 20 by 5 bar passes for a run of this ink count.
+    assert_eq!(presence(TEXT_BOUNDS, 100).outcome, CheckOutcome::Pass);
 }
 
 #[test]
-fn coverage_band_for_glyphs_is_zero_width_with_no_glyphs_or_area() {
-    assert_eq!(coverage_band_for_glyphs(0, TEXT_BOUNDS), (0, 0));
-    assert_eq!(coverage_band_for_glyphs(5, Rect { x: 0, y: 0, width: 0, height: 20 }), (0, 0));
-}
-
-#[test]
-fn a_run_of_several_lines_is_banded_by_the_height_of_one() {
-    let two_lines = Rect { x: 0, y: 0, width: 200, height: 40 };
-    let one_line = Rect { height: 20, ..two_lines };
-    // Half the cell side, a quarter of the cell, over twice the area of one line.
-    assert_eq!(coverage_band_for_lines(10, 1, one_line), coverage_band_for_glyphs(10, one_line));
-    let (min, max) = coverage_band_for_lines(10, 2, two_lines);
-    let (line_min, line_max) = coverage_band_for_glyphs(10, one_line);
-    assert_eq!((min, max), (line_min / 2, line_max / 2));
+fn text_presence_never_passes_a_blank_node() {
+    let builder = FrameBuilder::new(100, 20, [255, 255, 255, 255]);
+    let node = label_node(TEXT_BOUNDS);
+    let expectations = FrameExpectations::new([255, 255, 255, 255]);
+    // A run of faint coverage only, and a run painting nothing at all.
+    for ink in [(0, 12), (0, 0)] {
+        let result = text_presence_check(&node, std::slice::from_ref(&node), ink, &builder.frame(), &expectations, None);
+        assert_eq!(result.outcome, CheckOutcome::Fail, "{ink:?}");
+    }
 }
 
 // ---- InkContainment ---------------------------------------------------------------------------
@@ -734,7 +732,7 @@ fn golden_bounds_and_text_presence_use_the_panel_fill_as_local_background() {
         other => panic!("expected GoldenBounds payload, got {other:?}"),
     }
 
-    let presence_result = text_presence_check(&label, &nodes, 1, &builder.frame(), &expectations, None);
+    let presence_result = text_presence_check(&label, &nodes, (1, 100_000), &builder.frame(), &expectations, None);
     match presence_result.payload {
         CheckPayload::TextPresence { coverage_ppm, .. } => assert!(coverage_ppm > 0 && coverage_ppm < 1_000_000),
         other => panic!("expected TextPresence payload, got {other:?}"),
