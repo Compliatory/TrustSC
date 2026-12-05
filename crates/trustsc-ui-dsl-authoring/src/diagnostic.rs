@@ -240,10 +240,11 @@ pub mod local_code {
         OUTPUT_UNWRITABLE = "TRUSTSC-X007",
             "The generated module cannot be written.",
             "Check that the output directory exists or can be created and is writable.";
-        /// A later node covers, even partially, a node that has a golden reference.
+        /// A later node covers, even partially, a node that has a golden reference or a
+        /// `CriticalButton`.
         VERIFIED_NODE_COVERED = "TRUSTSC-X008",
-            "A later node covers a node that has a golden reference.",
-            "Move or resize the later node so that it does not touch the verified one.";
+            "A later node covers a CriticalButton or a node that has a golden reference.",
+            "Move or resize the later node so that it does not touch the protected one.";
     }
 }
 

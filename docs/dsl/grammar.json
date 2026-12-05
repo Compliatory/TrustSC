@@ -852,9 +852,9 @@
     },
     {
       "code": "TRUSTSC-X008",
-      "fixHint": "Move or resize the later node so that it does not touch the verified one.",
+      "fixHint": "Move or resize the later node so that it does not touch the protected one.",
       "severity": "error",
-      "summary": "A later node covers a node that has a golden reference."
+      "summary": "A later node covers a CriticalButton or a node that has a golden reference."
     }
   ],
   "fieldDomains": [

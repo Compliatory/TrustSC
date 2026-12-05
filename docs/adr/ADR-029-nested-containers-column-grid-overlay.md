@@ -306,7 +306,7 @@ z-order fields, and run-time visibility of an `Overlay` child.
 
 This record stays Proposed.
 
-### Every `CriticalButton` is to be protected from covering
+### Every `CriticalButton` is protected from covering
 
 §8 protects only nodes with a golden reference. A `CriticalButton` that is neither annotated nor
 positioned can therefore be covered, for example by an `Image` declared after it in an `Overlay`: the
@@ -314,9 +314,21 @@ screen compiles with no diagnostic, the press resolves to the cover, and a `Trig
 never requested.
 
 **Decided:** §8's rule (`TRUSTSC-X008`: no later node overlaps it, even partially) is extended to
-**every `CriticalButton`**, annotated or not. **Not implemented by this change:** it is delivered by
-[#196](https://github.com/Compliatory/TrustSC/issues/196). Until then the cover described above
-still compiles.
+**every `CriticalButton`**, annotated or not. Not implemented by the change that recorded the
+decision.
+
+Delivered (2026-12-05, [#196](https://github.com/Compliatory/TrustSC/issues/196)): the compiler
+refuses the cover described above. The rule is the one of §8, applied to one more set of nodes: for
+any `CriticalButton` and any later node in node order (§7) sharing a pixel with it, the screen does
+not compile, whatever the later node is and wherever it is declared (an `Overlay` branch, a nested
+container, a background). A cover that §7 already refuses keeps its `MEDUI-E051`. A node *earlier*
+than the button is painted under it by the layers of §7 and stays legal, as do abutting rectangles.
+A container's annotated background may still lie under its own content, and exempts nothing that
+covers a button inside it. This refuses screens that earlier compiled, whether or not the covering
+pixels would be transparent.
+
+The rule does not extend to `Button`, `TextInput` or other nodes without a golden reference, and it
+is a rule of the compiler: a hand-built screen package is not checked for it.
 
 ### The known limit of §8 is wider than stated
 

@@ -15,7 +15,7 @@ that owns the work, because it carries the reasoning and this file carries the o
   ADR-025, 026, 027 and 029 are amended and stay Proposed. The halt policy is an integrator
   obligation, recorded in the SDD and the risk file. Keyboard operation of buttons is required, and
   nothing may depend on a keyboard being present (not implemented, #197). `TRUSTSC-X008` is to cover every
-  `CriticalButton` (#196, not yet implemented). Component inventory gaps now name open issues
+  `CriticalButton` (#196, delivered below). Component inventory gaps now name open issues
   (#197 to #204).
 - [Review sheets](docs/verification/locale-review/README.md) for a native-reader review of the
   `vi-VN` and `ru-RU` strings, with a test that fails when a sheet and its sources differ (#184).
@@ -31,6 +31,11 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed (source-breaking)
 
+- **Screens that compiled before can now be refused:** `TRUSTSC-X008` covers every `CriticalButton`,
+  annotated or not, so no later node may cover one, even partially, for example a later `Overlay`
+  branch or background (#196, ADR-029). Before, such a cover compiled without a diagnostic and took
+  the presses, so a `TriggerHalt` control could never be requested. To migrate, move or resize the
+  later node, or declare it before the button.
 - **`Classifier1D::new` takes the approval:** `new(&package, approved)`. There is no unpinned
   constructor.
 - **`StaticClassifier1D::new` takes the approval:** `new(validated, approved, exp)`.

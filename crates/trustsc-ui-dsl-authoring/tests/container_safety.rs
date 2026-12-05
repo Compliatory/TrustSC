@@ -1,5 +1,5 @@
 //! Safety annotations on containers (ADR-029 §6) and the rule that a node with a golden reference
-//! is not covered (§8, `TRUSTSC-X008`). `medui_container_golden` is the scenario of MduX's
+//! and a `CriticalButton` are not covered (§8, `TRUSTSC-X008`). `medui_container_golden` is the scenario of MduX's
 //! `tests/medui/ContainerLayoutTests.cpp` at `83eab2d9e6e5626419f651c582b08140284b519b`.
 
 use trustsc_ui_dsl_authoring::{
@@ -24,6 +24,18 @@ fn label(id: &str, extra: &str) -> String {
         "id: {id}; width: 20px; height: 20px; {extra}; text: t(\"STR-A\"); color: Theme.Colors.Title"
     );
     block("Label", &fields, &[])
+}
+
+fn halt(extra: &str) -> String {
+    let fields = format!(
+        "id: halt; requirement: \"REQ-2\"; width: 20px; height: 20px; {extra}; label: t(\"STR-A\"); color: Theme.Colors.Fault; on_press: TriggerHalt"
+    );
+    block("CriticalButton", &fields, &[])
+}
+
+fn image(extra: &str) -> String {
+    let fields = format!("id: veil; width: 20px; height: 20px; {extra}; source: img(\"LOGO\")");
+    block("Image", &fields, &[])
 }
 
 fn annotated(item: String) -> String {
@@ -186,6 +198,60 @@ fn an_annotated_background_is_covered_by_its_own_content_only() {
         diagnostics.iter().all(|d| d.message.contains("nested-background")),
         "{diagnostics:?}"
     );
+}
+
+#[test]
+fn no_later_node_covers_a_critical_button() {
+    let full = "id: veil; width: Fill; height: Fill; background: Theme.Colors.Title";
+    // Neither annotated nor positioned: the screen of #196, covered completely.
+    let diagnostics = covered(&[stack(&[halt(""), image("")])]);
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].message, "component veil is painted over CriticalButton halt");
+    assert!(diagnostics[0].line.is_some());
+    // Partially, down to one pixel.
+    covered(&[stack(&[halt(""), image("position: 19px, 19px")])]);
+    // By content of any kind, another critical button included, and by a background.
+    covered(&[stack(&[halt(""), label("text", "")])]);
+    covered(&[stack(&[halt(""), halt("").replace("id: halt", "id: other")])]);
+    covered(&[stack(&[halt(""), block("Column", full, &[])])]);
+    // From containers nested at other depths, and with the button itself nested.
+    covered(&[stack(&[
+        block("Column", "id: low; width: Fill; height: Fill", &[halt("")]),
+        block("Column", "id: high; width: Fill; height: Fill", &[image("")]),
+    ])]);
+    covered(&[stack(&[
+        block("Row", "id: low; height: 30px", &[halt("")]),
+        image(""),
+    ])]);
+    covered(&[stack(&[
+        block("Grid", "id: low; width: Fill; height: Fill; columns: 2", &[halt("")]),
+        block("Column", "id: high; width: Fill; height: Fill", &[stack(&[image("")])
+            .replace("id: ov", "id: deeper")]),
+    ])]);
+    // The annotated background exempts its own content, not what covers a button inside it.
+    covered(&[annotated(bar(FIELDS, &[stack(&[halt(""), image("")])]))]);
+    // An annotated button is refused as before, once.
+    assert_eq!(covered(&[stack(&[annotated(halt("")), image("")])]).len(), 1);
+    // A positioned node over a button, outside any Overlay, is already an overlap.
+    for body in [
+        vec![halt(""), image("position: 10px, 10px")],
+        vec![image("position: 10px, 10px"), halt("")],
+    ] {
+        let outcome = resolve_layout(&parsed(&body), Some((100, 100)));
+        assert!(outcome.screen.is_none());
+        assert_eq!(codes(&outcome.diagnostics), [code::LAYOUT_OVERFLOW]);
+    }
+    // Legal: abutting, content under the button, and the button over its panels.
+    compiled(&[stack(&[halt(""), image("position: 20px, 0px")])]);
+    compiled(&[stack(&[halt(""), image("position: 0px, 20px")])]);
+    compiled(&[stack(&[image(""), halt("")])]);
+    compiled(&[stack(&[block("Column", full, &[]), halt("")])]);
+    compiled(&[annotated(bar(FIELDS, &[halt("")]))]);
+    // A top-level Row's background is listed first, so it lies under a button declared before it.
+    let row = block("Row", "id: row; height: 30px; background: Theme.Colors.Title", &[])
+        .replace("}\n", &format!("{}}}\n", label("in-row", "")));
+    let screen = compiled(&[halt("position: 30px, 0px"), row]);
+    assert_eq!(screen.nodes[0].id, "row-background");
 }
 
 #[test]

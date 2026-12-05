@@ -113,13 +113,15 @@ control is [ADR-029](../../../docs/adr/ADR-029-nested-containers-column-grid-ove
 reference, even partially; it also refuses an annotation it could not carry out (an annotated
 container without a background, an annotation no component follows). Verification:
 `crates/trustsc-ui-dsl-authoring/tests/container_safety.rs`.
-Residual: only nodes with a golden reference (annotated or positioned) are protected. Other content
-may be covered inside an `Overlay`, including content inside an annotated container, whose own
-content is exempt from the rule. **A `CriticalButton` that is neither annotated nor positioned is
-not yet protected**: a halt control can be hidden and made inoperable with no diagnostic. ADR-029
-(amendment of 2026-12-05) extends the rule to every `CriticalButton`;
-[#196](https://github.com/Compliatory/TrustSC/issues/196) is to implement it. The check is geometric and does not speak of run-time content that
-leaves its rectangle. Where a node has content under or over it, pixel checks are reported
+The compiler likewise refuses any later node over a `CriticalButton`, annotated or not (ADR-029,
+amendment of 2026-12-05, #196), so that no later node of a compiled screen can hide a halt control
+or take its presses.
+Residual: only `CriticalButton`s and nodes with a golden reference (annotated or positioned) are
+protected. Other content, `Button` and `TextInput` controls included, may be covered inside an
+`Overlay`, including content inside an annotated container, whose own content is exempt from the
+rule. A screen package built by hand, not by the compiler, is not checked. The check is geometric,
+on the compiled rectangles, and does not speak of run-time content that leaves its rectangle. Where
+a node has content under or over it, pixel checks are reported
 `not_claimed`, and an annotated container background with content has no rendered proof of its
 extent. See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
