@@ -12,7 +12,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use trustsc_ui_dsl_authoring::{
     CompileOptions, CompiledScreenSpec, Diagnostic, ImagePackages, ScreenDefinition,
-    TextPackages, ContainerKind, ScreenItem, code, compile_screen_definition, enumerate_images, enumerate_numeric_templates,
+    TextPackages, ContainerKind, NodeKind, ScreenItem, code, compile_screen_definition, enumerate_images, enumerate_numeric_templates,
     enumerate_text_keys, parse_medui_bytes, parse_medui_source, serialize_screen, widget_catalog,
 };
 
@@ -125,9 +125,9 @@ fn compile_screen_with_defaults(state: &AppState, screen: ScreenDefinition) -> C
 
 /// The container rectangles of a screen that compiled to `spec`: solved again with a background on
 /// every container, which changes no rectangle. Positioned leaves and annotations are left out of
-/// that second compile, for they place no container and an added background covering one of them
-/// would be refused. Should it still be refused, only the containers that have a background are
-/// listed.
+/// that second compile, and a `CriticalButton` is compiled as a `Button`, for none of them places a
+/// container and an added background covering one of them would be refused. Should it still be
+/// refused, only the containers that have a background are listed.
 fn solved_containers(
     state: &AppState,
     screen: ScreenDefinition,
@@ -144,6 +144,22 @@ fn solved_containers(
             }
         })
     }
+    fn uncritical(kind: &mut NodeKind) {
+        if let NodeKind::CriticalButton {
+            label_text_key,
+            color_token,
+            requirement_id,
+            ..
+        } = kind
+        {
+            *kind = NodeKind::Button {
+                label_text_key: std::mem::take(label_text_key),
+                color_token: std::mem::take(color_token),
+                source: "studio-probe".to_string(),
+                requirement_id: Some(std::mem::take(requirement_id)),
+            };
+        }
+    }
     // Temporary ids, under a prefix no authored id starts with: a leaf may already be called
     // `<container id>-background`.
     let mut prefix = "studio-probe".to_string();
@@ -154,7 +170,10 @@ fn solved_containers(
     fn fill(items: &mut [ScreenItem], next: &mut usize, id: &dyn Fn(usize, &str) -> String) {
         for item in items {
             match item {
-                ScreenItem::Component(node) => node.safety_critical = None,
+                ScreenItem::Component(node) => {
+                    node.safety_critical = None;
+                    uncritical(&mut node.kind);
+                }
                 ScreenItem::Container(container) => {
                     container.safety_critical = None;
                     container.id = id(*next, &container.id);
@@ -1169,6 +1188,44 @@ mod tests {
         let body = post_compile(json!({ "source": source })).await;
         assert_eq!(body["ok"], json!(true), "{body}");
         assert_eq!(body["compiled"]["containers"][0]["id"], json!("bare"), "{body}");
+    }
+
+    /// An added background in a later `Overlay` branch would cover the `CriticalButton`.
+    #[tokio::test]
+    async fn containers_are_listed_when_a_critical_button_lies_under_one() {
+        let source = "Screen S {
+    layout: Vertical { spacing: 0px; padding: 0px; }
+    surface: 400px, 200px;
+    Overlay {
+        id: stack;
+        width: Fill;
+        height: Fill;
+        CriticalButton {
+            id: halt;
+            requirement: \"REQ-1\";
+            width: 340px;
+            height: 80px;
+            label: t(\"STR-HELLO-WORLD\");
+            color: Theme.Colors.Fault;
+            on_press: TriggerHalt;
+        }
+        Column {
+            id: bare;
+            width: Fill;
+            height: Fill;
+        }
+    }
+}
+";
+        let body = post_compile(json!({ "source": source })).await;
+        assert_eq!(body["ok"], json!(true), "{body}");
+        let ids: Vec<&str> = body["compiled"]["containers"]
+            .as_array()
+            .expect("containers")
+            .iter()
+            .map(|container| container["id"].as_str().expect("id"))
+            .collect();
+        assert_eq!(ids, ["stack", "bare"], "{body}");
     }
 
     /// The `Row`'s only child is positioned, with a golden reference, under a later `Overlay` branch.

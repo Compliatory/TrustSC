@@ -28,6 +28,8 @@ Notes:
 - `requirement` is a TrustSC traceability extension used to keep the generated UI aligned with the existing governance path.
 - `label` must be `t("key")`.
 - `on_press` accepts the closed named values `NoOp` and `TriggerHalt`.
+- No later node may cover it, even partially, annotated or not (`TRUSTSC-X008`, a local extension,
+  ADR-029 §8): a later `Overlay` branch or background over it does not compile.
 - Both reach the application as `CriticalAction` with a trace; the toolkit executes neither, and a
   screen declaring `TriggerHalt` needs an input closure to start
   ([safety-monitor contract](safety-monitor-contract.md#critical-actions-the-toolkit-traces-the-host-executes)).
@@ -122,8 +124,8 @@ Notes common to the three:
 - `Start` and `End` are logical edges; today they are left and right
 - `@safety_critical` on one of them names its background panel, with `Bounds` only, and therefore
   needs `background`
-- a node with a golden reference may not be covered by a later node, even partially
-  (`TRUSTSC-X008`)
+- a node with a golden reference, and every `CriticalButton`, may not be covered by a later node,
+  even partially (`TRUSTSC-X008`)
 - `golden_bounds` counts a neighbour's ink within 8 px of a golden rectangle as the node's own:
   leave that clearance around a positioned or annotated node
 

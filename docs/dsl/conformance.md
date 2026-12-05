@@ -122,7 +122,7 @@ only `MEDUI-E` codes, so a finding carrying a local code does not validate again
 | `TRUSTSC-X005` | build surface empty or different from `surface:` |
 | `TRUSTSC-X006` | a required baked package cannot be loaded, is incomplete or is inconsistent |
 | `TRUSTSC-X007` | the generated module cannot be written |
-| `TRUSTSC-X008` | a later node covers, even partially, a node that has a golden reference ([ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md) §8) |
+| `TRUSTSC-X008` | a later node covers, even partially, a node that has a golden reference, or a `CriticalButton` ([ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md) §8) |
 
 ## Local dictionary extensions
 

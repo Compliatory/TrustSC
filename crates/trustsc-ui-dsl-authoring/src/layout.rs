@@ -70,6 +70,17 @@ impl PlacedNode {
     fn is_verified(&self) -> bool {
         self.node.position.is_some() || self.node.safety_critical.is_some()
     }
+
+    /// Why no later node may cover this one (ADR-029 §8), if it may not be covered: it is an
+    /// operator's critical control, annotated or not, or it has a golden reference.
+    fn uncoverable(&self) -> Option<String> {
+        if matches!(self.node.kind, NodeKind::CriticalButton { .. }) {
+            Some(format!("CriticalButton {}", self.node.id))
+        } else {
+            self.is_verified()
+                .then(|| format!("component {}, which has a golden reference", self.node.id))
+        }
+    }
 }
 
 /// One `Overlay` (numbered in document order) and which of its children holds a node.
@@ -1033,8 +1044,8 @@ fn validate_unique_node_ids(screen: &ScreenDefinition, placement: &mut Placement
 /// What may overlap (ADR-029 §7): nodes in different child branches of one `Overlay`, and a panel
 /// under (earlier than) what it covers. A later synthetic background would hide the node, and a
 /// positioned node otherwise overlaps nothing (ADR-014). Over that, a node with a golden reference
-/// is covered by no later node (§8, `TRUSTSC-X008`), except an annotated background by what its own
-/// container holds.
+/// and every `CriticalButton` is covered, even partially, by no later node (§8, `TRUSTSC-X008`),
+/// except an annotated background by what its own container holds.
 fn validate_no_overlap(placement: &mut Placement) {
     let separated = |a: &PlacedNode, b: &PlacedNode| {
         a.branches.iter().any(|(overlay, branch)| {
@@ -1058,14 +1069,11 @@ fn validate_no_overlap(placement: &mut Placement) {
             let own_content = a
                 .background_of
                 .is_some_and(|container| b.enclosing.contains(&container));
-            if a.is_verified() && !own_content {
+            if let Some(covered) = a.uncoverable().filter(|_| !own_content) {
                 errors.push(coded_at(
                     b.anchor,
                     local_code::VERIFIED_NODE_COVERED,
-                    format!(
-                        "component {} is painted over component {}, which has a golden reference",
-                        b.node.id, a.node.id
-                    ),
+                    format!("component {} is painted over {covered}", b.node.id),
                 ));
             }
         }
