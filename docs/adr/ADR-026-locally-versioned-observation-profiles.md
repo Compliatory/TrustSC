@@ -544,6 +544,19 @@ identity and description of the predicates, **not their adequacy**.
 - The 4.5:1 contrast minimum stays provisional: whether to accept it as such or to obtain the domain
   review first is not decided.
 
+### Amendment for #188: no compiled screen owes `tint-composition`
+
+This record stays Proposed. No predicate, version, mapping or applicability rule changes.
+`TintComposition` applies to `Label` only and needs a golden reference asking for `ColorHash`, which
+only `@safety_critical` adds. A `Label` takes no `requirement`, so the compiler now refuses the
+annotation on it (`MEDUI-E070`, as the shared component model and MduX require). The check and its
+R03 mapping are therefore reachable only from a hand-built screen package, and the sentence of §7
+saying that `patient-id-caption` asks for `ColorHash` no longer holds. No committed screen yields a
+shared evidence envelope, and none of the rendered runs exercises `tint-composition`; its arithmetic
+keeps its synthetic-frame tests (`crates/trustsc-ui-verify/src/painted/tests.rs`). Restoring an
+obligation needs a new decision: another applicability or mapping (with a new version where this
+record requires one), or a change of the shared contract.
+
 ## Alternatives considered
 
 - **Record version 1 for one-line text and version 2 for the rest.** Rejected: the identity of an

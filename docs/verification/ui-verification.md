@@ -380,6 +380,12 @@ cargo run -p class_c_monitor -- --verify-ui=generated/verification --locales=all
     --medui-evidence-out=generated/verification/medui-evidence
 ```
 
+**No committed screen yields an envelope today.** The one mapped check needs a `Label` with a
+`ColorHash` golden reference, which no `.medui` source can declare since #188
+(`MEDUI-E070`): every compiled screen reports "no obligation of this screen maps to a shared rule"
+and writes nothing. What follows describes the derivation, which only a hand-built screen package
+reaches until another shared mapping exists.
+
 With `--verify-ui` only, this derives `<dir>/<screen>.medui-evidence.json`: the
 `{ obligations, rows }` document of the pinned MedUI `schemas/evidence.schema.json`.
 
@@ -419,10 +425,15 @@ Identity fields that are specific to this producer:
 | `capture`, `frame` | `base` or `<scenario-id>/<label>`; always `0`, one rendered frame per capture |
 | `configuration` | SHA-256 of `{"backend":…,"format":…,"producerVersion":…,"surface":[w,h]}` |
 
-The envelope names the device and the build commit: it is derived, never committed. CI uploads it in
-`ui-verification-evidence`, validates it against the schema, requires `artifact` to match the committed
-screen package and requires it to aggregate to `pass`
-(`derived_envelope` in `crates/trustsc-ui-verify/tests/shared_evidence_profile.rs`).
+The envelope names the device and the build commit: it is derived, never committed.
+
+CI no longer validates an envelope of a rendered run (since #188): it only requires that the
+`class_c_monitor` run writes none. The emitter is still validated against the pinned schema and
+aggregated on a hand-built screen with a synthetic frame
+(`an_envelope_of_a_hand_built_screen_satisfies_the_pinned_schema`), which is not rendered evidence.
+`derived_envelope`, in `crates/trustsc-ui-verify/tests/shared_evidence_profile.rs`, still checks a
+rendered envelope (schema, `artifact` equal to the committed screen package, aggregate `pass`) and
+must be called by CI again once a committed screen has a mappable obligation.
 
 ## Scenarios (ADR-016 §4)
 

@@ -135,12 +135,12 @@ jobs:
       - name: Verify Class C monitor UI (ADR-016, all locales, lavapipe)
         run: cargo run --locked -q -p class_c_monitor -- --verify-ui=generated/verification --locales=all --medui-evidence-out=generated/verification/medui-evidence
 
-      # The envelope is derived, uploaded with the verification evidence below and never committed.
-      - name: Validate and aggregate the derived MedUI evidence envelope
-        env:
-          MEDUI_CONFORMANCE_DIR: ${{ github.workspace }}/.medui-conformance
-          TRUSTSC_MEDUI_EVIDENCE: generated/verification/medui-evidence/NeuroSense500.medui-evidence.json
-        run: cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile derived_envelope -- --ignored --exact --nocapture
+      # No committed screen has an obligation that maps to a shared rule since #188, so the run
+      # above must derive no envelope. If this fails, one does again: restore the validation of it
+      # (`derived_envelope` in crates/trustsc-ui-verify/tests/shared_evidence_profile.rs, run with
+      # TRUSTSC_MEDUI_EVIDENCE and MEDUI_CONFORMANCE_DIR).
+      - name: No MedUI evidence envelope is derived (ADR-026)
+        run: test ! -e generated/verification/medui-evidence/NeuroSense500.medui-evidence.json
 
       # The committed manual is the lavapipe rendering: it is regenerated into a scratch tree and
       # byte-compared, so any drift in screen, approved text, prose or renderer fails the build.

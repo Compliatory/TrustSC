@@ -3,7 +3,7 @@
   "toolchain_id": "trustsc-screen-baker-0.8.0",
   "screen_id": "NeuroSense500",
   "source_path": "examples/class_c_monitor/neurosense.medui",
-  "source_sha256": "4ba23bec7b190b7b3bf7106d5680fa3d34d10d0d5ea40222525979d981bd6e7a",
+  "source_sha256": "e0ed1341d25033511c0079b75b888d3c1ae9cdc019348f49f825bfc4ff443c30",
   "recipe_sha256": "9d750b9eec6f56310069e552d30c5ea21f71a47cc372f466c54ebf88885e8e92",
   "input_packages": [
     {
@@ -23,5 +23,5 @@
       "sha256": "e0c907d06a6bfd8a1647705d94519f72556b1562fa9fd07d90db42ffef38c3e1"
     }
   ],
-  "package_sha256": "d4f99fa3d46fe45ff50df70825acae4edf33429d0aa8b297a5cef2882d69e3b4"
+  "package_sha256": "7088d2e6585c6d9109343418462db291abd5e689e37b52a6ae0a337c75b7c5f6"
 }

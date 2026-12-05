@@ -62,6 +62,8 @@ that screen or to a package it uses needs it regenerated with the second command
   locales** (ADR-010) — size components for the worst-case locale, not English.
 - **`@safety_critical`** nodes get golden-reference entries baked into the package and are
   checked by `--verify-ui` (ADR-011/016). Use it for any node whose misrendering is a hazard.
+  Only a node with a `requirement` can be annotated: on `Label`, `Clock`, `Image`, `SignalTrace`
+  and `VulkanViewport` it is refused (`MEDUI-E070`).
 - **Positioning**: `position:` is pixel-exact within the declared surface (ADR-014); container
   nodes (`Vertical`/`Horizontal`) handle flow layout. Theme colors come from the token set in
   `docs/dsl/component-dictionary.md` — no ad-hoc RGB in screens.

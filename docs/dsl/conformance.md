@@ -68,8 +68,10 @@ product function.
 What it does not cover: the `--verify-ui` envelope
 ([operator guide](../verification/ui-verification.md#shared-evidence-envelope---medui-evidence-out))
 is derived from the product checks and names the committed screen package as its `artifact`, but
-the EVIDENCE claim is about the aggregation function only and does not extend to the envelope. CI
-checks that it validates, names that package and aggregates.
+the EVIDENCE claim is about the aggregation function only and does not extend to the envelope.
+Since #188 no committed screen yields an envelope at all (see the operator guide), so CI no longer
+checks one from a rendered run; it checks the emitter on a hand-built screen. The claim and its
+vectors are unchanged.
 
 The adapter fails if the corpus is absent in CI, its revision differs from the manifest, either
 count differs, a rule listed in `profiles/registry.json` has no vector, or an outcome disagrees.

@@ -96,9 +96,9 @@ pub struct WidgetSchema {
     pub description: &'static str,
     /// Whether the pinned MedUI dictionary defines this component (ADR-025).
     pub contract: Contract,
-    /// Whether `@safety_critical(cv_check: [...])` may annotate this kind at all. `Image` is
-    /// still `true` here — it is `Bounds`-eligible, only `ColorHash` is rejected on it
-    /// (`compile_screen`'s Image arm), and this single flag does not model per-check rejection.
+    /// Whether `@safety_critical(cv_check: [...])` may annotate this kind at all: only a kind with
+    /// a `requirement` can be (`MEDUI-E070` otherwise). This single flag does not model per-check
+    /// rejection.
     pub safety_critical_eligible: bool,
     pub properties: &'static [PropSchema],
 }
@@ -364,28 +364,28 @@ static WIDGET_CATALOG: &[WidgetSchema] = &[
         kind_name: "VulkanViewport",
         description: "A reserved region for direct 3D/spectral imaging output.",
         contract: Contract::Pinned,
-        safety_critical_eligible: true,
+        safety_critical_eligible: false,
         properties: VULKAN_VIEWPORT_PROPS,
     },
     WidgetSchema {
         kind_name: "SignalTrace",
         description: "A scrolling 2D amplitude trace for a single-channel physiological signal (ADR-018).",
         contract: Contract::Pinned,
-        safety_critical_eligible: true,
+        safety_critical_eligible: false,
         properties: SIGNAL_TRACE_PROPS,
     },
     WidgetSchema {
         kind_name: "Label",
         description: "Static approved text with no interaction and no requirement.",
         contract: Contract::Pinned,
-        safety_critical_eligible: true,
+        safety_critical_eligible: false,
         properties: LABEL_PROPS,
     },
     WidgetSchema {
         kind_name: "Clock",
         description: "Wall-clock date/time fed by the platform adapter.",
         contract: Contract::Pinned,
-        safety_critical_eligible: true,
+        safety_critical_eligible: false,
         properties: CLOCK_PROPS,
     },
     WidgetSchema {
@@ -406,7 +406,7 @@ static WIDGET_CATALOG: &[WidgetSchema] = &[
         kind_name: "Image",
         description: "A governed raster image rendered at its baked intrinsic size only (ADR-014).",
         contract: Contract::Pinned,
-        safety_critical_eligible: true,
+        safety_critical_eligible: false,
         properties: IMAGE_PROPS,
     },
     WidgetSchema {

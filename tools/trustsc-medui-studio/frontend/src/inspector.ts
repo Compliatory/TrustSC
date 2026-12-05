@@ -137,7 +137,8 @@ export class Inspector {
 
     if (schema) {
       children.push(...this.kindPropFields(node, schema));
-      if (schema.safety_critical_eligible) {
+      // An existing annotation on an ineligible kind (a compile error) stays removable here.
+      if (schema.safety_critical_eligible || node.safety_critical !== null) {
         children.push(this.safetyCriticalField(node));
       }
     }

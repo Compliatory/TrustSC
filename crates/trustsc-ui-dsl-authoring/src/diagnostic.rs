@@ -195,10 +195,11 @@ pub mod code {
         POSITION_REQUIRES_FIXED_SIZE = "MEDUI-E054",
             "A positioned node has Fill for a dimension.",
             "Give the node pixel width and height, or remove position.";
-        /// `MEDUI-E070` — a safety-critical node whose `requirement` is optional carries none.
+        /// `MEDUI-E070` — an annotated node carries no `requirement`: an optional one is absent or
+        /// blank, or the component takes none.
         SAFETY_CRITICAL_WITHOUT_REQUIREMENT = "MEDUI-E070",
             "A safety-critical node has no requirement.",
-            "Add a requirement field or remove the @safety_critical annotation.";
+            "Add a requirement field, or remove @safety_critical, which a component without that field cannot carry.";
         /// `MEDUI-E071` — a CV check is not one the contract defines for this node.
         UNKNOWN_CV_CHECK = "MEDUI-E071",
             "A CV check is unknown or not available for the node.",

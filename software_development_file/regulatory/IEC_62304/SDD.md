@@ -34,6 +34,10 @@ architectural interfaces described in [`SAD.md`](SAD.md).
 - **Responsibility:** Vulkan/Vulkan SC UI policy — `UiSdkConfig`, `GraphicsProfile`,
   `MedicalUiRuntime`, deterministic `FrameStatistics`, and the `CompiledScreenPackage`/`CompiledNode`
   types consumed by generated MedUI DSL output.
+- **Annotation rule (host compiler):** `trustsc-ui-dsl-authoring` refuses `@safety_critical` on a
+  node without a requirement, including a component that takes none (`MEDUI-E070`, #188). A package
+  built by hand is not checked. Verification:
+  `crates/trustsc-ui-dsl-authoring/tests/container_safety.rs`.
 
 ### Unit: `trustsc-text-authoring` / `trustsc-text-runtime`
 - **Responsibility:** full Unicode/shaping/bidi handling entirely offline

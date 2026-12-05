@@ -125,6 +125,14 @@ a node has content under or over it, pixel checks are reported
 `not_claimed`, and an annotated container background with content has no rendered proof of its
 extent. See `ISO 14971:2019 §5.4 Identification of hazards and hazardous situations`.
 
+Since #188 every annotated node carries a requirement identifier: the compiler refuses
+`@safety_critical` on a `Label`, `Clock`, `Image`, `SignalTrace` or `VulkanViewport`
+(`MEDUI-E070`). Such content cannot be marked safety-critical and has no `ColorHash` or tint check;
+when positioned it keeps a `Bounds` reference, which places it under the cover rule above, and an
+unpositioned one is not protected. In the NeuroSense 500 example the patient identifier caption lost
+its tint and digest checks; its position, presence, containment and contrast checks remain. Whether
+static safety-relevant wording needs a rendered colour proof is for the manufacturer to decide.
+
 ### Hazardous situation: a requested halt is not carried out, or cannot be requested
 
 A halt that an operator needs is not executed, executed late or in part, or its failure goes
