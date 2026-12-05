@@ -798,7 +798,7 @@
     },
     {
       "code": "MEDUI-E070",
-      "fixHint": "Add a requirement field or remove the @safety_critical annotation.",
+      "fixHint": "Add a requirement field, or remove @safety_critical, which a component without that field cannot carry.",
       "severity": "error",
       "summary": "A safety-critical node has no requirement."
     },

@@ -107,9 +107,11 @@ fn validate_node(node: &NodeDefinition, errors: &mut Vec<Diagnostic>) {
         }
     }
 
-    // `@safety_critical` promotes an otherwise optional `requirement` to mandatory. Kinds whose
-    // `requirement` is always mandatory report `MEDUI-E012`; the parser guarantees that for source
-    // text, and this does for a directly built AST.
+    // `@safety_critical` promotes `requirement` to mandatory: an optional one that is absent or
+    // blank reports `MEDUI-E070`, and so does a kind that takes none, which therefore cannot be
+    // annotated (the reference does the same). Kinds whose `requirement` is always mandatory report
+    // `MEDUI-E012`; the parser guarantees that for source text, and this does for a directly built
+    // AST.
     let blank = |requirement: &str| requirement.trim().is_empty();
     match &node.kind {
         NodeKind::Button { requirement_id, .. } | NodeKind::TextInput { requirement_id, .. }
@@ -131,6 +133,29 @@ fn validate_node(node: &NodeDefinition, errors: &mut Vec<Diagnostic>) {
                 node.id
             ));
         }
-        _ => {}
+        NodeKind::Label { .. }
+        | NodeKind::Clock { .. }
+        | NodeKind::Image { .. }
+        | NodeKind::SignalTrace { .. }
+        | NodeKind::VulkanViewport { .. }
+            if node.safety_critical.is_some() =>
+        {
+            report(node.spans.annotation, code::SAFETY_CRITICAL_WITHOUT_REQUIREMENT, format!(
+                "component {} takes no requirement in the shared component model, so it cannot be @safety_critical; remove the annotation",
+                node.id
+            ));
+        }
+        NodeKind::Button { .. }
+        | NodeKind::TextInput { .. }
+        | NodeKind::CriticalButton { .. }
+        | NodeKind::NumericDisplay { .. }
+        | NodeKind::StatusIndicator { .. }
+        | NodeKind::Label { .. }
+        | NodeKind::Clock { .. }
+        | NodeKind::Image { .. }
+        | NodeKind::SignalTrace { .. }
+        | NodeKind::VulkanViewport { .. }
+        // A synthetic background: it is never authored, its container is checked instead.
+        | NodeKind::Panel { .. } => {}
     }
 }

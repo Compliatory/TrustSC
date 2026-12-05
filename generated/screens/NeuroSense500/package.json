@@ -252,8 +252,7 @@
       "textKey": "STR-NS-PATIENT-ID",
       "colorToken": "Theme.Colors.Title",
       "cvChecks": [
-        "Bounds",
-        "ColorHash"
+        "Bounds"
       ]
     },
     {

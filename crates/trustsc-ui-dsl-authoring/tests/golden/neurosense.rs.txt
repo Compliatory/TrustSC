@@ -1,5 +1,5 @@
 pub const GENERATED_PRIMARY_TEXT_NODE_ID: &str = "";
-pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "d4f99fa3d46fe45ff50df70825acae4edf33429d0aa8b297a5cef2882d69e3b4";
+pub const GENERATED_MEDUI_SCREEN_DIGEST: &str = "7088d2e6585c6d9109343418462db291abd5e689e37b52a6ae0a337c75b7c5f6";
 pub const GENERATED_MEDUI_SURFACE: (u32, u32) = (1920, 1080);
 pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc::CompiledScreenPackage {
     screen_id: "NeuroSense500",
@@ -107,7 +107,7 @@ pub const GENERATED_MEDUI_PACKAGE: ::trustsc::CompiledScreenPackage = ::trustsc:
             bounds: ::trustsc::Rect { x: 1392, y: 608, width: 200, height: 24 },
             text_key: Some("STR-NS-PATIENT-ID"),
             color_token: Some("Theme.Colors.Title"),
-            cv_checks: &[::trustsc::CvCheckKind::Bounds, ::trustsc::CvCheckKind::ColorHash],
+            cv_checks: &[::trustsc::CvCheckKind::Bounds],
         },
         ::trustsc::GoldenReferenceEntry {
             node_id: "patient-id-input",

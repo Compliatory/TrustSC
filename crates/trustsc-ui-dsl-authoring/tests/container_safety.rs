@@ -142,7 +142,11 @@ fn every_annotated_container_needs_a_requirement_at_any_depth() {
 
 #[test]
 fn a_cover_over_a_verified_node_is_x008() {
-    let safe = annotated(label("safe", ""));
+    let safe = annotated(block(
+        "Button",
+        "id: safe; requirement: \"REQ-3\"; width: 20px; height: 20px; label: t(\"STR-A\"); color: Theme.Colors.Title; source: \"SAFE\"",
+        &[],
+    ));
     let pinned = label("pin", "position: 0px, 0px");
     let plain = label("plain", "");
     // A later Overlay branch over an annotated or a positioned node, even partially.
@@ -278,5 +282,27 @@ fn an_annotation_is_never_dropped() {
         };
         assert_eq!(node.safety_critical.as_ref().unwrap().cv_checks.len(), 2);
         assert_eq!(parse_medui_source(&serialize_screen(&screen)).unwrap(), screen);
+    }
+}
+
+#[test]
+fn a_component_that_takes_no_requirement_cannot_be_annotated() {
+    let sized = "id: x; width: 20px; height: 20px";
+    for (kind, fields) in [
+        ("Label", "text: t(\"STR-A\"); color: Theme.Colors.Title"),
+        ("Clock", "format: DateTimeSeconds"),
+        ("Image", "source: img(\"LOGO\")"),
+        ("SignalTrace", "stream_source: \"S\"; color: Theme.Colors.Title"),
+        ("VulkanViewport", "stream_source: \"V\""),
+    ] {
+        let item = block(kind, &format!("{sized}; {fields}"), &[]);
+        assert_eq!(validate_safety(&parsed(std::slice::from_ref(&item))), [], "{kind}");
+        // Nested too, and reported at the annotation.
+        for body in [annotated(item.clone()), stack(&[annotated(item)])] {
+            let diagnostics = validate_safety(&parsed(&[body]));
+            assert_eq!(codes(&diagnostics), [code::SAFETY_CRITICAL_WITHOUT_REQUIREMENT], "{kind}");
+            assert!(diagnostics[0].message.contains("takes no requirement"), "{kind}");
+            assert_eq!(diagnostics[0].column, Some(1), "{kind}");
+        }
     }
 }

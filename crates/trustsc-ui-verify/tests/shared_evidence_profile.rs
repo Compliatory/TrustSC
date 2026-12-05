@@ -18,8 +18,16 @@ use std::{
 use trustsc_conformance_support::{
     Json, Manifest, assert_checkout_matches, conformance_root, registry_rules, repo_root, validate,
 };
+use trustsc_ui::{
+    CompiledNode, CompiledNodeKind, CompiledScreenPackage, CvCheckKind, GoldenReferenceEntry,
+    LabelSpec, LayoutKind, LayoutSpec, Rect, resolve_color_token,
+};
 use trustsc_ui_verify::evidence::{
     Aggregate, Asset, Identity, Producer, Row, RowOutcome, Versioned, aggregate_evidence,
+};
+use trustsc_ui_verify::{
+    FrameExpectations, FramePixels, Observation, PlannedCapture, RunIdentity, derive_evidence,
+    emit_evidence_json, verify_frame,
 };
 
 const PROFILE: &str = "MEDUI-PROFILE-EVIDENCE";
@@ -113,9 +121,93 @@ fn pinned_evidence_contract_documents() {
     eprintln!("MedUI evidence schema: {executed} document(s) at {}", manifest.commit);
 }
 
+/// No `.medui` source compiles to a mappable obligation since #188, so no rendered run writes an
+/// envelope. This keeps the emitter checked against the pinned schema: the screen is built by hand
+/// (a `Label` with a `ColorHash` golden reference, which the compiler refuses), the frame is
+/// synthetic and the identity values are placeholders. It is no rendered evidence.
+#[test]
+fn an_envelope_of_a_hand_built_screen_satisfies_the_pinned_schema() {
+    let manifest = read_manifest();
+    let Some(root) = pinned_root(&manifest) else {
+        return;
+    };
+    let schema = Json::read(&root.join("schemas").join("evidence.schema.json"));
+    let ground = [0, 0, 0, 255];
+    let tint = resolve_color_token("Theme.Colors.Title")
+        .expect("theme token")
+        .map(|channel| (channel * 255.0).round() as u8);
+
+    for (painted, outcome) in [(tint, Aggregate::Pass), (ground, Aggregate::Fail)] {
+        let mut rgba = ground.repeat(16);
+        rgba[..4].copy_from_slice(&painted);
+        let frame = FramePixels { width: 4, height: 4, rgba: &rgba };
+        let expectations = FrameExpectations::new(ground).with_ground("caption", ground);
+        let capture = PlannedCapture {
+            locale: "en-US".to_string(),
+            scenario: None,
+            capture: "base".to_string(),
+        };
+        let observations: Vec<Observation> = verify_frame(&HAND_BUILT, frame, &expectations)
+            .into_iter()
+            .map(|check| Observation {
+                capture: capture.clone(),
+                node: check.node_id,
+                check: check.kind.as_str().to_string(),
+                outcome: check.outcome,
+            })
+            .collect();
+        let run = RunIdentity {
+            contract: manifest.commit.clone(),
+            producer: Producer {
+                name: "trustsc-ui-verify".to_string(),
+                version: "0".to_string(),
+                source: "0".repeat(40),
+            },
+            artifact: "0".repeat(64),
+            assets: Vec::new(),
+            backend: "synthetic".to_string(),
+            configuration: "0".repeat(64),
+        };
+        let derived = derive_evidence(&HAND_BUILT, &run, &[capture], &observations)
+            .expect("derived envelope");
+        assert_eq!(derived.obligations.len(), 1);
+        assert_eq!(aggregate_evidence(&derived.obligations, &derived.rows), outcome);
+        let path = Path::new("hand-built envelope");
+        let document = Json::parse(&emit_evidence_json(&derived), path);
+        let problems = validate(&document, &schema);
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+}
+
+const CAPTION: Rect = Rect { x: 0, y: 0, width: 4, height: 4 };
+
+static HAND_BUILT: CompiledScreenPackage = CompiledScreenPackage {
+    screen_id: "HandBuilt",
+    layout: LayoutSpec { kind: LayoutKind::Vertical, spacing: 0, padding: 0 },
+    nodes: &[CompiledNode {
+        id: "caption",
+        bounds: CAPTION,
+        kind: CompiledNodeKind::Label(LabelSpec {
+            text_key: "STR",
+            color_token: "Theme.Colors.Title",
+        }),
+    }],
+    golden_references: &[GoldenReferenceEntry {
+        node_id: "caption",
+        bounds: CAPTION,
+        text_key: Some("STR"),
+        color_token: Some("Theme.Colors.Title"),
+        cv_checks: &[CvCheckKind::ColorHash],
+    }],
+    approved_text_packages: &[],
+    approved_font_packages: &[],
+    approved_image_packages: &[],
+};
+
 /// Judges an envelope `--verify-ui --medui-evidence-out` wrote, named by
-/// `TRUSTSC_MEDUI_EVIDENCE` (relative to the repository root). It needs a rendered run, so CI
-/// calls it by name after one.
+/// `TRUSTSC_MEDUI_EVIDENCE` (relative to the repository root). It needs a rendered run of a screen
+/// with a mappable obligation. No committed screen has one since #188, so CI does not call it:
+/// call it again there as soon as one does.
 #[test]
 #[ignore = "needs an envelope from a --verify-ui run"]
 fn derived_envelope() {

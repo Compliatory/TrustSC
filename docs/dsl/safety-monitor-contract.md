@@ -21,10 +21,14 @@ Per-kind semantics of the optional fields:
 | Kind | `text_key` | `color_token` |
 |---|---|---|
 | `CriticalButton` | its label key | its color token |
-| `Label` | its text key | its color token |
+| `Label` (positioned only) | its text key | its color token |
 | `NumericDisplay` | `None` (digits vary at runtime by design) | its color token |
-| `StatusIndicator`, `Clock`, `VulkanViewport`, `SignalTrace` | `None` | `None` |
-| `Image` | `None` (pixel content is baked evidence, not text) | `None` |
+| `StatusIndicator` | `None` | `None` |
+| `Clock`, `VulkanViewport`, `SignalTrace` (positioned only) | `None` | `None` |
+| `Image` (positioned only) | `None` (pixel content is baked evidence, not text) | `None` |
+
+"Positioned only" kinds take no `requirement`, so they cannot be annotated: their only reference is
+the automatic `Bounds` one below.
 
 Dynamic kinds pin their *bounds* (and color where meaningful): the reference tells the safety
 monitor **where** critical content must appear and in what tint — the varying content itself is
@@ -70,10 +74,15 @@ persisted, how quickly, and what an orderly stop is belong to the integrating ma
 
 ## Current runtime/governance expectation
 
-- `@safety_critical` promotes `requirement` to mandatory: an annotated `Button` or `TextInput`
-  without one fails to compile with `MEDUI-E070`. A kind that always requires it
-  (`CriticalButton`, `NumericDisplay`, `StatusIndicator`) reports `MEDUI-E012` instead. Kinds with
-  no `requirement` field are not affected
+- `@safety_critical` promotes `requirement` to mandatory, so every annotated node is traceable:
+  - an annotated `Button`, `TextInput`, `Column`, `Grid` or `Overlay` without one fails to compile
+    with `MEDUI-E070`
+  - `Label`, `Clock`, `Image`, `SignalTrace` and `VulkanViewport` take no `requirement`, so
+    annotating one fails with `MEDUI-E070` too (#188); to migrate, remove the annotation
+  - a kind that always requires it (`CriticalButton`, `NumericDisplay`, `StatusIndicator`) reports
+    `MEDUI-E012` instead
+- consequently no `.medui` source can ask for `ColorHash` on a `Label`, the one node kind the tint
+  check applies to: see ADR-026, amendment for #188
 - the generated golden reference is static build output
 - golden references now have a real automated consumer: `--verify-ui`
   ([operator guide](../verification/ui-verification.md), ADR-016) renders the compiled screen

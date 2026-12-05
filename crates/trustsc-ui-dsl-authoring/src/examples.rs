@@ -922,7 +922,6 @@ const EXAMPLES: &[DiagnosticExample] = &[
         id: stack;
         width: Fill;
         height: 120px;
-        @safety_critical(cv_check: [Bounds])
         Label {
             id: title;
             width: 340px;
@@ -948,7 +947,6 @@ const EXAMPLES: &[DiagnosticExample] = &[
         id: stack;
         width: Fill;
         height: 120px;
-        @safety_critical(cv_check: [Bounds])
         Label {
             id: title;
             width: 340px;

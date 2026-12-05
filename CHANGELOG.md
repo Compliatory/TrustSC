@@ -31,6 +31,14 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed (source-breaking)
 
+- **Screens that compiled before can now be refused:** `@safety_critical` on a `Label`, `Clock`,
+  `Image`, `SignalTrace` or `VulkanViewport` is `MEDUI-E070`, since these take no `requirement`
+  (#188). To migrate, remove the annotation; a positioned node keeps its `Bounds` reference.
+  **Evidence lost:** no `.medui` source can now ask for `ColorHash` on a `Label`, so no compiled
+  screen owes `tint_composition`, `--medui-evidence-out` writes no envelope for any of them, and CI
+  no longer validates a rendered envelope. The NeuroSense 500 `patient-id-caption` loses its digest
+  and tint checks. The `MEDUI-PROFILE-EVIDENCE` claim is unaffected: it covers the aggregation
+  function only.
 - **Screens that compiled before can now be refused:** `TRUSTSC-X008` covers every `CriticalButton`,
   annotated or not, so no later node may cover one, even partially, for example a later `Overlay`
   branch or background (#196, ADR-029). Before, such a cover compiled without a diagnostic and took

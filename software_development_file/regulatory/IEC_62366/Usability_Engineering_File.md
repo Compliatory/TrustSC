@@ -31,11 +31,12 @@ TrustSC's `@safety_critical` MedUI annotation (see
 mechanism a manufacturer uses to mark which UI elements correspond to hazard-related use scenarios in
 their own analysis. ADR-011 states that a safety-critical UI element should also bind an explicit
 `requirement` identifier so its traceability stays compatible with the governance model. The `.medui`
-compiler (`crates/trustsc-ui-dsl-authoring`) enforces this for every kind that has a `requirement`
-field: an annotated node without one fails the build (`MEDUI-E070` where the field is otherwise
-optional, `MEDUI-E012` where it is always mandatory). Kinds with no `requirement` field, such as
-`Label`, can still be annotated and carry no requirement identifier. The compiler checks that an
-identifier is present, not that it names an existing requirement.
+compiler (`crates/trustsc-ui-dsl-authoring`) enforces this for every annotated node: without a
+requirement it fails the build (`MEDUI-E070` where the field is otherwise optional,
+`MEDUI-E012` where it is always mandatory). Kinds with no `requirement` field (`Label`, `Clock`,
+`Image`, `SignalTrace`, `VulkanViewport`) therefore cannot be annotated (`MEDUI-E070`), so such
+content cannot be marked as safety-critical. The compiler checks that an identifier is present, not
+that it names an existing requirement.
 
 ## 3. User interface specification
 
@@ -108,7 +109,7 @@ verification. No usability evaluation, formative or summative, covers it.
   "justification_id": "JUS-004",
   "standard": "IEC 62366-1",
   "clause_ref": "IEC 62366-1:2015 §5.2 Identify frequently used functions and hazard-related use scenarios",
-  "rationale": "The @safety_critical MedUI annotation is the mechanism ADR-011 intends for binding a hazard-related UI element back to the compliance program via its requirement id; the .medui compiler refuses an annotated node that has a requirement field and leaves it empty or absent, while kinds without that field carry no requirement identifier.",
+  "rationale": "The @safety_critical MedUI annotation is the mechanism ADR-011 intends for binding a hazard-related UI element back to the compliance program via its requirement id; the .medui compiler refuses every annotated node that carries no requirement identifier, including a component that has no requirement field.",
   "evidence_refs": [
     "docs/adr/ADR-011-medui-safety-monitor-and-vulkan-viewport-contract.md",
     "docs/dsl/safety-monitor-contract.md"

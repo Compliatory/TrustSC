@@ -47,6 +47,7 @@ Notes:
 
 - the generated package reserves a region for direct imaging output
 - it does not embed arbitrary render logic in the UI layer
+- `@safety_critical` is refused (`MEDUI-E070`): the component takes no `requirement`
 
 ## `SignalTrace`
 
@@ -70,6 +71,7 @@ Notes:
 - renders via the flat solid-color pipeline with `LINE_STRIP` topology — no dedicated GLSL, no
   new committed `.spv`
 - carries no requirement and no approved text key (live data, not approved static content)
+- `@safety_critical` is refused (`MEDUI-E070`): the component takes no `requirement`
 
 ## `Row`
 
@@ -138,6 +140,7 @@ Required properties: `id`, `width`, `height`, `text` (`t("key")`), `color`.
 Notes:
 
 - budgeted at compile time against **every** approved locale of the key, like button labels
+- `@safety_critical` is refused (`MEDUI-E070`): the component takes no `requirement`
 
 ## `Clock`
 
@@ -151,6 +154,7 @@ Notes:
 - budgeted at compile time against its fixed glyph sequence (`HH:MM:SS`, or
   `YYYY-MM-DD HH:MM:SS` for `DateTimeSeconds`)
 - carries no requirement and no approved text key (dynamic, platform-fed content)
+- `@safety_critical` is refused (`MEDUI-E070`): the component takes no `requirement`
 
 ## `NumericDisplay`
 
@@ -192,7 +196,7 @@ Required properties: `id`, `width`, `height`, `source: img("IMAGE-ID")`.
 
 Notes:
 
-- `@safety_critical` accepts `Bounds` only; `ColorHash` over image content is rejected
+- `@safety_critical` is refused (`MEDUI-E070`): the component takes no `requirement`
 - typically combined with `position:` (e.g. a brand mark pinned to the top bar)
 
 ## `Button`
