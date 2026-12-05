@@ -318,7 +318,7 @@
   },
   "ecg-demo architecture and weights rewritten as a TrustSC recipe": {
    "exit": 0,
-   "says": "baked package_sha256=ceadaa2678bac366f888f41948aaf81a0cc3d84d72c10be8473d59872ed9e5b4 layers=8 tensors=6 params=3236 golden_vectors=4"
+   "says": "baked package_sha256=383c15a1d4d67aa709af3979e3a2fa3e888f45b6eb7b5402eb3f7bc7820a8170 layers=8 tensors=6 params=3236 golden_vectors=4"
   },
   "ecg-demo-alt.safetensors in trustsc-ml-baker import": {
    "exit": 0,

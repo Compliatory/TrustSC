@@ -87,15 +87,14 @@ class Run:
 
     def medui_sources(self):
         sources = {}
-        for path in sorted(self.mdux.rglob("*.medui")):
-            sources["mdux/" + path.relative_to(self.mdux).as_posix()] = path
-        code, out, _ = self.exec(["git", "ls-files", "*.medui"], TRUSTSC)
-        if code:
-            raise SystemExit("git ls-files failed")
-        for name in sorted(out.split()):
-            sources["trustsc/" + name] = TRUSTSC / name
-        for path in sorted((self.medui / "conformance").rglob("*.medui")):
-            sources["medui/" + path.relative_to(self.medui).as_posix()] = path
+        # Tracked files only: a checkout may hold a build tree or its own copy of the corpus.
+        for label, root, pattern in (("mdux", self.mdux, "*.medui"), ("trustsc", TRUSTSC, "*.medui"),
+                                     ("medui", self.medui, "conformance/*.medui")):
+            code, out, _ = self.exec(["git", "ls-files", pattern], root)
+            if code or not out:
+                raise SystemExit(f"git ls-files found no .medui in {root}")
+            for name in sorted(out.split()):
+                sources[f"{label}/{name}"] = root / name
         probes = self.work / "probes"
         probes.mkdir()
         for name, text in PROBES.items():
@@ -291,7 +290,9 @@ class Run:
                 "exit": code, "says": "" if code == 0 else self.first_line(out, err)}
 
         # The imported weights in a TrustSC recipe of the same architecture as MduX's ecg-demo.
-        tensors = self.mdux / "recipes/model/ecg-demo/ecg-demo.safetensors"
+        # The recipe's digest enters the package digest, so it must not name a checkout path.
+        tensors = d / "ecg-demo.safetensors"
+        tensors.write_bytes((self.mdux / "recipes/model/ecg-demo/ecg-demo.safetensors").read_bytes())
         names = ["conv1.weight", "conv1.bias", "conv2.weight", "conv2.bias", "dense.weight", "dense.bias"]
         conv = ('[[layers]]\nkind = "conv1d"\nweights_id = "{0}.weight"\nbias_id = "{0}.bias"\n'
                 'in_channels = {1}\nout_channels = {2}\nkernel = {3}\nstride = 1\npadding = 0\n'
@@ -303,7 +304,7 @@ class Run:
                      + '[[layers]]\nkind = "max_pool1d"\nwindow = 4\nstride = 4\n' + conv.format("conv2", 8, 16, 5)
                      + '[[layers]]\nkind = "flatten"\n[[layers]]\nkind = "dense"\nweights_id = "dense.weight"\n'
                      'bias_id = "dense.bias"\nin_features = 624\nout_features = 4\n[[layers]]\nkind = "softmax"\n'
-                     f'[weights]\nsource = "safetensors"\npath = "{tensors}"\nsha256 = "{_sha256(tensors)}"\n'
+                     f'[weights]\nsource = "safetensors"\npath = "{tensors.name}"\nsha256 = "{_sha256(tensors)}"\n'
                      + "".join(f'[[weights.tensor_map]]\nsafetensors_name = "{n}"\nid = "{n}"\n' for n in names))
         results["ecg-demo architecture and weights rewritten as a TrustSC recipe"] = self.outcome(
             [self.ttool("trustsc-ml-baker"), "bake", recipe, d / "package.json", d / "report.json"], d)
