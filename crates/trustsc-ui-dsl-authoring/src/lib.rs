@@ -445,6 +445,23 @@ fn split_field<'a>(
     Ok((key, value, spans))
 }
 
+/// Refuses a field its construct already declares, at the key of the repetition, so that no value is
+/// silently dropped (the reference reads the first one).
+fn refuse_repeated_field(
+    spans: &SourceSpans,
+    construct: &str,
+    key: &str,
+    field: &FieldSpan,
+) -> TrustScResult<()> {
+    if spans.field(key).is_none() {
+        return Ok(());
+    }
+    Err(coded_at(field.key, code::UNEXPECTED_TOKEN, format!(
+        "repeated {construct} property `{key}` at line {}",
+        field.key.line
+    )))
+}
+
 /// A parsed `@safety_critical` annotation waiting for the component it annotates.
 struct PendingSafety {
     definition: SafetyCriticalDefinition,
@@ -769,6 +786,7 @@ fn parse_container(
                 line.number
             )));
         }
+        refuse_repeated_field(&spans, keyword, key, &field)?;
         match key {
             "id" => id = Some((at, parse_identifier(at, &format!("{keyword} id"), value)?)),
             "width" => width = Some(parse_dimension(at, "width", value)?),
@@ -1183,6 +1201,7 @@ fn parse_component_properties(
                 schema.kind_name, line.number
             )));
         }
+        refuse_repeated_field(&spans, schema.kind_name, key, &field)?;
         match key {
             "id" => {
                 id = Some((at, parse_identifier(at, "component id", value)?));
@@ -1357,9 +1376,8 @@ fn quoted_source(source: Option<(Span, String)>) -> TrustScResult<String> {
     parse_quoted(span, "source", &raw)
 }
 
-/// Check only the final ID of each authored node, in declaration order. Repeated `id:`
-/// properties retain the parser's last-value-wins behavior; overwritten values reserve nothing.
-/// Containers finish parsing after their children, so sort by the effective declaration's source line.
+/// Checks the ids of the authored nodes in declaration order. Containers finish parsing after their
+/// children, so sort by the source position of each `id`.
 /// The compiled-node check still covers synthetic panels and caller-edited ASTs.
 fn validate_authored_node_ids(node_ids: &mut [(Span, String)]) -> TrustScResult<()> {
     node_ids.sort_by_key(|(span, _)| (span.line, span.column));
@@ -4041,66 +4059,64 @@ Screen InteractivePanel {
     }
 
     #[test]
-    fn overwritten_id_properties_do_not_reserve_authored_names() {
-        let leaf = |id| {
-            format!(
-                "Label {{\nid: {id};\nwidth: 10px;\nheight: 10px;\ntext: t(\"STR-X\");\ncolor: Theme.Colors.Title;\n}}\n"
-            )
-        };
-        let canonical = format!("{}{}", leaf("first"), leaf("second"));
-        for source in [
-            canonical.replace("id: first;", "id: second;\nid: first;"),
-            canonical.replace("id: second;", "id: first;\nid: second;"),
-            canonical.replace("id: first;", "id: first;\nid: first;"),
-        ] {
-            assert_eq!(
-                parse_medui_source(&screen_with(&source))
-                    .expect("overwritten IDs must not collide"),
-                parse_medui_source(&screen_with(&canonical)).expect("canonical IDs are unique")
-            );
-        }
-        let canonical = format!(
-            "Row {{\nid: row;\nheight: 10px;\n{} }}\n{}",
-            leaf("child"),
-            leaf("other")
-        );
-        for source in [
-            canonical.replace("id: row;", "id: other;\nid: row;"),
-            canonical.replace("id: row;", "id: child;\nid: row;"),
-            canonical.replace("id: child;", "id: row;\nid: child;"),
-            canonical.replace("id: row;", "id: row;\nid: row;"),
-            canonical
-                .replace("id: row;", "id: child;")
-                .replace("\n }", "\nid: row;\n}"),
-        ] {
-            assert_eq!(
-                parse_medui_source(&screen_with(&source))
-                    .expect("overwritten IDs must not collide"),
-                parse_medui_source(&screen_with(&canonical)).expect("canonical IDs are unique")
-            );
+    fn a_container_id_written_after_its_children_is_the_later_declaration() {
+        let leaf = "Label {\nid: shared;\nwidth: 10px;\nheight: 10px;\ntext: t(\"STR-X\");\ncolor: Theme.Colors.Title;\n}\n";
+        let source = screen_with(&format!("Row {{\nheight: 10px;\n{leaf}id: shared;\n}}\n"));
+        let last_id_line = source
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| *line == "id: shared;")
+            .last()
+            .unwrap()
+            .0
+            + 1;
+        let errors = parse_medui_source(&source).expect_err("the row and child ids collide");
+        assert_eq!(errors[0].code, code::DUPLICATE_NODE_ID);
+        assert_eq!(errors[0].line, Some(last_id_line as u32));
+    }
+
+    /// A valid value of `domain`, chosen so that only the repetition can be refused.
+    fn sample(domain: PropDomain) -> &'static str {
+        match domain {
+            PropDomain::Identifier => "name",
+            PropDomain::DimensionPx { .. } => "10px",
+            PropDomain::Position => "0px, 0px",
+            PropDomain::PositiveInteger | PropDomain::MaxLength => "2",
+            PropDomain::QuotedSource
+            | PropDomain::StreamSource
+            | PropDomain::TemplateId
+            | PropDomain::RequirementId { .. } => "\"S\"",
+            PropDomain::TextKey => "t(\"STR-A\")",
+            PropDomain::TextKeyList => "[t(\"STR-A\")]",
+            PropDomain::ColorToken => "Theme.Colors.Title",
+            PropDomain::ColorTokenList => "[Theme.Colors.Title]",
+            PropDomain::ImageRef => "img(\"A\")",
+            PropDomain::SystemEvent => "NoOp",
+            PropDomain::ClockFormat => "TimeSeconds",
+            PropDomain::Charset => "AsciiText",
+            PropDomain::NamedValue { members } => members[0],
         }
     }
 
+    /// Every field of every component and container, from the tables the parser consults: written
+    /// twice, whether the two values are equal or not, the second is refused at its key.
     #[test]
-    fn final_duplicate_ids_report_the_later_effective_declaration() {
-        let leaf = "Label {\nid: shared;\nwidth: 10px;\nheight: 10px;\ntext: t(\"STR-X\");\ncolor: Theme.Colors.Title;\n}\n";
-        for body in [
-            format!("Row {{\nid: discarded;\nid: shared;\nheight: 10px;\n{leaf}}}\n"),
-            format!("Row {{\nid: discarded;\nheight: 10px;\n{leaf}id: shared;\n}}\n"),
-        ] {
-            let source = screen_with(&body);
-            let last_id_line = source
-                .lines()
-                .enumerate()
-                .filter(|(_, line)| *line == "id: shared;")
-                .last()
-                .unwrap()
-                .0
-                + 1;
-            let errors =
-                parse_medui_source(&source).expect_err("the final row and child IDs still collide");
-            assert_eq!(errors[0].code, code::DUPLICATE_NODE_ID);
-            assert_eq!(errors[0].line, Some(last_id_line as u32));
+    fn every_repeated_field_is_refused_at_the_repetition() {
+        for schema in container_schemas().iter().chain(widget_catalog()) {
+            for property in schema.properties {
+                let line = format!("        {}: {};\n", property.key, sample(property.domain));
+                // Adjacent, and with another field between the two.
+                let other = if property.key == "id" { "height: 10px" } else { "id: other" };
+                for (between, at) in [(String::new(), 5), (format!("        {other};\n"), 6)] {
+                    let source = screen_with(&format!("{} {{\n{line}{between}{line}}}\n", schema.kind_name));
+                    let error = parse_medui_source(&source).expect_err(&source).remove(0);
+                    assert_eq!(
+                        (error.code, error.line, error.column),
+                        (code::UNEXPECTED_TOKEN, Some(at), Some(9)),
+                        "{source}"
+                    );
+                }
+            }
         }
     }
 

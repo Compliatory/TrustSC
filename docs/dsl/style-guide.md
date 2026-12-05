@@ -31,6 +31,8 @@ The parser is strictly line-oriented:
 
 - Each property is on its own line and ends with exactly one semicolon (`;`); leaving it out or
   repeating it is refused (`MEDUI-E010`).
+- A field is written once per component or container. A repeated field is refused
+  (`MEDUI-E010`) at the repetition, even with the same value.
 - The opening brace stays on the component line (`CriticalButton {`); the closing brace `}`
   is alone on its own line.
 - The only inline-block exception is the one-line `layout:` header (see below).

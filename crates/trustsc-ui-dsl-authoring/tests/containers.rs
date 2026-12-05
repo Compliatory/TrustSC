@@ -161,10 +161,12 @@ fn field_rules_report_their_code_and_position() {
     ] {
         assert_refused(&grid(field), expected, 8, column);
     }
+    // The same grid with a blank line for its own `columns`, so the field under test is the only one.
+    let columns_grid = |value: &str| grid(&format!("columns: {value};")).replacen("columns: 1;", "", 1);
     for columns in ["0", "-1", "+2", "2px", "9223372036854775808"] {
-        assert_refused(&grid(&format!("columns: {columns};")), code::FIELD_VALUE_KIND, 8, 10);
+        assert_refused(&columns_grid(columns), code::FIELD_VALUE_KIND, 8, 10);
     }
-    parsed(&screen("Vertical", &grid("columns: 9223372036854775807;")));
+    parsed(&screen("Vertical", &columns_grid("9223372036854775807")));
     for (kind, field) in [
         ("Row", "width: 1px;"),
         ("Row", "position: 0px, 0px;"),

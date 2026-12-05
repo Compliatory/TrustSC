@@ -1104,7 +1104,7 @@
         "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    // a comment line\n    Clock {\n        id: now;\n        width: Fill;\n        height: 20px;\n        format: DateTimeSeconds;\n    }\n}\n"
       ],
       "name": "field",
-      "note": "One per line, ended by exactly one ';'. The value form is the field's domain in fieldDomains.",
+      "note": "One per line, ended by exactly one ';', and written at most once in its component or container. The value form is the field's domain in fieldDomains.",
       "rejects": [
         {
           "code": "MEDUI-E010",
@@ -1117,6 +1117,10 @@
         {
           "code": "MEDUI-E010",
           "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Clock {\n        id: now;;\n    }\n}\n"
+        },
+        {
+          "code": "MEDUI-E010",
+          "source": "Screen Example {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    Clock {\n        id: now;\n        id: later;\n    }\n}\n"
         },
         {
           "code": "MEDUI-E013",

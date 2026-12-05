@@ -34,9 +34,9 @@ pub struct SourceSpans {
 }
 
 impl SourceSpans {
-    /// The effective declaration of a field: a repeated field's last value wins.
+    /// The declaration of a field; the parser refuses a repeated one.
     pub fn field(&self, name: &str) -> Option<&FieldSpan> {
-        self.fields.iter().rev().find(|field| field.name == name)
+        self.fields.iter().find(|field| field.name == name)
     }
 
     pub(crate) fn key(&self, name: &str) -> Option<Span> {

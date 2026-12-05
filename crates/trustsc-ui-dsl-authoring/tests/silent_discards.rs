@@ -205,3 +205,27 @@ fn a_screen_without_its_closing_brace_is_refused() {
     let end = u32::try_from(source.matches('\n').count() + 1).expect("short");
     refused(&source, "MEDUI-E010", end, 1);
 }
+
+#[test]
+fn a_repeated_field_with_another_value_is_refused() {
+    let component = screen(LAYOUT, &LABEL.replace("id: title;", "id: title;\n        id: other;"));
+    refused(&component, "MEDUI-E010", 5, 9);
+    let container = screen(
+        LAYOUT,
+        &format!("    Column {{\n        id: panel;\n        width: Fill;\n        height: Fill;\n{LABEL}        width: 10px;\n    }}\n"),
+    );
+    // A container field written after its children is still a repetition.
+    refused(&container, "MEDUI-E010", 14, 9);
+}
+
+/// The constructs written once outside any block.
+#[test]
+fn a_repeated_screen_declaration_is_refused() {
+    let surface = screen(
+        LAYOUT,
+        &format!("    surface: 800px, 480px;\n    surface: 640px, 480px;\n{LABEL}"),
+    );
+    refused(&surface, "MEDUI-E010", 4, 5);
+    let layout = screen(LAYOUT, &format!("    {LAYOUT}\n{LABEL}"));
+    refused(&layout, "MEDUI-E010", 3, 5);
+}

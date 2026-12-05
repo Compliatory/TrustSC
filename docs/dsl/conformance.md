@@ -179,9 +179,14 @@ revision also requires the `;`, but it ignores unknown layout entries and annota
 accepts `cv_check: Bounds` without brackets and an annotation on its component's line (both refused
 here), so those differ between the two.
 
-Duplicate-ID checking uses only each node's final `id:` value, preserving the parser's existing
-last-value-wins behavior for repeated fields. Effective declarations are compared in source order,
-including a Row whose final ID appears after its children. Overwritten values reserve no names.
+A field written twice on one component or container, with the same value or another, is refused
+(`MEDUI-E010`) at the key of the second occurrence. `surface:` and `layout:` are likewise written
+once. The pinned contract has no rule or case for a repeated field. The reference parser at its
+pinned revision accepts one and reads the first value (it reports `MEDUI-E014` only for a repeated
+`id:` with the same value, or with a value another node uses), so it accepts sources refused here.
+
+Duplicate-ID checking compares authored ids in source order, including a Row whose ID appears after
+its children.
 Studio distinguishes missing/unreadable files (E003) from invalid UTF-8 (E004) on detail, frame and
 proposal endpoints; valid UTF-8 syntax errors retain their original source text and hash for editing.
 The gate's disagreement negative loads its source and runs a positive control before catching the
