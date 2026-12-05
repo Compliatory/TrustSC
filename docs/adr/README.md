@@ -37,6 +37,7 @@ adapter/tools boundary, or alter a compile-time-only contract.
 | [ADR-029](ADR-029-nested-containers-column-grid-overlay.md) | Nested containers, Column, Grid and Overlay | Proposed, amended 2026-12-05. Three local-extension containers nesting to depth four, solved at build time; node order is hit order, paint follows it through layered passes, and a golden-referenced node cannot be covered. |
 | [ADR-030](ADR-030-script-support-and-locale-approval.md) | Script support and locale approval | Accepted as direction only, 2026-12-05. Shaping stays on the host; own shaper versus reviewed crate is deferred; script tiers, what stays refused and what approving a locale requires; amends ADR-004. |
 | [ADR-031](ADR-031-audit-trail-ownership-and-bounds.md) | Audit trail ownership, export and bounds | Accepted 2026-12-05. The toolkit records and the host persists, through a sink called once per event; the in-memory trail is bounded, drops the newest event and counts it. |
+| [ADR-032](ADR-032-alignment-with-medui-and-mdux.md) | Alignment with MedUI and MduX | Accepted 2026-12-05. MedUI is authoritative, MduX is the reference where it is silent, an MduX defect is fixed in MduX; how a new divergence is flagged. |
 
 A [review of ADR-025 to ADR-031](../governance/proposed-adr-review-025-031.md) prepared the
 maintainer's decision of 2026-12-05; the status and amendments of each record state its outcome.
