@@ -23,6 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
 from probes import PROBES  # noqa: E402
 
 TRUSTSC = HERE.parent.parent
