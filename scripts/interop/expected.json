@@ -294,10 +294,19 @@
  "assets": {
   "DejaVuSans.ttf in trustsc-font-baker (roboto-demo strings)": {
    "exit": 0,
+   "outputs": {
+    "package.json": "a20391ae6a4587ee11ae7e4a02d11ebdb7c107e1dad17aa5f99765cf6f64908e",
+    "report.json": "dc4056eceef363c807c1bf587b872e4c910e09cbadba04dd2e16c5af7f4e0c0e"
+   },
    "says": "baked package_sha256=fd3a784c0cd7c32dfee870ec805c2106ca7254cec689aeeb140c23fb20b0df8f atlas_sha256=271e1c3582472fbcde346d82b8064585b449958c69f6ead39f8582a87e98bce5 glyphs=573 runs=38 templates=1"
   },
   "MduX ui GLSL in trustsc-shader-baker": {
    "exit": 0,
+   "outputs": {
+    "report.json": "665260d7dc6653b910ffe0655ac1ce47ebe1d25ab1ec00388fc6344b1349c853",
+    "ui.frag.spv": "1d63ca16ed477109b99982a5d86c1c1b4eb5c831d28684521953c4f786950cc1",
+    "ui.vert.spv": "be3c7c9382b658863e274b0d6da8c5f581a0e57c5cf1889d6e9f8fa2692b1d3a"
+   },
    "says": "baked artifacts=2"
   },
   "PPM in mdux-imagebake": {
@@ -310,14 +319,28 @@
   },
   "Roboto-Regular.ttf in mdux-textbake": {
    "exit": 0,
+   "outputs": {
+    "atlas.bin": "d85775b5c43c0bb1799b3f1ac360d34efc07cd5e5e36bcb6ec79ec90251acebb",
+    "package.json": "a7004e23e26d0fe0392df280da8db69dba2f5a1bd9d982a69d07f23978388c50",
+    "report.json": "092b5b0c1d463c97583ee88400ec9770b8a91ed5b7c6cad39b34e02399346996"
+   },
    "says": "mdux-textbake: OK (baked roboto-ui: 0 run(s), 16384 sidecar bytes)"
   },
   "TrustSC SPIR-V in mdux-shaderbake": {
    "exit": 0,
+   "outputs": {
+    "package.json": "7502516b294ac462a314e99388a95e8f3bcd223790c6615634621fe4d5592c4e",
+    "report.json": "143a86a3a9c8f3b3e1a957cd9373eeec5fc06cff5d0e868ac9b31b2eb83bc243",
+    "shaders.spv": "a06a4689b6285047b1892aa44c2f923b4ee91f3fe61915d4153b8d6deb26a0cb"
+   },
    "says": "mdux-shaderbake: OK (baked trustsc-flat: 2 modules, 1060 sidecar bytes)"
   },
   "ecg-demo architecture and weights rewritten as a TrustSC recipe": {
    "exit": 0,
+   "outputs": {
+    "package.json": "65bc04a948bd9248d526cdeb131e9961df1a3f8044412dfac32326aae60027db",
+    "report.json": "cbce337dc3be5bcbd872ae72fdc96fdf301ca77171ee95af78b5cd5f03728f9e"
+   },
    "says": "baked package_sha256=383c15a1d4d67aa709af3979e3a2fa3e888f45b6eb7b5402eb3f7bc7820a8170 layers=8 tensors=6 params=3236 golden_vectors=4"
   },
   "ecg-demo-alt.safetensors in trustsc-ml-baker import": {
@@ -516,10 +539,20 @@
  "compiled": {
   "empty-screen": {
    "exit": 0,
+   "outputs": {
+    "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "package.json": "3e188d0df8dce603cca4a73f93bc69843e5398d63bd7f4045485be6cca97cdba",
+    "report.json": "0bd3fdf672be8e5c7a1fe837b7ce199fa0d525694cb3afb494b71771fcc648b1"
+   },
    "says": "mdux-meduic: OK (compiled probe: 0 nodes, 0 golden references)"
   },
   "field-repeated": {
    "exit": 0,
+   "outputs": {
+    "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "package.json": "55afdf17ca7993a61d435f51aeec025c7f51c21550942bbbffb865f57922cd0f",
+    "report.json": "fc128a179c16d76d0e4e8c30bff4d45f35fbcfc4dc7960896651295da3c8d9fd"
+   },
    "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
   },
   "image-size-mismatch": {
@@ -532,18 +565,38 @@
   },
   "minimal": {
    "exit": 0,
+   "outputs": {
+    "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "package.json": "55afdf17ca7993a61d435f51aeec025c7f51c21550942bbbffb865f57922cd0f",
+    "report.json": "6c0371ab29ca96adc66e332cfcfa48021270ac0838b725ef6ff5bec42c9d0182"
+   },
    "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
   },
   "overlay-covers-button": {
    "exit": 0,
+   "outputs": {
+    "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "package.json": "1a5c567a2bb134e788fbffd5bbc86c2114c16bb0a533ae3352f901e38f38bc17",
+    "report.json": "363014bdbd472e2f6b4ddfcd569fd4577ac25ac3b7dd3e4e9d84f502ea0f4c7c"
+   },
    "says": "mdux-meduic: OK (compiled probe: 2 nodes, 0 golden references)"
   },
   "overlay-covers-critical": {
    "exit": 0,
+   "outputs": {
+    "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "package.json": "8079d1ae28113021e2ebfc49562bf1e0432caf80642e9e5b96e98567dda6342b",
+    "report.json": "58cf4aefdf2785ae5fcaa92b433c08a9e75de6bba0db98d68a8dc19a4c3b2666"
+   },
    "says": "mdux-meduic: OK (compiled probe: 2 nodes, 0 golden references)"
   },
   "overlay-covers-golden": {
    "exit": 0,
+   "outputs": {
+    "goldens.json": "2093a1dc72cb07608270431ed897dbc07cfc36224bfc19dad77367283dd5746a",
+    "package.json": "8079d1ae28113021e2ebfc49562bf1e0432caf80642e9e5b96e98567dda6342b",
+    "report.json": "f325584b89dd7baea70ee99df08ac0e7e5744676b5a8176cd0cb65e79d91710f"
+   },
    "says": "mdux-meduic: OK (compiled probe: 2 nodes, 1 golden references)"
   },
   "status-count-mismatch": {
@@ -552,6 +605,11 @@
   },
   "two-fields-per-line": {
    "exit": 0,
+   "outputs": {
+    "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "package.json": "55afdf17ca7993a61d435f51aeec025c7f51c21550942bbbffb865f57922cd0f",
+    "report.json": "feab5107605b986110e536ca08002bd6b86e2ca60c4544b32b938977a8c73d59"
+   },
    "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
   }
  },

@@ -65,9 +65,22 @@ class Run:
             return " ".join(lines[:3])[:240]
         return ""
 
-    def outcome(self, argv, cwd):
+    def outcome(self, argv, cwd, writes=()):
+        """Exit status and first message; on success, the digest of every file the tool wrote."""
         code, out, err = self.exec(argv, cwd)
-        return {"exit": code, "says": self.first_line(out, err)}
+        result = {"exit": code, "says": self.first_line(out, err)}
+        if code == 0 and writes:
+            files = [f for w in writes for f in (sorted(w.rglob("*")) if w.is_dir() else [w])]
+            result["outputs"] = {f.name: _sha256(f) for f in files if f.is_file()}
+        return result
+
+    def tracked(self, root, *patterns):
+        """The files of the pinned commit that match, never what else the checkout holds."""
+        code, out, _ = self.exec(["git", "ls-files", "-z", "--",
+                                  *(f":(glob){p}" for p in patterns)], root)
+        if code or not out:
+            raise SystemExit(f"git ls-files found nothing for {patterns} in {root}")
+        return [root / name for name in sorted(out.split("\0")) if name]
 
     def mtool(self, name):
         return self.build / "tools" / name
@@ -89,14 +102,10 @@ class Run:
 
     def medui_sources(self):
         sources = {}
-        # Tracked files only: a checkout may hold a build tree or its own copy of the corpus.
-        for label, root, pattern in (("mdux", self.mdux, "*.medui"), ("trustsc", TRUSTSC, "*.medui"),
-                                     ("medui", self.medui, "conformance/*.medui")):
-            code, out, _ = self.exec(["git", "ls-files", pattern], root)
-            if code or not out:
-                raise SystemExit(f"git ls-files found no .medui in {root}")
-            for name in sorted(out.split()):
-                sources[f"{label}/{name}"] = root / name
+        for label, root, pattern in (("mdux", self.mdux, "**/*.medui"), ("trustsc", TRUSTSC, "**/*.medui"),
+                                     ("medui", self.medui, "conformance/**/*.medui")):
+            for path in self.tracked(root, pattern):
+                sources[f"{label}/{path.relative_to(root).as_posix()}"] = path
         probes = self.work / "probes"
         probes.mkdir()
         for name, text in PROBES.items():
@@ -138,7 +147,8 @@ class Run:
                 ["images"] if "img(" in text else [])
             (root / "probe.toml").write_text(head + "".join(tables[t] for t in used))
             results[name] = self.outcome(
-                [self.mtool("mdux-meduic"), "bake", "probe.toml", f"out-{name}"], root)
+                [self.mtool("mdux-meduic"), "bake", "probe.toml", f"out-{name}"], root,
+                [root / f"out-{name}"])
         return results
 
     # -- layout: one image-only screen, same source, solved by both compilers --------------------
@@ -195,7 +205,7 @@ class Run:
                    "screen": "trustsc-screen-baker", "shader": "trustsc-shader-baker",
                    "scenario": None}
         for kind, tool in to_rust.items():
-            for recipe in sorted((self.mdux / "recipes" / kind).glob("*.toml")):
+            for recipe in self.tracked(self.mdux, f"recipes/{kind}/*.toml"):
                 key = f"mdux {recipe.relative_to(self.mdux).as_posix()}"
                 if tool is None:
                     results[key] = {"tool": "none", "says": "TrustSC has no scenario compiler"}
@@ -203,20 +213,20 @@ class Run:
                 out = self.scratch(f"r/{kind}-{recipe.stem}")
                 target = [out] if kind == "shader" else [out / "package.json"]
                 results[key] = {"tool": tool, **self.outcome(
-                    [self.ttool(tool), "bake", recipe, *target, out / "report.json"], self.mdux)}
+                    [self.ttool(tool), "bake", recipe, *target, out / "report.json"], self.mdux, [out])}
         to_mdux = {"font": "mdux-textbake", "image": "mdux-imagebake", "ml": "mdux-mlbake",
                    "screen": "mdux-meduic", "shader": "mdux-shaderbake"}
         for kind, tool in to_mdux.items():
-            for recipe in sorted((TRUSTSC / "tools" / f"trustsc-{kind}-baker" / "fixtures").glob("*.toml")):
+            for recipe in self.tracked(TRUSTSC, f"tools/trustsc-{kind}-baker/fixtures/*.toml"):
                 key = f"trustsc {recipe.relative_to(TRUSTSC).as_posix()}"
                 out = self.scratch(f"r/{tool}-{recipe.stem}")
                 results[key] = {"tool": tool,
-                                **self.outcome([self.mtool(tool), "bake", recipe, out], TRUSTSC)}
-        for toml in sorted((TRUSTSC / "examples").glob("*/verify/scenarios/*.toml")):
+                                **self.outcome([self.mtool(tool), "bake", recipe, out], TRUSTSC, [out])}
+        for toml in self.tracked(TRUSTSC, "examples/*/verify/scenarios/*.toml"):
             out = self.scratch(f"r/scenario-{toml.stem}")
             results[f"trustsc {toml.relative_to(TRUSTSC).as_posix()}"] = {
                 "tool": "mdux-scenariobake",
-                **self.outcome([self.mtool("mdux-scenariobake"), "bake", toml, out], TRUSTSC)}
+                **self.outcome([self.mtool("mdux-scenariobake"), "bake", toml, out], TRUSTSC, [out])}
         manual = TRUSTSC / "examples/class_c_monitor/manual.toml"
         results[f"trustsc {manual.relative_to(TRUSTSC).as_posix()}"] = {
             "tool": "none", "says": "MduX has no manual generator"}
@@ -241,7 +251,7 @@ class Run:
             'sidecar = "atlas.bin"\npixelSize = 16\n[locales]\nids = ["en-US"]\n[charset]\n'
             'names = ["ascii"]\nfirstCodePoints = [32]\nlastCodePoints = [126]\n')
         results["Roboto-Regular.ttf in mdux-textbake"] = self.outcome(
-            [self.mtool("mdux-textbake"), "bake", "font.toml", "out"], d)
+            [self.mtool("mdux-textbake"), "bake", "font.toml", "out"], d, [d / "out"])
         (d / "DejaVuSans.ttf").write_bytes(dejavu.read_bytes())
         manifest = (TRUSTSC / "assets/fonts/roboto/font-manifest.toml").read_text()
         digest = _sha256(dejavu)
@@ -255,7 +265,8 @@ class Run:
         fixture = re.sub(r'manifest = "[^"]*"', 'manifest = "font-manifest.toml"', fixture)
         recipe = put(d, "dejavu.toml", fixture)
         results["DejaVuSans.ttf in trustsc-font-baker (roboto-demo strings)"] = self.outcome(
-            [self.ttool("trustsc-font-baker"), "bake", recipe, d / "package.json", d / "report.json"], d)
+            [self.ttool("trustsc-font-baker"), "bake", recipe, d / "package.json", d / "report.json"], d,
+            [d / "package.json", d / "report.json"])
 
         # Images: MduX takes QOI, TrustSC takes PPM.
         d = self.scratch("a/image")
@@ -263,7 +274,7 @@ class Run:
             (TRUSTSC / "assets/images/acme-logo/logo-acme-144x48.ppm").read_bytes())
         put(d, "image.toml", '[package]\nid = "logo-acme"\nsource = "logo.ppm"\nsidecar = "pixels.rgba"\n')
         results["PPM in mdux-imagebake"] = self.outcome(
-            [self.mtool("mdux-imagebake"), "bake", "image.toml", "out"], d)
+            [self.mtool("mdux-imagebake"), "bake", "image.toml", "out"], d, [d / "out"])
         qoi = self.mdux / "recipes/image/brand-mark/brand-mark.qoi"
         (d / "brand-mark.qoi").write_bytes(qoi.read_bytes())
         header = qoi.read_bytes()[:12]
@@ -278,7 +289,7 @@ class Run:
             'image_id = "BRAND-MARK"\nmanifest = "image-manifest.toml"\n')
         results["QOI in trustsc-image-baker"] = self.outcome(
             [self.ttool("trustsc-image-baker"), "bake", d / "trustsc.toml", d / "package.json",
-             d / "report.json"], d)
+             d / "report.json"], d, [d / "package.json", d / "report.json"])
 
         # Models: MduX takes safetensors, TrustSC takes inline weights or imports safetensors.
         d = self.scratch("a/model")
@@ -309,7 +320,8 @@ class Run:
                      f'[weights]\nsource = "safetensors"\npath = "{tensors.name}"\nsha256 = "{_sha256(tensors)}"\n'
                      + "".join(f'[[weights.tensor_map]]\nsafetensors_name = "{n}"\nid = "{n}"\n' for n in names))
         results["ecg-demo architecture and weights rewritten as a TrustSC recipe"] = self.outcome(
-            [self.ttool("trustsc-ml-baker"), "bake", recipe, d / "package.json", d / "report.json"], d)
+            [self.ttool("trustsc-ml-baker"), "bake", recipe, d / "package.json", d / "report.json"], d,
+            [d / "package.json", d / "report.json"])
 
         # Shaders: MduX bakes committed SPIR-V, TrustSC compiles GLSL.
         d = self.scratch("a/shader")
@@ -320,25 +332,26 @@ class Run:
                      '[[shaders]]\nsource = "ui.vert"\nkind = "vertex"\noutput = "ui.vert.spv"\n'
                      '[[shaders]]\nsource = "ui.frag"\nkind = "fragment"\noutput = "ui.frag.spv"\n')
         results["MduX ui GLSL in trustsc-shader-baker"] = self.outcome(
-            [self.ttool("trustsc-shader-baker"), "bake", recipe, d / "out", d / "report.json"], d)
+            [self.ttool("trustsc-shader-baker"), "bake", recipe, d / "out", d / "report.json"], d,
+            [d / "out", d / "report.json"])
         for name in ("flat.vert.spv", "flat.frag.spv"):
             (d / name).write_bytes(
                 (TRUSTSC / "adapters/trustsc-vulkan-winit/shaders/generated" / name).read_bytes())
         put(d, "spv.toml", '[package]\nid = "trustsc-flat"\nsidecar = "shaders.spv"\n[modules]\n'
             'ids = ["flat.vert", "flat.frag"]\nsources = ["flat.vert.spv", "flat.frag.spv"]\n')
         results["TrustSC SPIR-V in mdux-shaderbake"] = self.outcome(
-            [self.mtool("mdux-shaderbake"), "bake", "spv.toml", "spv-out"], d)
+            [self.mtool("mdux-shaderbake"), "bake", "spv.toml", "spv-out"], d, [d / "spv-out"])
         return results
 
     # -- committed artifacts --------------------------------------------------------------------
 
     def artifacts(self):
         results = {}
-        for package in sorted((TRUSTSC / "generated/screens").glob("*/package.json")):
+        for package in self.tracked(TRUSTSC, "generated/screens/*/package.json"):
             out = self.scratch(f"e/{package.parent.name}")
             results[f"TrustSC screen {package.parent.name} in mdux-screenemit"] = self.outcome(
-                [self.mtool("mdux-screenemit"), package, out], TRUSTSC)
-        for package in sorted((self.mdux / "generated/screen").glob("*/package.json")):
+                [self.mtool("mdux-screenemit"), package, out], TRUSTSC, [out])
+        for package in self.tracked(self.mdux, "generated/screen/*/package.json"):
             name = package.parent.name
             recipe = tomllib.loads((self.mdux / f"recipes/screen/{name}.toml").read_text())
             source = (self.mdux / recipe["package"]["source"]).read_text()
@@ -355,9 +368,9 @@ class Run:
                  package.parent / "report.json"], self.mdux)
         shapes = {}
         for label, root in (("mdux", self.mdux / "generated"), ("trustsc", TRUSTSC / "generated")):
-            for path in sorted(root.glob("*/*/*.json")):
-                if label == "trustsc" and path.parts[-3] not in ("screens", "fonts", "images", "models", "scenarios"):
-                    continue
+            patterns = (["generated/*/*/*.json"] if label == "mdux" else
+                        [f"generated/{k}/*/*.json" for k in ("screens", "fonts", "images", "models", "scenarios")])
+            for path in self.tracked(root.parent, *patterns):
                 document = json.loads(path.read_text())
                 keys = sorted(document) if isinstance(document, dict) else ["<array>"]
                 shapes.setdefault(f"{label} {path.parts[-3]}/{path.name}", set()).update(keys)
