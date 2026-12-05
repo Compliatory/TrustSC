@@ -345,10 +345,12 @@
   },
   "ecg-demo-alt.safetensors in trustsc-ml-baker import": {
    "exit": 0,
+   "printed": "e1acfebaabad3ebfa494ed345b3b00d03ea55a2944d5deecbb24b97e37374efd",
    "says": ""
   },
   "ecg-demo.safetensors in trustsc-ml-baker import": {
    "exit": 0,
+   "printed": "6b55b187cfc95591c2c450f01c585e31dc72a67a3f1d80989b08fa204433dcc9",
    "says": ""
   }
  },

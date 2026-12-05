@@ -12,6 +12,7 @@ new divergence, or a closed one whose record must be updated.
 
 import argparse
 import difflib
+import hashlib
 import json
 import re
 import shutil
@@ -300,7 +301,9 @@ class Run:
                 f'[[tensor]]\nsafetensors_name = "{n}"\nid = "{n}"\n' for n in names))
             code, out, err = self.exec([self.ttool("trustsc-ml-baker"), "import", tensors, mapping], d)
             results[f"{name}.safetensors in trustsc-ml-baker import"] = {
-                "exit": code, "says": "" if code == 0 else self.first_line(out, err)}
+                "exit": code, "says": "" if code == 0 else self.first_line(out, err),
+                # The imported weights; the printed fragment names the checkout, so that is masked.
+                **({"printed": hashlib.sha256(self.clean(out).encode()).hexdigest()} if code == 0 else {})}
 
         # The imported weights in a TrustSC recipe of the same architecture as MduX's ecg-demo.
         # The recipe's digest enters the package digest, so it must not name a checkout path.
@@ -443,7 +446,6 @@ class Run:
 
 
 def _sha256(path):
-    import hashlib
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
