@@ -117,8 +117,8 @@ fn the_enumeration_names_what_verify_frame_runs() {
     let frame = FramePixels { width: 100, height: 20, rgba: &rgba };
     for in_scenario in [false, true] {
         let mut expectations = FrameExpectations::new([0, 0, 0, 255])
-            .with_glyph_count("caption", 1)
-            .with_glyph_count("button", 1);
+            .with_run_ink("caption", 1, 2)
+            .with_run_ink("button", 1, 2);
         for node in NODES {
             expectations = expectations.with_ground(node.id, [0, 0, 0, 255]);
             if in_scenario {

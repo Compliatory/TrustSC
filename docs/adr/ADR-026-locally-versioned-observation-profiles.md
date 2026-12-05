@@ -45,7 +45,7 @@ An observation profile is a pair of a string `id` and a positive integer `versio
 | `InkContainment` | `ink_containment` | `trustsc.local/ink-containment` v2 (§2.3) | none |
 | `ColorHash` | `color_hash` | `trustsc.local/raw-image-digest` v1 | none |
 | `ChromeColor` | `chrome_color` | `trustsc.local/chrome-colour` v2 (§2.5) | none |
-| `TextPresence` | `text_presence` | `trustsc.local/glyph-area-coverage` v2 (§2.6) | none |
+| `TextPresence` | `text_presence` | `trustsc.local/glyph-area-coverage` v3 (§2.6) | none |
 | `TextContrast` | `text_contrast` | `trustsc.local/text-contrast` v1 | none |
 
 A local predicate maps to a shared rule only when it computes exactly that rule. None of the six
@@ -144,7 +144,7 @@ colours, the largest delta and the sample count.
 
 #### 2.6 `trustsc.local/glyph-area-coverage` v1
 
-Version 1; the build runs version 2 (amendment for #72 below).
+Version 1; the build runs version 3 (amendment for #190 below; version 2 is the amendment for #72).
 
 Applies to every node for which the caller supplies a glyph count `n`. The `--verify-ui` driver
 supplies the number of draw commands in the locale's compiled run, for nodes with a static text key
@@ -522,6 +522,47 @@ told from real ones. A version 1 result keeps the meaning of §2.2. These are th
 Attributing the skipped pixels needs an ink measurement independent of the neighbours, for example a
 capture of the node alone, as a further version. Version 2 maps to no shared rule.
 
+Amendment for #190, `trustsc.local/glyph-area-coverage` version 3. It replaces step 3 of §2.6 and
+the glyph and line counts of versions 1 and 2. The band is derived from the coverage baked for the
+node's run, not from the node's size.
+
+- **Input**, supplied by the caller (`FrameExpectations::with_run_ink`; `--verify-ui` takes it from
+  `TextPackage::run_ink` on the locale's run of the approved package). The glyphs of the run are
+  placed at their compiled offsets, one atlas texel per pixel. A pixel several glyphs cover takes the
+  largest of their coverages. `visible` is the number of pixels with coverage **at least 64** of 255;
+  `painted` is the number with coverage above 0. A node for which no run ink is supplied has no check.
+- **Band**, in pixels: `min_ink = max(visible, 1)`, `max_ink = painted`.
+- **Pass** if `min_ink <= ink <= max_ink`, where `ink` is that of step 1, unchanged. Otherwise fail.
+- **Payload**: the same three fields. `coverage_ppm` is step 2, and `expected_min_ppm` and
+  `expected_max_ppm` are `floor(pixels * 1_000_000 / area)` of `min_ink` and `max_ink` (0 when
+  `area` is 0). The outcome compares pixel counts, not these rounded figures.
+
+Applicability and ink segmentation are those of version 1. Versions 1 and 2 assumed a glyph cell of
+half the box height (per line), so correct 16 px text in a 72 px box fell below the minimum. A
+version 1 or 2 result keeps its meaning. Version 3 is not run beside them. It maps to no shared
+rule. MduX's check of the same purpose compares coverage pixel by pixel; this one does not.
+
+Neither version contains the other. Version 3 passes the tall boxes versions 1 and 2 failed, and its
+band is much narrower: on the 36 pairs of text node and locale of `hello_world`,
+`class_c_monitor` and `endoscope_monitor` drawn on lavapipe, `ink` lay between 83 % and
+97 % of `painted` and `visible` between 71 % and 84 %. On the 38 runs of the standard package drawn
+from their atlas (`tests/text_presence_baked_runs.rs`), blank, the first half of the glyphs, every
+second pixel, a one pixel heavier face, filled boxes and outline boxes in place of the glyphs all
+fail. These are the limits:
+
+- only the **number** of ink pixels is compared, never their position or shape. Another string, other
+  glyphs or any other drawing with a count inside the band passes (some pairs of approved strings do);
+- the band has a width: ink amounting to the difference between the drawn count and `visible` (up to
+  about a quarter of the run's ink) can be missing without a failure, so a lost glyph or two of a
+  longer string can pass; likewise some ink can be added up to `painted`;
+- text anywhere inside the node's bounds passes, displaced or not;
+- the expectation comes from the package. A package that bakes wrong glyphs (a missing-glyph box
+  included) is expected as baked;
+- text whose strongest channel differs from its background by less than about 34 of 255 can fail:
+  a pixel at coverage 64 then no longer counts as ink. Version 2 accepted some such text;
+- the node must hold the run's ink and nothing else that differs from the local background, texel
+  for texel. A scaled or differently filtered rendering needs another version.
+
 ## Amendment of 2026-12-05 (#185)
 
 This record stays Proposed. No predicate changes.
@@ -554,7 +595,7 @@ The body keeps superseded descriptions, and some amendments sit under "Known lim
 | `raw-image-digest`, `text-contrast` | §2.4, §2.7, version 1 |
 | `ink-containment` | §2.3 as replaced in step 2 by the amendment for #170 (version 2) |
 | `chrome-colour` | §2.5 with the amendment of #107 (version 2) |
-| `glyph-area-coverage` | §2.6 with the amendment for #72 (version 2) |
+| `glyph-area-coverage` | §2.6 with step 3 and its inputs replaced by the amendment for #190 (version 3) |
 | `extent-equality`, `tint-composition`, `region-painted` | §7.2 to §7.4, version 1 |
 | Ground resolution | the amendment of #106, replacing that of §7.1 |
 | Applicability | §7.5 with the amendment for #93, and the grounds of #106 |
@@ -571,7 +612,8 @@ is fixed by a new version, not by editing one; acceptance of this record, when g
 identity and description of the predicates, **not their adequacy**.
 
 Since then, #189 is addressed by `ink-in-bounds` version 2 (amendment for #189 above), with the
-limits recorded there.
+limits recorded there. #190 is addressed by `glyph-area-coverage` version 3 (amendment for #190
+above), with the limits recorded there.
 
 ### Left open
 

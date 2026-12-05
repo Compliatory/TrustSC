@@ -296,3 +296,12 @@ too strong. `ink-containment` version 2
 ([ADR-026](ADR-026-locally-versioned-observation-profiles.md), amendment for #170) sees a spill onto
 a panel or onto the clear colour within 8 pixels of the node. It does not see ink inside another
 content node's rectangle, or beyond that window.
+
+## Amendment 2026-12-05: what TextPresence compares (#190)
+
+Status of this amendment: **Proposed** until reviewed.
+
+The band of TextPresence is no longer derived from the glyph count and the box height. It is the
+number of pixels the locale's baked run covers
+([ADR-026](ADR-026-locally-versioned-observation-profiles.md), amendment for #190, which lists what
+it does not see; "garbled" text of the same amount of ink is one such case).

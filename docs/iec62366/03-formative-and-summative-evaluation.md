@@ -36,8 +36,9 @@ a fixed check suite against the captured pixels:
   specified bounds.
 - **`ChromeColor`** — sampled pixels in a node's glyph-free regions match the theme token's exact
   expected byte value.
-- **`TextPresence`** — ink coverage inside a text node's bounds falls within a band consistent
-  with the active locale's compiled glyph run, catching blank, clipped, or garbled text.
+- **`TextPresence`** — the amount of ink inside a text node's bounds matches what the active
+  locale's baked run paints, catching blank, clipped, or largely incomplete text. It compares neither
+  positions nor shapes (ADR-026).
 - **`InkContainment`** — no ink appears on a panel or the clear colour within 8 pixels outside a
   node's bounds, checked per node per locale. It does not see ink inside another content node's
   rectangle or beyond that margin (ADR-026).

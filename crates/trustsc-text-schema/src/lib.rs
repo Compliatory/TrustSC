@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use trustsc_core::{TrustScResult, Validates, ValidationError, validate_non_empty};
 
@@ -146,6 +146,19 @@ pub struct TextRunMeasure {
     pub width: u32,
     /// From the first line's top: `(lines - 1)` line advances plus the tallest line's height.
     pub height: u32,
+}
+
+/// How many pixels a run paints, from its baked coverage: what a verifier expects to find drawn.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextRunInk {
+    /// Pixels some glyph of the run covers by at least [`TextRunInk::VISIBLE_COVERAGE`] of 255.
+    pub visible: u32,
+    /// Pixels some glyph of the run covers at all: nothing else of the run can change a pixel.
+    pub painted: u32,
+}
+
+impl TextRunInk {
+    pub const VISIBLE_COVERAGE: u8 = 64;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -403,6 +416,53 @@ impl TextPackage {
             self.find_glyph(atlas_index, glyph_id)
         })
         .map_err(|error| ValidationError::new(error.to_string()))
+    }
+
+    /// Counts the pixels a run paints when drawn texel for texel. A pixel several glyphs share is
+    /// counted once, with the largest of their coverages.
+    pub fn run_ink(&self, run: &CompiledTextRun) -> TrustScResult<TextRunInk> {
+        let mut coverage = BTreeMap::new();
+        for glyph in &run.glyphs {
+            let atlas_glyph = self
+                .find_glyph(glyph.atlas_index, glyph.glyph_id)
+                .ok_or_else(|| ValidationError::new("text run names an unknown glyph"))?;
+            let atlas = self
+                .atlases
+                .get(usize::from(atlas_glyph.atlas_index))
+                .ok_or_else(|| ValidationError::new("atlas glyph names an unknown atlas"))?;
+            for row in 0..atlas_glyph.height {
+                for column in 0..atlas_glyph.width {
+                    let x = u32::from(atlas_glyph.x) + u32::from(column);
+                    let y = u32::from(atlas_glyph.y) + u32::from(row);
+                    let texel = (x < u32::from(atlas.width))
+                        .then(|| atlas.pixels.get((y * u32::from(atlas.width) + x) as usize))
+                        .flatten()
+                        .copied()
+                        .ok_or_else(|| ValidationError::new("atlas glyph leaves its atlas"))?;
+                    if texel == 0 {
+                        continue;
+                    }
+                    let position = (
+                        i64::from(glyph.x) + i64::from(column),
+                        i64::from(glyph.y) + i64::from(row),
+                    );
+                    let covered: &mut u8 = coverage.entry(position).or_default();
+                    *covered = (*covered).max(texel);
+                }
+            }
+        }
+        let count = |pixels: usize| {
+            u32::try_from(pixels).map_err(|_| ValidationError::new("text run ink overflows"))
+        };
+        Ok(TextRunInk {
+            visible: count(
+                coverage
+                    .values()
+                    .filter(|covered| **covered >= TextRunInk::VISIBLE_COVERAGE)
+                    .count(),
+            )?,
+            painted: count(coverage.len())?,
+        })
     }
 
     /// Measures a run line by line. A line is the glyphs sharing a baseline, `y + bearing_y`; the
@@ -669,6 +729,25 @@ mod tests {
             let error = package.validate().expect_err("malformed locale");
             assert_eq!(error.code(), Some(MALFORMED_LOCALE_TAG));
         }
+    }
+
+    #[test]
+    fn run_ink_counts_each_covered_pixel_once_with_its_largest_coverage() {
+        let mut package = minimal_package();
+        package.atlases[0] = TextureAtlas { width: 2, height: 2, pixels: vec![0, 63, 64, 255] };
+        package.atlas_glyphs[0].width = 2;
+        package.atlas_glyphs[0].height = 2;
+        let mut run = package.runs[0].clone();
+        let ink = |visible, painted| TextRunInk { visible, painted };
+        assert_eq!(package.run_ink(&run).unwrap(), ink(2, 3));
+
+        // The same glyph one pixel to the right: its transparent texel lands on a painted pixel,
+        // and the pixel covered by 255 and by 64 counts once.
+        run.glyphs.push(CompiledGlyph { x: 1, ..run.glyphs[0] });
+        assert_eq!(package.run_ink(&run).unwrap(), ink(3, 5));
+
+        run.glyphs[0].glyph_id = 2;
+        assert!(package.run_ink(&run).is_err());
     }
 
     #[test]

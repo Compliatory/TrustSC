@@ -416,10 +416,14 @@ pub(crate) fn golden_bounds_check(
     }
 }
 
+/// The node holds as many ink pixels as its baked run paints
+/// (`trustsc.local/glyph-area-coverage` version 3, ADR-026): at least the pixels the run covers
+/// visibly, at least one, and at most the pixels it covers at all. The node's size does not enter
+/// the band. Only the number is compared, never where the pixels are or what shape they form.
 pub(crate) fn text_presence_check(
     node: &CompiledNode,
     all_nodes: &[CompiledNode],
-    glyph_count: u32,
+    (visible, painted): (u32, u32),
     frame: &FramePixels,
     expectations: &FrameExpectations,
     requirement_id: Option<String>,
@@ -439,20 +443,21 @@ pub(crate) fn text_presence_check(
         }
     }
 
+    // Compared as pixel counts; the payload reports the same three figures per area, rounded down.
     let area = u64::from(bounds.width) * u64::from(bounds.height);
-    let coverage_ppm = if area == 0 {
-        0
-    } else {
-        ((ink_pixels * 1_000_000) / area) as u32
+    let ppm = |pixels: u64| match area {
+        0 => 0,
+        _ => (pixels.saturating_mul(1_000_000) / area).min(u64::from(u32::MAX)) as u32,
     };
-
-    let (expected_min_ppm, expected_max_ppm) =
-        crate::coverage_band_for_lines(glyph_count, expectations.line_count(node.id), bounds);
-    let outcome = if coverage_ppm >= expected_min_ppm && coverage_ppm <= expected_max_ppm {
+    let min_ink = u64::from(visible.max(1));
+    let max_ink = u64::from(painted);
+    let outcome = if (min_ink..=max_ink).contains(&ink_pixels) {
         CheckOutcome::Pass
     } else {
         CheckOutcome::Fail
     };
+    let (coverage_ppm, expected_min_ppm, expected_max_ppm) =
+        (ppm(ink_pixels), ppm(min_ink), ppm(max_ink));
 
     CheckResult {
         check_id: format!("{}::text_presence", node.id),
