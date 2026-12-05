@@ -64,8 +64,7 @@ git clone <MduX> mdux && git -C mdux checkout 83eab2d9e6e5626419f651c582b0814028
 git clone https://github.com/Compliatory/MedUI medui && git -C medui checkout 9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb
 cmake -S mdux -B mdux-build -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release \
       -DMDUX_BUILD_EXAMPLES=ON -DMDUX_BUILD_TESTS=ON -DMDUX_BUILD_PREVIEW=ON
-cmake --build mdux-build
-cargo build --locked --workspace
+cmake --build mdux-build   # all targets, as for this audit; the script rebuilds what it calls
 python3 -I scripts/interop/run.py --mdux-source mdux --mdux-build mdux-build --medui medui
 ```
 
@@ -202,7 +201,8 @@ Run `scripts/interop/run.py` as a job of its own.
 
 - **Pin** everything in `pins.toml`: the MduX and MedUI commits; build MduX in the `gcc:16.1.0`
   container with CMake 4.3.6 as its CI does; TrustSC is the checkout under test. The script refuses
-  a checkout that is not at its pin. Also pin Python 3.11 or later (`tomllib`).
+  a checkout that is not at its pin, a modified MduX checkout and a build directory of another source,
+  and it rebuilds the tools it calls on both sides before comparing. Also pin Python 3.11 or later (`tomllib`).
 - **Build MduX** with `-DMDUX_BUILD_TESTS=OFF -DMDUX_BUILD_EXAMPLES=OFF` and only the targets the
   script calls: `mdux-medui-check mdux-meduic mdux-textbake mdux-imagebake mdux-mlbake
   mdux-shaderbake mdux-scenariobake mdux-screenemit`. Checked here: 295 steps, 59 s with `-j4` on a
@@ -211,7 +211,7 @@ Run `scripts/interop/run.py` as a job of its own.
   without it).
 - **Cache** the MduX build directory under a key of the MduX commit, compiler and CMake version: it
   changes only when a pin changes.
-- **Cost**: the script itself takes about 2 s once both sides are built. A cold job adds the MduX
+- **Cost**: the comparison itself takes a few seconds once both sides are built. A cold job adds the MduX
   targets (a few minutes expected on a hosted runner, not measured) and `cargo build --locked
   --workspace`; a warm one is about the TrustSC build.
 - **Gate**: any difference from `expected.json` fails. A change that closes a divergence updates the

@@ -4,9 +4,9 @@
     python3 -I scripts/interop/run.py --mdux-source DIR --mdux-build DIR --medui DIR
                                       [--expected scripts/interop/expected.json] [--update]
 
-Run `cargo build --locked --workspace` first. The MduX checkout and the MedUI checkout must be at
-the commits of pins.toml. Nothing is written outside a temporary directory, except `--expected`
-with `--update`. Without `--update`, a result that differs from `--expected` exits 1: either a
+Configure the MduX build directory first; the script then brings the MduX tools it calls and the
+TrustSC workspace up to date. The MduX and MedUI checkouts must be at the commits of pins.toml.
+The comparison writes only to a temporary directory, and to `--expected` with `--update`. Without `--update`, a result that differs from `--expected` exits 1: either a
 new divergence, or a closed one whose record must be updated.
 """
 
@@ -27,6 +27,8 @@ sys.dont_write_bytecode = True
 from probes import PROBES  # noqa: E402
 
 TRUSTSC = HERE.parent.parent
+MDUX_TOOLS = ["mdux-medui-check", "mdux-meduic", "mdux-textbake", "mdux-imagebake", "mdux-mlbake",
+              "mdux-shaderbake", "mdux-scenariobake", "mdux-screenemit"]
 
 
 class Run:
@@ -432,6 +434,26 @@ def _sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def build_tools(mdux, build):
+    """Bring both sets of binaries up to date, so that a stale or unrelated build cannot be compared."""
+    dirty = subprocess.run(["git", "-C", mdux, "status", "--porcelain", "--untracked-files=no"],
+                           capture_output=True, text=True, check=True).stdout
+    if dirty:
+        raise SystemExit(f"the MduX checkout has local changes:\n{dirty}")
+    cache = build / "CMakeCache.txt"
+    home = re.search(r"^CMAKE_HOME_DIRECTORY:INTERNAL=(.*)$",
+                     cache.read_text() if cache.is_file() else "", re.M)
+    if not home or Path(home.group(1)).resolve() != mdux:
+        raise SystemExit(f"{build} is not a build of {mdux}")
+    cargo = shutil.which("cargo") or str(Path.home() / ".cargo/bin/cargo")
+    for argv in (["cmake", "--build", build, "--target", *MDUX_TOOLS],
+                 [cargo, "build", "--locked", "--workspace", "--target-dir", TRUSTSC / "target"]):
+        done = subprocess.run([str(a) for a in argv], cwd=TRUSTSC, capture_output=True, text=True,
+                              errors="replace")
+        if done.returncode:
+            raise SystemExit(f"build failed: {done.stdout[-4000:]}{done.stderr[-4000:]}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("--mdux-source", required=True)
@@ -446,6 +468,7 @@ def main():
                               text=True, check=True).stdout.strip()
         if head != pins[name]["commit"]:
             raise SystemExit(f"{name} checkout is at {head}, pins.toml names {pins[name]['commit']}")
+    build_tools(Path(args.mdux_source).resolve(), Path(args.mdux_build).resolve())
     with tempfile.TemporaryDirectory(prefix="interop-") as tmp:
         run = Run(args, Path(tmp).resolve())
         results = {"medui": run.medui_matrix(), "compiled": run.compiled(), "layout": run.layout(), "recipes": run.recipes(), "assets": run.assets(),
