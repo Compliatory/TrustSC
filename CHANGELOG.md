@@ -9,6 +9,9 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Added
 
+- `examples/endoscope_monitor`, TrustSC's equivalent of the MduX endoscope monitor screen, and the
+  [comparison of the two projects' evidence](docs/parity/evidence-comparison.md) (#183). Its
+  `--verify-ui` run fails (#189, #190, #191).
 - An application states the model it approves (`ModelApproval`, the package's content digest), and
   both classifier constructors refuse any other package, including a self-consistent one:
   `ModelError::NotApproved` on the static path, a `ValidationError` coded `ModelNotApproved` on the

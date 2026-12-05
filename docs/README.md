@@ -27,6 +27,8 @@ quickstart; the pages below go deeper.
 - **[Automated UI verification](verification/ui-verification.md)** — the `--verify-ui` operator
   guide (ADR-016): run modes, the check vocabulary and their tolerances, the report schema, and the
   lavapipe `ColorHash` baseline bootstrap/refresh procedure.
+- **[MduX and TrustSC evidence comparison](parity/evidence-comparison.md)** — one dated run of both
+  projects on an equivalent screen, outcome by outcome.
 - **[SOUP register](governance/soup-register.toml)** — the structured, audit-ready register of
   every third-party dependency reachable from host tooling and presentation adapters.
 - **[AI agent onboarding](../AGENTS.md)** — the canonical, tool-neutral instruction file for AI

@@ -1,0 +1,14 @@
+[package]
+name = "endoscope_monitor"
+version = "0.8.0"
+edition = "2024"
+
+[build-dependencies]
+trustsc-build = { path = "../../crates/trustsc-build" }
+
+[dependencies]
+trustsc = { path = "../../crates/trustsc" }
+trustsc-vulkan-winit = { path = "../../adapters/trustsc-vulkan-winit" }
+
+[dev-dependencies]
+trustsc-ui-verify = { path = "../../crates/trustsc-ui-verify" }
