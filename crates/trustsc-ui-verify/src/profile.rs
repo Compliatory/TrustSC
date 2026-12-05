@@ -51,7 +51,10 @@ impl CheckKind {
     /// The profile of the arithmetic this build runs for the check.
     pub fn observation_profile(&self) -> ObservationProfile {
         let version = match self {
-            CheckKind::ChromeColor | CheckKind::TextPresence | CheckKind::InkContainment => 2,
+            CheckKind::GoldenBounds
+            | CheckKind::ChromeColor
+            | CheckKind::TextPresence
+            | CheckKind::InkContainment => 2,
             _ => 1,
         };
         let id = match self {
@@ -102,7 +105,7 @@ mod tests {
         assert_eq!(
             published,
             [
-                ("ink-in-bounds", 1),
+                ("ink-in-bounds", 2),
                 ("chrome-colour", 2),
                 ("glyph-area-coverage", 2),
                 ("ink-containment", 2),

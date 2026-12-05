@@ -15,6 +15,13 @@ below no longer compiles. The 4 rows it derived are a record of the commit named
 current behaviour. No TrustSC screen can currently yield a shared envelope row. The recorded results
 below are unchanged and were not re-run.
 
+**Note of 2026-12-05 ([#189](https://github.com/Compliatory/TrustSC/issues/189)).**
+`golden_bounds` is now `trustsc.local/ink-in-bounds` version 2 ([ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md)).
+A later lavapipe run of `examples/endoscope_monitor` alone passes it on `emergency-halt` in all four
+locales (en-US measured ink `{x:750, y:29, width:83, height:13}`). The run still fails on
+`text_presence` and `text_contrast` (#190, #191). The recorded results below are version 1 results;
+MduX was not re-run.
+
 ## What was run
 
 | | MduX | TrustSC |

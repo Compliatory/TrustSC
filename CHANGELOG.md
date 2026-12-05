@@ -7,6 +7,14 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ## [Unreleased]
 
+### Changed
+
+- `golden_bounds` is observation profile `trustsc.local/ink-in-bounds` version 2: outside the golden
+  rectangle it no longer counts pixels inside another node that is not a `Panel`, so an abutting
+  control's ink no longer fails a correct one (#189). It consequently no longer sees an overflow or a
+  displacement into such a node. The committed verification files are re-baked; version 1 results
+  keep their meaning.
+
 ### Added
 
 - The maintainer's decisions of 2026-12-05 on ADR-025 to ADR-031 (#185), prepared by a
