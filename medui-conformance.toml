@@ -1,9 +1,9 @@
 repository = "https://github.com/Compliatory/MedUI"
-version = "0.3.0-rc.1"
+version = "0.3.0"
 # The single source of truth for the pin: CI derives its `actions/checkout` ref from this line,
 # and `crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs` reads the same file, so the
 # workflow and the harness cannot drift apart.
-commit = "9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb"
+commit = "401bdcb69fab413f2926e2965c54d231cff2df3f"
 # Each claimed phase has an adapter in `shared_conformance.rs` calling that phase's own entry
 # point.
 capabilities = ["syntax", "semantics", "layout", "safety"]

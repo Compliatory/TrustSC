@@ -29,7 +29,7 @@ const PROFILE: &str = "MEDUI-PROFILE-RENDERED";
 const RUNNABLE_PROFILES: &[&str] = &[PROFILE, "MEDUI-PROFILE-EVIDENCE"];
 
 /// The number of `rendered-check` vectors at the pinned commit; a new pin must restate it.
-const PINNED_VECTORS: usize = 33;
+const PINNED_VECTORS: usize = 35;
 
 #[test]
 fn pinned_rendered_profile_vectors() {
