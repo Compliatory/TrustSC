@@ -201,7 +201,7 @@ Run `scripts/interop/run.py` as a job of its own.
 
 - **Pin** everything in `pins.toml`: the MduX and MedUI commits; build MduX in the `gcc:16.1.0`
   container with CMake 4.3.6 as its CI does; TrustSC is the checkout under test. The script refuses
-  a checkout that is not at its pin, a modified MduX checkout and a build directory of another source,
+  a checkout that is not at its pin, a modified MduX or MedUI checkout and a build directory of another source,
   and it rebuilds the tools it calls on both sides before comparing. Also pin Python 3.11 or later (`tomllib`).
 - **Build MduX** with `-DMDUX_BUILD_TESTS=OFF -DMDUX_BUILD_EXAMPLES=OFF` and only the targets the
   script calls: `mdux-medui-check mdux-meduic mdux-textbake mdux-imagebake mdux-mlbake

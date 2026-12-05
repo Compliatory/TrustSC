@@ -436,10 +436,6 @@ def _sha256(path):
 
 def build_tools(mdux, build):
     """Bring both sets of binaries up to date, so that a stale or unrelated build cannot be compared."""
-    dirty = subprocess.run(["git", "-C", mdux, "status", "--porcelain", "--untracked-files=no"],
-                           capture_output=True, text=True, check=True).stdout
-    if dirty:
-        raise SystemExit(f"the MduX checkout has local changes:\n{dirty}")
     cache = build / "CMakeCache.txt"
     home = re.search(r"^CMAKE_HOME_DIRECTORY:INTERNAL=(.*)$",
                      cache.read_text() if cache.is_file() else "", re.M)
@@ -468,6 +464,10 @@ def main():
                               text=True, check=True).stdout.strip()
         if head != pins[name]["commit"]:
             raise SystemExit(f"{name} checkout is at {head}, pins.toml names {pins[name]['commit']}")
+        dirty = subprocess.run(["git", "-C", path, "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True, check=True).stdout
+        if dirty:
+            raise SystemExit(f"the {name} checkout has local changes:\n{dirty}")
     build_tools(Path(args.mdux_source).resolve(), Path(args.mdux_build).resolve())
     with tempfile.TemporaryDirectory(prefix="interop-") as tmp:
         run = Run(args, Path(tmp).resolve())
