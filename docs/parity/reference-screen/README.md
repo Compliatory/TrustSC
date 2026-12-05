@@ -96,8 +96,8 @@ Seen on the en-US frames, not measured:
 
 MduX: 48 obligations (12 per locale), all `Held`; envelope of 32 rows, all `pass`, 16 text presence
 outcomes left out as local. The envelope was checked against the pinned `evidence.schema.json`.
-TrustSC: 124 obligations, no reconciliation problem; per locale 29 pass, one backend-scoped digest
-pair and one unmeasured contrast (empty field). **No envelope**: "no obligation of this screen maps
+TrustSC: 124 obligations, no reconciliation problem; per locale 28 held, two backend-scoped
+digests and one unmeasured contrast (empty field). **No envelope**: "no obligation of this screen maps
 to a shared rule".
 
 For each shared row MduX derives (each in four locales):
@@ -145,8 +145,7 @@ differ. Nothing here was mapped to a shared rule to make a row appear.
 **Not posted.** A maintainer decides whether and in what form to send this. MedUI contributions are
 by invitation and need its CLA.
 
-The proposal places this directory at `reference/common-screen/`, without `trustsc` paths in the
-screen recipe and with links to TrustSC issues made absolute. A copy of the pinned MedUI checkout
+The proposal places this directory at `reference/common-screen/`, with links to TrustSC issues made absolute. A copy of the pinned MedUI checkout
 with the directory added passed `tools/validate.py`. It adds no conformance case and changes no
 contract text.
 
