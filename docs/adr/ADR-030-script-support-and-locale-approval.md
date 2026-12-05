@@ -2,10 +2,29 @@
 
 ## Status
 
-Proposed (maintainer acceptance). Amends
-[ADR-004](ADR-004-unicode-localization-and-fallback-policy.md). One question is deliberately left
-open for the maintainer: who writes the shaper (decision 2). Nothing here is implemented; no code
+Accepted as direction only (2026-12-05, maintainer decision, #185), following the
+[review](../governance/proposed-adr-review-025-031.md). Amends
+[ADR-004](ADR-004-unicode-localization-and-fallback-policy.md). Nothing here is implemented; no code
 and no dependency changes with this record.
+
+**Accepted:** decisions 1 and 3 to 7 bind later work. They claim nothing about the software today.
+
+**Not accepted, or not covered by this acceptance:**
+
+- **Decision 2, who writes the shaper, is deferred.** Neither option is chosen, the recommendation of
+  `harfrust` included. This acceptance permits no new dependency and no shaper implementation to rely
+  on either choice. No date or trigger is set; Tier 1 `GPOS` positioning will need the choice.
+- **No implementation, script support or locale approval.** No locale is approved by it.
+- **No requirement of decision 7 is thereby met.** X1, X3, X4 and X5 are still refused only in part
+  or not at all, and no issue is filed for that follow-up.
+- The locale coverage matrix of decision 8 is not built and has no issue.
+- Decision 5 stands as written, voiding an approval on any change of a named digest. Whether to void
+  per string instead is left open and would take an amendment.
+- The review sheets of #184 review strings, not the fixture corpus of L4, so a completed #184 review
+  does not by itself satisfy L5. Whether to reword L5 is left open.
+
+Advice carried from the review, not a decision: apply the position-rounding rule of decision 4 before
+commissioning reviews that must survive it, because it re-bakes every package.
 
 ## Context
 

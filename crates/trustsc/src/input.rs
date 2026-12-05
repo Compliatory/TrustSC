@@ -443,12 +443,12 @@ impl std::error::Error for PressError {}
 /// Nodes are searched from the last declared to the first, and the first one covering the point
 /// wins whatever its kind: a label, image, panel, trace or viewport blocks the press.
 ///
-/// Node order is **not** by itself the paint order: the Vulkan renderer draws by pass (panels,
-/// viewports, images, traces, control faces, text). The two agree on a compiled screen because
-/// the MedUI compiler lists every `Panel` (the synthesised `<row>-background` underlays) before
-/// all other nodes, and refuses every overlap between other nodes that involves a positioned one.
-/// A screen built by hand must keep the same two properties, and a change that allows any other
-/// overlap must first make paint order and hit order the same.
+/// Node order is **not** by itself the pass order: the Vulkan renderer draws by pass (panels,
+/// viewports, images, traces, control faces, text). Where nodes overlap, paint follows node order
+/// through [`crate::paint_layers`], which repeats the passes per layer, so that the node hit is the
+/// one painted on top (ADR-029 §7). The MedUI compiler lists only the backgrounds of top-level rows
+/// ahead of every other node and refuses the overlaps ADR-029 §7 does not allow. A renderer of a
+/// hand-built screen has to apply the same layers.
 pub fn resolve_press<'a>(
     screen: &'a CompiledScreenPackage,
     x: i32,

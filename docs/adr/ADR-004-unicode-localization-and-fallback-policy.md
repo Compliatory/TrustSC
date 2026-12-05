@@ -54,6 +54,6 @@ own version, not the `unicode_version` recorded by the recipe. No governed crate
 dependency.
 
 
-**Pointer (2026-12-04).** [ADR-030](ADR-030-script-support-and-locale-approval.md) (Proposed) states
+**Pointer (2026-12-04).** [ADR-030](ADR-030-script-support-and-locale-approval.md) (Accepted as direction only, 2026-12-05) states
 which scripts need shaping and where it happens, what stays refused, and the evidence a locale
 approval needs. Its "approved for a locale" is stricter than the approved set above.

@@ -125,8 +125,19 @@ verification evidence exists for the unimplemented ones, and none is an entry of
 | REQ-TSC-INPUT-007 | A critical activation is returned to the host with node, requirement, event and sequence; the toolkit executes no device action. | #84 (implemented; unit tests in `crates/trustsc/src/input.rs`, `crates/trustsc/src/verify_scenario.rs` and `adapters/trustsc-vulkan-winit`; the windowed loop's stop is not exercised by an automated test) |
 | REQ-TSC-INPUT-008 | The input path allocates nothing after construction. | #86 (implemented for the governed path; allocation checks in `tools/trustsc-alloc-check`; `FrameInputs` refusals included since #148; renderer and event loop not covered) |
 
-The policy for executing a critical action, auditing it and stopping the device in an orderly way
-belongs to the integrating manufacturer and is **open for domain review**. TrustSC records a
+The policy for executing a critical action belongs to the integrating manufacturer
+([ADR-027](../../../docs/adr/ADR-027-bounded-input-and-critical-action.md), amendment of 2026-12-05,
+Proposed). For each critical action the integrator defines and verifies:
+
+- what a halt means for the device;
+- which software item executes it;
+- how its execution and its failure are audited and persisted;
+- how quickly it must happen;
+- what an orderly stop is.
+
+TrustSC answers none of these. Operating buttons by keyboard is required, and nothing may depend on
+a keyboard being present (same amendment); it is **not implemented**
+([#197](https://github.com/Compliatory/TrustSC/issues/197)). TrustSC records a
 `Runtime` audit event, hands it to the host's sink if one is registered
 (`App::with_audit_sink`, [ADR-031](../../../docs/adr/ADR-031-audit-trail-ownership-and-bounds.md))
 and returns the action; it does not persist that trail, stop the device or claim any clinical

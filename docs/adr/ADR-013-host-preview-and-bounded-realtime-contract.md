@@ -4,7 +4,7 @@
 
 Accepted
 
-> 2026-12-04: [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) (Proposed)
+> 2026-12-04: [ADR-028](ADR-028-governed-draw-list-and-tessellated-primitives.md) (Accepted 2026-12-05)
 > gives per-frame geometry a declared budget in vertices, indices and commands, checked before the
 > first frame. Implemented for the solid chrome
 > ([#101](https://github.com/Compliatory/TrustSC/issues/101)); the other passes keep their own

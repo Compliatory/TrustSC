@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Proposed; [amended 2026-12-05](#amendment-of-2026-12-05-185).
 
 ## Context
 
@@ -487,6 +487,62 @@ Two related changes are outside the profiles. The committed `verification.json` 
 uniform ground ([ADR-029](ADR-029-nested-containers-column-grid-overlay.md) §8): the check outcome
 and its profile are unchanged, and no screen compiled before #106 has such a node. Changes to the
 renderer and to compiled node order change inputs of the predicates (§1), not their arithmetic.
+
+## Amendment of 2026-12-05 (#185)
+
+This record stays Proposed. No predicate changes.
+
+### Two published identities that were not recorded
+
+`profile.rs` also publishes the identities of the two scenario obligations of
+[#93](https://github.com/Compliatory/TrustSC/issues/93). Neither observes pixels by itself, neither
+maps to a shared rule, and both are immutable under §1 from this record on.
+
+- **`trustsc.local/scenario-binding` version 1.** One outcome per `expect_text`, `expect_status` or
+  `expect_number` step of a scenario, per requested scope. The replay first settles a pending update,
+  then reads the value `FrameInputs` holds for the source. It passes when a value is present and
+  equals the expected one (exact string or integer equality). A step refused because it needs an
+  update after the application requested a stop fails.
+- **`trustsc.local/scenario-capture` version 1.** One outcome per capture marker of a scenario, per
+  requested scope. A pass records that the marker was reached and that its frame was drawn, read back,
+  written out and handed to the frame checks. It says nothing about the pixels: those checks are
+  separate obligations with their own profiles. No failing outcome is recorded: a marker that is not
+  reached leaves its obligation without an outcome, and a frame that cannot be drawn or written ends
+  the run with an error.
+
+### Which section is current
+
+The body keeps superseded descriptions, and some amendments sit under "Known limits". Read:
+
+| Subject | Current text |
+|---|---|
+| `ink-in-bounds`, `raw-image-digest`, `text-contrast` | §2.2, §2.4, §2.7, version 1 |
+| `ink-containment` | §2.3 as replaced in step 2 by the amendment for #170 (version 2) |
+| `chrome-colour` | §2.5 with the amendment of #107 (version 2) |
+| `glyph-area-coverage` | §2.6 with the amendment for #72 (version 2) |
+| `extent-equality`, `tint-composition`, `region-painted` | §7.2 to §7.4, version 1 |
+| Ground resolution | the amendment of #106, replacing that of §7.1 |
+| Applicability | §7.5 with the amendment for #93, and the grounds of #106 |
+
+### Identity and description are not adequacy
+
+The recorded predicates have known defects that fail correct screens:
+[#189](https://github.com/Compliatory/TrustSC/issues/189) (`ink-in-bounds` counts a neighbour's
+ink), [#190](https://github.com/Compliatory/TrustSC/issues/190) (the coverage band follows the box
+height) and [#191](https://github.com/Compliatory/TrustSC/issues/191) (label colour against some
+faces). `ink-in-bounds` also passes an empty node and `raw-image-digest` zero-fills outside the
+frame. Following the review, the record describes the published versions as they are and each defect
+is fixed by a new version, not by editing one; acceptance of this record, when given, covers the
+identity and description of the predicates, **not their adequacy**.
+
+### Left open
+
+- Whether a change of **applicability** needs a new version. §7.5 says applicability decides which
+  obligations exist or their outcome, then requires a new version for a changed composite count only,
+  and #93 and #106 changed applicability without one. Either applicability is outside the identity,
+  and is recorded by the obligations of the verification files, or it is versioned. Not decided.
+- The 4.5:1 contrast minimum stays provisional: whether to accept it as such or to obtain the domain
+  review first is not decided.
 
 ## Alternatives considered
 

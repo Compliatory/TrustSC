@@ -3,7 +3,13 @@
 Preparation for the maintainer's decision ([#185](https://github.com/Compliatory/TrustSC/issues/185)).
 Written on 2026-12-04.
 
-**No decision has been taken.** All seven records remain `Proposed`. Each "Recommendation" below is
+> **Decided on 2026-12-05** (maintainer, #185). The text below is the review as written before the
+> decision and is not updated. ADR-028 and ADR-031 are Accepted; ADR-030 is Accepted as direction
+> only; ADR-025, 026, 027 and 029 are amended and remain Proposed. Keyboard operation of buttons is
+> required, with nothing depending on a keyboard being present (not implemented, #197). The status and amendment of each
+> [record](../adr/README.md) say what was decided and what is still open.
+
+**No decision had been taken when this was written.** All seven records remain `Proposed`. Each "Recommendation" below is
 advice, and the maintainer may reject any of it. This document is not a regulatory record, approval
 or certification.
 

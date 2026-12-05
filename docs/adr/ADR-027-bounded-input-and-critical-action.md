@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Proposed; [amended 2026-12-05](#amendment-of-2026-12-05-185).
 
 §3 is implemented ([#82](https://github.com/Compliatory/TrustSC/issues/82)); §1, §2, §4, §5 and
 the windowed adapter's order of §7 are implemented
@@ -304,7 +304,7 @@ The refusal cannot tell whether a registered closure handles the action: one tha
 compiles once it returns a directive. And the audit trail is held in memory: the windowed adapter
 neither persists it nor exports it after startup.
 
-> 2026-12-04: [ADR-031](ADR-031-audit-trail-ownership-and-bounds.md) (Proposed, #171) bounds the
+> 2026-12-04: [ADR-031](ADR-031-audit-trail-ownership-and-bounds.md) (Accepted 2026-12-05, #171) bounds the
 > trail and hands each event to a host sink as it is recorded; persisting it remains the host's.
 
 What the examples do instead: no committed `.medui` screen declares `TriggerHalt` (`hello_world`
@@ -377,6 +377,64 @@ by one physical pixel at a rectangle edge. They agree at integer scales, which #
   change and is left open. Separate axis scales are rejected by the contract this record follows.
 - **Keep the adapter's exit on `TriggerHalt` as a default.** Rejected: the toolkit would go on
   executing a device action whose policy it does not know.
+
+## Amendment of 2026-12-05 (#185)
+
+This record stays Proposed.
+
+### The halt policy (answers §8, "Open for domain review")
+
+**The toolkit decides none of it.** Each of the following is an obligation of the integrating
+manufacturer, recorded in the
+[software detailed design](../../software_development_file/regulatory/IEC_62304/SDD.md) and the
+[risk management file](../../software_development_file/regulatory/ISO_14971/Risk_Management_File.md):
+what a halt means for the device; which software executes it; how its execution and its failure are
+audited and persisted; how quickly it must happen; and what an orderly stop is. This allocates the
+questions; it answers none of them for any device, and TrustSC claims no clinical behaviour. A
+registered input closure may ignore a halt (the one in `examples/endoscope_monitor` returns
+`Continue`), and the startup refusal does not detect that.
+
+### Limits of the implementation
+
+Read from the code; none was tried on a real window, keyboard or touchscreen.
+
+- **No button can be operated by keyboard.** `KeyCode` has no activation key. Keys move focus
+  between text inputs and edit them.
+- **Touch is not handled.** The adapter handles no `WindowEvent::Touch`; where the platform reports
+  touch only that way, a touchscreen does nothing.
+- **Pointer input can be lost altogether.** A window whose width and height ratios differ refuses all
+  pointer input (§3), reported on stderr only. With the first limit, no control, halt included, can
+  then be operated.
+- **Text events are not as §1 says.** §1 calls a text event one scalar "that the platform has already
+  composed". The adapter takes the characters of winit's `logical_key`, not of `KeyEvent::text`,
+  which winit documents as holding the produced text, dead-key cases included. It also reads no Ctrl
+  state, and `logical_key` ignores that modifier, so Ctrl+V would type `v`.
+- A `CriticalButton` has no pressed appearance (§5 speaks of `Button` only).
+- A critical press suppressed by queue overflow is not on the audit trail
+  ([ADR-031](ADR-031-audit-trail-ownership-and-bounds.md)).
+
+The comment on `resolve_press` that still described every panel as listed first is corrected with
+this amendment.
+
+### Keyboard operation is required (decided 2026-12-05)
+
+Some target devices have a keyboard and others do not. Therefore:
+
+- **operating buttons by keyboard is required**;
+- **nothing may depend on a keyboard being present:** every function stays operable without one.
+
+**Not implemented.** The limits above are those of the software.
+[#197](https://github.com/Compliatory/TrustSC/issues/197) is to implement it; the focus order and
+the activation key are not defined by this amendment. The decision does not say whether touch is
+supported.
+
+### Left open
+
+- Refusal of pointer input on an unsupported geometry: keep it, letterbox, or add a visible
+  indication or an event to the host.
+- Suppressed critical presses: leave them unrecorded, or record them.
+- Touch and modifier keys: declare touch unsupported and ignore modified characters, or implement
+  them.
 
 ## References
 

@@ -9,9 +9,14 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Added
 
-- A [review of the Proposed ADR-025 to ADR-031](docs/governance/proposed-adr-review-025-031.md) to
-  prepare the maintainer's decision (#185). No decision has been taken: all seven stay Proposed.
-  ADR-027 gains a factual amendment.
+- The maintainer's decisions of 2026-12-05 on ADR-025 to ADR-031 (#185), prepared by a
+  [review](docs/governance/proposed-adr-review-025-031.md): ADR-028 and ADR-031 are Accepted and
+  ADR-030 is Accepted as direction only (no shaper chosen, nothing implemented, no locale approved).
+  ADR-025, 026, 027 and 029 are amended and stay Proposed. The halt policy is an integrator
+  obligation, recorded in the SDD and the risk file. Keyboard operation of buttons is required, and
+  nothing may depend on a keyboard being present (not implemented, #197). `TRUSTSC-X008` is to cover every
+  `CriticalButton` (#196, not yet implemented). Component inventory gaps now name open issues
+  (#197 to #204).
 - [Review sheets](docs/verification/locale-review/README.md) for a native-reader review of the
   `vi-VN` and `ru-RU` strings, with a test that fails when a sheet and its sources differ (#184).
   No review has taken place: both locales remain unreviewed placeholders, not approved for clinical
