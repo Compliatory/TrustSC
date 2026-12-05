@@ -60,3 +60,6 @@ opencode.json
 # trustsc-medui-studio --self-test (ADR-022 wave S7) writes this preview to whatever directory
 # it's run from, for manual inspection; never a runtime input or evidence artifact.
 /self-test-preview.png
+
+# Python byte code of the helper scripts (scripts/interop).
+__pycache__/
