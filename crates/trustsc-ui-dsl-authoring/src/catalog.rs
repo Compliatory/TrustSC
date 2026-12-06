@@ -221,22 +221,22 @@ const ROW_SCHEMA: WidgetSchema = WidgetSchema {
 };
 const COLUMN_SCHEMA: WidgetSchema = WidgetSchema {
     kind_name: "Column",
-    description: "A vertical container resolved at compile time (local extension, ADR-029).",
-    contract: Contract::LocalExtension,
+    description: "A vertical container resolved at compile time (ADR-029).",
+    contract: Contract::Pinned,
     safety_critical_eligible: true,
     properties: COLUMN_PROPS,
 };
 const GRID_SCHEMA: WidgetSchema = WidgetSchema {
     kind_name: "Grid",
-    description: "A container of equal cells filled row by row (local extension, ADR-029).",
-    contract: Contract::LocalExtension,
+    description: "A container of equal cells filled row by row (ADR-029).",
+    contract: Contract::Pinned,
     safety_critical_eligible: true,
     properties: GRID_PROPS,
 };
 const OVERLAY_SCHEMA: WidgetSchema = WidgetSchema {
     kind_name: "Overlay",
-    description: "A container whose children are painted over one another (local extension, ADR-029).",
-    contract: Contract::LocalExtension,
+    description: "A container whose children are painted over one another (ADR-029).",
+    contract: Contract::Pinned,
     safety_critical_eligible: true,
     properties: OVERLAY_PROPS,
 };

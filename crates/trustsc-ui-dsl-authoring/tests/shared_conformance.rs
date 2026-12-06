@@ -17,6 +17,11 @@
 //!   `spec/diagnostics.md`. A phase claimed at reduced precision is still claimed, and reporting
 //!   more position than declared is a failure, so precision cannot move without a manifest edit.
 //!
+//! - A case this implementation does not pass is not a silent skip: [`KNOWN_FAILURES`] is the one
+//!   reviewed list, each entry naming the open issue that owns the fix, and the run fails both for
+//!   an unlisted failure and for a listed case that passes. A case whose `inputs` member no check
+//!   reads yet is reported as not judged ([`KNOWN_NOT_JUDGED`]), never as passed (#237).
+//!
 //! One adapter per phase calls exactly the production entry points that phase names:
 //!
 //! - `syntax`: `parse`.
@@ -28,6 +33,7 @@
 use std::{
     collections::BTreeSet,
     fs,
+    panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
 };
 
@@ -37,7 +43,7 @@ use trustsc_conformance_support::{
 use trustsc_text_static::layout::{clock_characters, date_characters};
 use trustsc_ui::ClockFormat;
 use trustsc_ui_dsl_authoring::{
-    CLOCK_FORMATS, SYSTEM_EVENTS,
+    ALIGNMENTS, CLOCK_FORMATS, DISTRIBUTIONS, SYSTEM_EVENTS, VERTICAL_ALIGNMENTS,
     Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
     analyze, code, local_code, parse, resolve_layout, row_schema, validate_safety, widget_catalog,
 };
@@ -67,14 +73,19 @@ fn pinned_shared_conformance_cases() {
 
     let mut executed = BTreeSet::new();
     let mut skipped = Vec::new();
+    let mut judgements = Vec::new();
     for case in &cases {
         if manifest.capabilities.contains(&case.phase) {
-            run_case(case, &manifest);
-            executed.insert(case.phase.clone());
+            let judgement = judge(case, &manifest);
+            if judgement == Judgement::Passed {
+                executed.insert(case.phase.clone());
+            }
+            judgements.push((case, judgement));
         } else {
             skipped.push(format!("{} ({})", case.id, case.phase));
         }
     }
+    assert_known_outcomes(&judgements);
 
     for capability in &manifest.capabilities {
         assert!(
@@ -98,7 +109,7 @@ fn pinned_shared_conformance_cases() {
     eprintln!("MedUI conformance: per phase: {counts}");
 
     eprintln!(
-        "MedUI conformance: {} executed / {} compiler case(s) at {}; claimed {:?}; unclaimed and not asserted: {}",
+        "MedUI conformance: {} claimed / {} compiler case(s) at {}; claimed {:?}; unclaimed and not asserted: {}",
         cases.len() - skipped.len(),
         cases.len(),
         manifest.commit,
@@ -119,6 +130,87 @@ fn assert_supported_claims(manifest: &Manifest) {
              {RUNNABLE_CAPABILITIES:?}. Add the adapter that checks that phase's normalized \
              observations before claiming it."
         );
+    }
+}
+
+/// What running one case came to.
+#[derive(Debug, PartialEq)]
+enum Judgement {
+    /// This implementation's observation is what the case pins.
+    Passed,
+    /// It is not, and nothing about the case's inputs excuses that.
+    Failed { message: String, observed: String },
+    /// The case carries an input no adapter consumes yet, and the observation is either an
+    /// acceptance (which proves nothing about a rule that needs the input) or a disagreement that
+    /// may stem from not reading it. Never counted as a pass.
+    NotJudged { reason: String, observed: String },
+}
+
+/// The `inputs` members this harness hands to a check that reads them. A member in
+/// [`Case::logical_inputs`] that is not listed here is parsed and kept, but nothing yet looks at it,
+/// so a case carrying it cannot be judged (#237). Listing a member moves its cases out of
+/// [`KNOWN_NOT_JUDGED`] into the verdicts, which that list's test enforces.
+const CONSUMED_LOGICAL_INPUTS: &[&str] = &[];
+
+/// Runs `case` and classifies the outcome; a panic of an assertion is its failure.
+fn judge(case: &Case, manifest: &Manifest) -> Judgement {
+    let outcome = catch_unwind(AssertUnwindSafe(|| run_case(case, manifest))).map_err(|panic| {
+        panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("a panic without a message")
+            .to_string()
+    });
+    classify(case, outcome, observed_signature(case))
+}
+
+/// What this implementation reported for the case, as `accepted` or its diagnostics in order
+/// (`CODE@line:column`). A known failure is recorded with this, so that it can only fail the way
+/// it was reviewed to: a different report, a missing source or a crash is a new failure.
+fn observed_signature(case: &Case) -> String {
+    let observed = catch_unwind(AssertUnwindSafe(|| {
+        let source = fs::read(&case.source)
+            .map_err(|error| format!("unobservable: {:?} does not read: {error}", case.source))?;
+        let (_, diagnostics) = observe(case, &source);
+        Ok::<_, String>(if diagnostics.is_empty() {
+            "accepted".to_string()
+        } else {
+            diagnostics
+                .iter()
+                .map(|d| {
+                    format!("{}@{}:{}", d.code, d.line.unwrap_or(0), d.column.unwrap_or(0))
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+    }));
+    match observed {
+        Ok(Ok(signature)) | Ok(Err(signature)) => signature,
+        Err(_) => "unobservable: the adapter panicked".to_string(),
+    }
+}
+
+/// The judgement of an observation: `Ok` when it is what the case pins, else the failure message.
+/// `observed` is [`observed_signature`].
+fn classify(case: &Case, outcome: Result<(), String>, observed: String) -> Judgement {
+    let unread = case
+        .logical_inputs
+        .names()
+        .into_iter()
+        .filter(|name| !CONSUMED_LOGICAL_INPUTS.contains(name))
+        .collect::<Vec<_>>();
+    match outcome {
+        Ok(()) if unread.is_empty() || !case.expect_valid => Judgement::Passed,
+        Ok(()) => Judgement::NotJudged {
+            reason: format!("accepted, but nothing reads its `{}` input", unread.join("`, `")),
+            observed,
+        },
+        Err(message) if unread.is_empty() => Judgement::Failed { message, observed },
+        Err(message) => Judgement::NotJudged {
+            reason: format!("nothing reads its `{}` input: {message}", unread.join("`, `")),
+            observed,
+        },
     }
 }
 
@@ -220,6 +312,187 @@ fn assert_clock_rendering(case: &Case, format: ClockFormat, rendering: &str) {
         }
     };
     assert_eq!(produced, expected, "{}: {format:?} rendering", case.id);
+}
+
+/// The compiler cases this implementation does not yet pass, the one reviewed list (#237). Each
+/// names the open issue that owns the fix and the report it was reviewed with (see [`Known`]). The
+/// test below fails when a listed case passes (delete its line), when any case not listed fails,
+/// and when a listed case reports anything else, so the list can only shrink. At the 0.4.0
+/// candidate (127 compiler cases) 25 cases are listed here and 11 in [`KNOWN_NOT_JUDGED`]; 7 of
+/// those 11 are refusals or mismatches the contract also counts as failing (#238 to #240 list
+/// them), 4 are acceptances that prove nothing.
+const KNOWN_FAILURES: &[Known] = &[
+    ("MEDUI-CASE-LAYOUT-EMPTY-ROW", "#238", "MEDUI-E012@4:5"),
+    ("MEDUI-CASE-LAYOUT-EMPTY-SCREEN", "#238", "MEDUI-E012@1:1"),
+    ("MEDUI-CASE-LAYOUT-HEADER-ORDER", "#238", "MEDUI-E010@2:5"),
+    ("MEDUI-CASE-LAYOUT-POSITIONED-OVER-COLUMN-BACKGROUND", "#238", "MEDUI-E051@8:9"),
+    ("MEDUI-CASE-SAFETY-ANNOTATION-WITHOUT-CHECK", "#238", "MEDUI-E010@4:5"),
+    ("MEDUI-CASE-SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT", "#238", "MEDUI-E010@3:5"),
+    ("MEDUI-CASE-SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT", "#238", "MEDUI-E071@3:33"),
+    ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW", "#239", "MEDUI-E016@4:5"),
+    ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW-REQUIREMENT", "#239", "MEDUI-E016@4:5"),
+    ("MEDUI-CASE-SEMANTICS-BUTTON-WITH-ON-PRESS", "#239", "MEDUI-E016@3:5"),
+    ("MEDUI-CASE-SEMANTICS-COLUMNS-ABOVE-LIMIT", "#239", "accepted"),
+    ("MEDUI-CASE-SEMANTICS-CRITICAL-BUTTON-WITH-SOURCE", "#239", "MEDUI-E013@10:9"),
+    ("MEDUI-CASE-SEMANTICS-REPEATED-CODE", "#239", "MEDUI-E013@8:9"),
+    ("MEDUI-CASE-SEMANTICS-STATE-COLOR-COUNT", "#239", "TRUSTSC-X004@3:5"),
+    ("MEDUI-CASE-SEMANTICS-UNKNOWN-LAYOUT-KIND", "#239", "TRUSTSC-X001@2:13"),
+    ("MEDUI-CASE-LAYOUT-COLUMN-CHILD-TOO-WIDE", "#240", "MEDUI-E051@10:20"),
+    ("MEDUI-CASE-LAYOUT-GRID-CHILD-LARGER-THAN-CELL", "#240", "MEDUI-E051@11:20"),
+    ("MEDUI-CASE-LAYOUT-OVERLAY-CHILD-LARGER-THAN-BOX", "#240", "MEDUI-E051@10:20"),
+    ("MEDUI-CASE-SAFETY-CONTAINER-COLORHASH", "#240", "MEDUI-E071@4:41"),
+    ("MEDUI-CASE-SAFETY-COVERED-ANNOTATED-NODE", "#240", "accepted"),
+    ("MEDUI-CASE-SAFETY-COVERED-CRITICAL-BUTTON", "#240", "accepted"),
+    ("MEDUI-CASE-SAFETY-COVERED-POSITIONED-NODE", "#240", "accepted"),
+    ("MEDUI-CASE-SEMANTICS-ANNOTATED-CONTAINER-WITHOUT-BACKGROUND", "#240", "accepted"),
+    ("MEDUI-CASE-SYNTAX-BACKGROUND-ID-COLLISION", "#240", "MEDUI-E012@4:5"),
+    ("MEDUI-CASE-SYNTAX-COLUMN-BACKGROUND-ID-COLLISION", "#240", "accepted"),
+];
+
+/// Cases that carry an input no check reads yet ([`CONSUMED_LOGICAL_INPUTS`]) and whose
+/// observation cannot be told from an accident: an acceptance proves nothing about a rule that
+/// needs the input, and a disagreement may be a missing input rather than a defect. They are
+/// reported as not judged, never as passed. The test fails when a listed case is judged after all
+/// (its input became consumed: move it to [`KNOWN_FAILURES`] or delete it) and when an unlisted
+/// case is not judged.
+const KNOWN_NOT_JUDGED: &[Known] = &[
+    ("MEDUI-CASE-LAYOUT-IMAGE-FILL-SIZE-MISMATCH", "#239", "accepted"),
+    ("MEDUI-CASE-LAYOUT-IMAGE-INTRINSIC-SIZE", "#239", "accepted"),
+    ("MEDUI-CASE-LAYOUT-IMAGE-SIZE-MISMATCH", "#239", "accepted"),
+    ("MEDUI-CASE-SEMANTICS-UNKNOWN-CHARSET", "#239", "MEDUI-E053@9:18"),
+    ("MEDUI-CASE-SEMANTICS-DECLARED-CHARSET", "#238", "MEDUI-E053@9:18"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINE-ADVANCE", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINES-EXCEEDED", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-ONE-LINE", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-SLACK", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-TWO-LINES", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-WIDTH-EXCEEDED", "#247", "accepted"),
+];
+
+/// Compares what every claimed case came to with [`KNOWN_FAILURES`] and [`KNOWN_NOT_JUDGED`] and
+/// reports it.
+fn assert_known_outcomes(judgements: &[(&Case, Judgement)]) {
+    let problems = known_outcome_problems(judgements, KNOWN_FAILURES, KNOWN_NOT_JUDGED);
+    assert!(
+        problems.is_empty(),
+        "the pinned corpus disagrees with the known outcomes recorded in shared_conformance.rs:\n  {}",
+        problems.join("\n  ")
+    );
+    let count = |wanted: fn(&Judgement) -> bool| judgements.iter().filter(|(_, j)| wanted(j)).count();
+    eprintln!(
+        "MedUI conformance: {} passed, {} known failures, {} not judged (of {} claimed cases)",
+        count(|j| matches!(j, Judgement::Passed)),
+        count(|j| matches!(j, Judgement::Failed { .. })),
+        count(|j| matches!(j, Judgement::NotJudged { .. })),
+        judgements.len()
+    );
+    let owner = |list: &[Known], id: &str| {
+        list.iter().find(|(case, ..)| *case == id).map_or("?", |(_, issue, _)| *issue)
+    };
+    for (case, judgement) in judgements {
+        match judgement {
+            Judgement::Failed { observed, .. } => eprintln!(
+                "  known failure {} ({}): {observed}",
+                case.id,
+                owner(KNOWN_FAILURES, &case.id)
+            ),
+            Judgement::NotJudged { reason, observed } => eprintln!(
+                "  not judged {} ({}): {} [{observed}]",
+                case.id,
+                owner(KNOWN_NOT_JUDGED, &case.id),
+                reason.lines().next().unwrap_or_default()
+            ),
+            Judgement::Passed => {}
+        }
+    }
+}
+
+/// A known case: its id, the open issue that owns it, and what this implementation reports for it
+/// (see [`observed_signature`]).
+type Known = (&'static str, &'static str, &'static str);
+
+/// Every way the outcomes differ from the two lists; empty when they agree exactly.
+fn known_outcome_problems(
+    judgements: &[(&Case, Judgement)],
+    failures: &[Known],
+    not_judged: &[Known],
+) -> Vec<String> {
+    let entry = |list: &[Known], id: &str| {
+        list.iter().find(|(case, ..)| *case == id).map(|(_, issue, observed)| (*issue, *observed))
+    };
+    let mut problems = Vec::new();
+    for (list, what) in [(failures, "known failures"), (not_judged, "not-judged cases")] {
+        let mut seen = BTreeSet::new();
+        for (id, issue, _) in list {
+            if !seen.insert(*id) {
+                problems.push(format!("the {what} list {id} twice"));
+            }
+            if !(issue.len() > 1
+                && issue.starts_with('#')
+                && issue[1..].bytes().all(|b| b.is_ascii_digit()))
+            {
+                problems.push(format!("the {what} name {issue:?} for {id}, not an issue number"));
+            }
+            if !judgements.iter().any(|(case, _)| case.id == *id) {
+                problems.push(format!("the {what} list {id}, which no claimed pinned case has"));
+            }
+        }
+    }
+    for (id, ..) in failures {
+        if entry(not_judged, id).is_some() {
+            problems.push(format!("{id} is listed as failing and as not judged"));
+        }
+    }
+    for (case, judgement) in judgements {
+        let failing = entry(failures, &case.id);
+        let unjudged = entry(not_judged, &case.id);
+        // The reviewed report must be the one given now: another is a new defect.
+        let drift = |listed: Option<(&str, &str)>, observed: &str| {
+            listed
+                .filter(|(_, recorded)| *recorded != observed)
+                .map(|(issue, recorded)| {
+                    format!(
+                        "{} no longer reports what was reviewed ({issue}): recorded `{recorded}`, \
+                         now `{observed}`; update the list only after reviewing the change",
+                        case.id
+                    )
+                })
+        };
+        match judgement {
+            Judgement::Passed => {
+                if let Some((issue, _)) = failing.or(unjudged) {
+                    problems.push(format!(
+                        "{} passes now: remove it from the known list ({issue} owned it)",
+                        case.id
+                    ));
+                }
+            }
+            Judgement::Failed { message, observed } => match (failing, unjudged) {
+                (Some(_), None) => problems.extend(drift(failing, observed)),
+                (None, Some((issue, _))) => problems.push(format!(
+                    "{} is listed as not judged ({issue}) but is judged and fails: {message}",
+                    case.id
+                )),
+                _ => problems.push(format!("{} fails and no issue owns it: {message}", case.id)),
+            },
+            Judgement::NotJudged { reason, observed } => {
+                if unjudged.is_none() {
+                    problems.push(format!(
+                        "{} is not judged and no issue owns that: {reason}",
+                        case.id
+                    ));
+                }
+                if failing.is_some() {
+                    problems.push(format!(
+                        "{} is listed as failing but is not judged: {reason}",
+                        case.id
+                    ));
+                }
+                problems.extend(drift(unjudged, observed));
+            }
+        }
+    }
+    problems
 }
 
 /// Runs the adapter of the case's phase.
@@ -371,9 +644,62 @@ struct Case {
     phase: String,
     source: PathBuf,
     inputs: SemanticInputs,
+    /// The `inputs` members that are not [`SemanticInputs`] (MEDUI-DEC-012, 015, 018).
+    logical_inputs: LogicalInputs,
     expect_valid: bool,
     expected: Vec<ExpectedDiagnostic>,
     clock_renderings: Vec<(String, String)>,
+}
+
+/// The case inputs of the 0.4 contract that [`SemanticInputs`] has no field for. They are read as
+/// strictly as the schema states them (`schemas/case.schema.json`) and kept on the case, so that a
+/// check can use them without re-reading the file.
+#[derive(Debug, Default, PartialEq)]
+struct LogicalInputs {
+    /// Intrinsic pixel size of each baked image (MEDUI-DEC-015, `MEDUI-E055`).
+    image_sizes: Option<Vec<ImageSize>>,
+    /// Identifiers of the character sets the product declares (MEDUI-DEC-018).
+    charsets: Option<Vec<String>>,
+    /// Advance and height of a text line in the text font (MEDUI-DEC-012, `MEDUI-E050`).
+    line_metrics: Option<LineMetrics>,
+    /// Measured width and line count of each displayed key per locale (MEDUI-DEC-012).
+    text_measurements: Option<Vec<TextMeasurement>>,
+}
+
+impl LogicalInputs {
+    /// The members the case supplies, spelled as in the case file.
+    fn names(&self) -> Vec<&'static str> {
+        [
+            ("imageSizes", self.image_sizes.is_some()),
+            ("charsets", self.charsets.is_some()),
+            ("lineMetrics", self.line_metrics.is_some()),
+            ("textMeasurements", self.text_measurements.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(name, present)| present.then_some(name))
+        .collect()
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct ImageSize {
+    id: String,
+    width: u32,
+    height: u32,
+}
+
+#[derive(Debug, PartialEq)]
+struct LineMetrics {
+    advance: u32,
+    height: u32,
+}
+
+#[derive(Debug, PartialEq)]
+struct TextMeasurement {
+    locale: String,
+    key: String,
+    width: u32,
+    lines: u32,
 }
 
 #[derive(Debug)]
@@ -434,7 +760,7 @@ impl Case {
             path.display()
         );
 
-        let inputs = json
+        let (inputs, logical_inputs) = json
             .optional("inputs")
             .map(|inputs| read_inputs(inputs, path))
             .unwrap_or_default();
@@ -462,6 +788,7 @@ impl Case {
             id,
             phase,
             inputs,
+            logical_inputs,
             clock_renderings,
             source: path.parent().expect("case has a parent").join(source),
             expect_valid: expected.get(path, "valid").boolean(path),
@@ -479,35 +806,119 @@ impl Case {
     }
 }
 
-/// A case's `inputs` object. An unknown key fails the case rather than being ignored.
-fn read_inputs(json: &Json, path: &Path) -> SemanticInputs {
+/// A case's `inputs` object. An unknown key, or a member the schema would refuse, fails the case
+/// rather than being ignored.
+fn read_inputs(json: &Json, path: &Path) -> (SemanticInputs, LogicalInputs) {
     let strings = |value: &Json| {
         value
             .array(path)
             .iter()
-            .map(|entry| entry.string(path).to_string())
+            .map(|entry| {
+                let text = entry.string(path);
+                assert!(!text.is_empty(), "{}: an empty name", path.display());
+                text.to_string()
+            })
             .collect::<Vec<_>>()
     };
+    // A schema `uniqueItems` list of names.
+    let unique = |value: &Json| {
+        let names = strings(value);
+        let distinct = names.iter().collect::<BTreeSet<_>>();
+        assert_eq!(
+            distinct.len(),
+            names.len(),
+            "{}: a repeated name in {names:?}",
+            path.display()
+        );
+        names
+    };
+    // An object with exactly these members (all required, none other).
+    let exactly = |value: &Json, keys: &[&str]| {
+        let found = value
+            .members(path)
+            .iter()
+            .map(|(key, _)| key.as_str())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            found,
+            keys.iter().copied().collect::<BTreeSet<_>>(),
+            "{}: expected exactly the members {keys:?}",
+            path.display()
+        );
+    };
+    let positive = |value: &Json| {
+        let number = value.integer(path);
+        assert!(number >= 1, "{}: {number} is below the minimum 1", path.display());
+        u32::try_from(number).unwrap_or_else(|_| panic!("{}: {number} is too large", path.display()))
+    };
     let mut inputs = SemanticInputs::default();
+    let mut logical = LogicalInputs::default();
     for (key, value) in json.members(path) {
         match key.as_str() {
-            "themeTokens" => inputs.theme_tokens = strings(value),
-            "templates" => inputs.templates = strings(value),
-            "imageIds" => inputs.image_ids = strings(value),
+            "themeTokens" => inputs.theme_tokens = unique(value),
+            "templates" => inputs.templates = unique(value),
+            "imageIds" => inputs.image_ids = unique(value),
+            "charsets" => logical.charsets = Some(unique(value)),
+            "imageSizes" => {
+                logical.image_sizes = Some(
+                    value
+                        .array(path)
+                        .iter()
+                        .map(|entry| {
+                            exactly(entry, &["id", "width", "height"]);
+                            let id = entry.get(path, "id").string(path);
+                            assert!(!id.is_empty(), "{}: an empty image id", path.display());
+                            ImageSize {
+                                id: id.to_string(),
+                                width: positive(entry.get(path, "width")),
+                                height: positive(entry.get(path, "height")),
+                            }
+                        })
+                        .collect(),
+                );
+            }
+            "lineMetrics" => {
+                exactly(value, &["advance", "height"]);
+                logical.line_metrics = Some(LineMetrics {
+                    advance: positive(value.get(path, "advance")),
+                    height: positive(value.get(path, "height")),
+                });
+            }
+            "textMeasurements" => {
+                logical.text_measurements = Some(
+                    value
+                        .array(path)
+                        .iter()
+                        .map(|entry| {
+                            exactly(entry, &["locale", "key", "width", "lines"]);
+                            let name = |member: &str| {
+                                let text = entry.get(path, member).string(path);
+                                assert!(!text.is_empty(), "{}: an empty {member}", path.display());
+                                text.to_string()
+                            };
+                            let width = entry.get(path, "width").integer(path);
+                            assert!(width >= 0, "{}: width {width} is negative", path.display());
+                            TextMeasurement {
+                                locale: name("locale"),
+                                key: name("key"),
+                                width: u32::try_from(width).unwrap_or_else(|_| {
+                                    panic!("{}: width {width} is too large", path.display())
+                                }),
+                                lines: positive(entry.get(path, "lines")),
+                            }
+                        })
+                        .collect(),
+                );
+            }
             "textPackages" => {
                 inputs.text_packages = value
                     .array(path)
                     .iter()
                     .map(|package| {
-                        assert_eq!(
-                            package.members(path).len(),
-                            2,
-                            "{}: a text package has `locale` and `keys` only",
-                            path.display()
-                        );
+                        exactly(package, &["locale", "keys"]);
                         SemanticTextPackage {
                             locale: package.get(path, "locale").string(path).to_string(),
-                            keys: strings(package.get(path, "keys")).into_iter().collect(),
+                            keys: unique(package.get(path, "keys")).into_iter().collect(),
                         }
                     })
                     .collect();
@@ -515,7 +926,7 @@ fn read_inputs(json: &Json, path: &Path) -> SemanticInputs {
             other => panic!("{}: unknown inputs key {other:?}", path.display()),
         }
     }
-    inputs
+    (inputs, logical)
 }
 
 #[test]
@@ -535,7 +946,11 @@ fn the_gate_rejects_an_adapter_disagreement() {
     assert_checkout_matches(&root, &manifest.commit);
     let mut case = load_cases(&root)
         .into_iter()
-        .find(|case| manifest.capabilities.contains(&case.phase) && case.expect_valid)
+        .find(|case| {
+            manifest.capabilities.contains(&case.phase)
+                && case.expect_valid
+                && judge(case, &manifest) == Judgement::Passed
+        })
         .expect("the pinned claimed phases must exercise an accepted source");
     // I/O and the positive control are outside the caught assertion: neither a missing fixture
     // nor a parser rejection may masquerade as the expected adapter disagreement.
@@ -568,7 +983,9 @@ fn assert_inversion_is_rejected(phase: &str, tamper: impl FnOnce(&mut Case), exp
     assert_checkout_matches(&root, &manifest.commit);
     let mut case = load_cases(&root)
         .into_iter()
-        .find(|case| case.phase == phase && !case.expect_valid)
+        .find(|case| {
+            case.phase == phase && !case.expect_valid && judge(case, &manifest) == Judgement::Passed
+        })
         .unwrap_or_else(|| panic!("the corpus should reject something in {phase}"));
     let source = fs::read(&case.source).expect("the corpus source should read");
     assert_case_observation(&case, &manifest, &source);
@@ -619,7 +1036,7 @@ fn the_gate_rejects_a_clock_rendering_disagreement() {
     assert_checkout_matches(&root, &manifest.commit);
     let mut case = load_cases(&root)
         .into_iter()
-        .find(|case| !case.clock_renderings.is_empty())
+        .find(|case| !case.clock_renderings.is_empty() && judge(case, &manifest) == Judgement::Passed)
         .expect("the corpus should pin clock renderings");
     let source = fs::read(&case.source).expect("the corpus source should read");
     assert_case_observation(&case, &manifest, &source);
@@ -642,6 +1059,18 @@ fn the_gate_rejects_a_clock_rendering_disagreement() {
 /// Registered codes this implementation declares not applicable: it has no TOML screen recipe,
 /// screens being compiled from `build.rs`.
 const NOT_APPLICABLE_CODES: &[&str] = &["MEDUI-E000", "MEDUI-E001", "MEDUI-E002"];
+
+/// Codes the pinned specification registers that this implementation does not declare yet, each
+/// with the open issue that adds it. The comparison fails when a code listed here is implemented
+/// (delete its line) and when the specification registers one that is neither implemented nor
+/// listed.
+const KNOWN_UNREGISTERED_CODES: &[(&str, &str)] = &[
+    ("MEDUI-E036", "#239"),
+    ("MEDUI-E037", "#239"),
+    ("MEDUI-E055", "#239"),
+    ("MEDUI-E072", "#240"),
+    ("MEDUI-E073", "#240"),
+];
 
 #[test]
 fn compiler_tables_match_the_pinned_specification() {
@@ -689,12 +1118,24 @@ fn compiler_tables_match_the_pinned_specification() {
             "{code} is declared both implemented and not applicable"
         );
     }
-    assert_same_entries(
-        "diagnostic codes",
-        &every_code,
-        &spec_code_entries(&diagnostics),
-        &extensions,
-    );
+    let spec_codes = spec_code_entries(&diagnostics);
+    for (code, issue) in KNOWN_UNREGISTERED_CODES {
+        assert!(
+            spec_codes.contains(*code),
+            "{code} is listed as unregistered ({issue}) but the pinned contract does not register it"
+        );
+        assert!(
+            !every_code.contains(*code),
+            "{code} is declared now: remove it from KNOWN_UNREGISTERED_CODES ({issue} owned it)"
+        );
+    }
+    // The registered codes this implementation has not declared yet are set aside by name, so
+    // nothing else can be missing unnoticed.
+    let spec_codes = spec_codes
+        .into_iter()
+        .filter(|code| !KNOWN_UNREGISTERED_CODES.iter().any(|(known, _)| known == code))
+        .collect::<BTreeSet<_>>();
+    assert_same_entries("diagnostic codes", &every_code, &spec_codes, &extensions);
 }
 
 /// An entry is `Component`, `Component.field required|optional` or `Component.field=Member`.
@@ -721,7 +1162,22 @@ fn named_value_entries() -> BTreeSet<String> {
     let events = SYSTEM_EVENTS
         .iter()
         .map(|(member, _)| format!("CriticalButton.on_press={member}"));
-    clock.chain(events).collect()
+    // The container fields (MEDUI-DEC-011). Which container accepts which field is the catalog's
+    // business, compared above with the specification's component table.
+    let containers = [
+        ("Column", "align", ALIGNMENTS.iter().map(|(member, _)| *member).collect::<Vec<_>>()),
+        ("Grid", "align", ALIGNMENTS.iter().map(|(member, _)| *member).collect()),
+        ("Overlay", "align", ALIGNMENTS.iter().map(|(member, _)| *member).collect()),
+        ("Column", "distribute", DISTRIBUTIONS.iter().map(|(member, _)| *member).collect()),
+        ("Overlay", "valign", VERTICAL_ALIGNMENTS.iter().map(|(member, _)| *member).collect()),
+    ]
+    .into_iter()
+    .flat_map(|(component, field, members)| {
+        members
+            .into_iter()
+            .map(move |member| format!("{component}.{field}={member}"))
+    });
+    clock.chain(events).chain(containers).collect()
 }
 
 /// The rows of the one table whose header is exactly `header`. Strict on purpose: a renamed or
@@ -795,18 +1251,24 @@ fn spec_component_entries(markdown: &str) -> BTreeSet<String> {
 
 fn spec_named_value_entries(markdown: &str) -> BTreeSet<String> {
     let mut field = String::new();
-    let mut component = String::new();
-    table_rows(markdown, &["Field", "Component", "Members", "Rendering"])
-        .iter()
-        .map(|row| {
-            // Blank cells continue the row above.
-            if !row[0].is_empty() {
-                field = single_code_span(&row[0]);
-                component = single_code_span(&row[1]);
-            }
-            format!("{component}.{field}={}", single_code_span(&row[2]))
-        })
-        .collect()
+    let mut components = Vec::new();
+    let mut entries = BTreeSet::new();
+    for row in table_rows(markdown, &["Field", "Component", "Members", "Rendering"]) {
+        // Blank cells continue the row above. A component cell may name several components
+        // (MEDUI-DEC-011: `align` is shared by three containers).
+        if !row[0].is_empty() {
+            field = single_code_span(&row[0]);
+            components = code_spans(&row[1]);
+            assert!(!components.is_empty(), "no component in {:?}", row[1]);
+        }
+        // A member may carry the marker ` (default)` after its code span; nothing else may follow.
+        let member = row[2].strip_suffix(" (default)").unwrap_or(&row[2]);
+        let member = single_code_span(member);
+        for component in &components {
+            entries.insert(format!("{component}.{field}={member}"));
+        }
+    }
+    entries
 }
 
 fn spec_code_entries(markdown: &str) -> BTreeSet<String> {
@@ -987,5 +1449,225 @@ mod table_gate {
     #[should_panic(expected = "malformed local-extension label")]
     fn a_malformed_label_fails() {
         local_extensions("# local-extension: Grid");
+    }
+}
+
+/// The gate of the case inputs and of the known outcomes (#237): they must neither ignore an
+/// input nor let a case pass for what it did not show.
+#[cfg(test)]
+mod known_outcomes_gate {
+    use super::*;
+
+    fn case(id: &str, expect_valid: bool, logical_inputs: LogicalInputs) -> Case {
+        Case {
+            id: id.to_string(),
+            phase: "layout".to_string(),
+            source: PathBuf::new(),
+            inputs: SemanticInputs::default(),
+            logical_inputs,
+            expect_valid,
+            expected: Vec::new(),
+            clock_renderings: Vec::new(),
+        }
+    }
+
+    fn with_line_metrics() -> LogicalInputs {
+        LogicalInputs {
+            line_metrics: Some(LineMetrics { advance: 12, height: 10 }),
+            ..LogicalInputs::default()
+        }
+    }
+
+    fn inputs(text: &str) -> (SemanticInputs, LogicalInputs) {
+        let path = Path::new("case.json");
+        read_inputs(&Json::parse(text, path), path)
+    }
+
+    #[test]
+    fn every_new_input_is_read_and_kept() {
+        let (semantic, logical) = inputs(
+            r#"{
+                "imageIds": ["logo"],
+                "imageSizes": [{"id": "logo", "width": 32, "height": 16}],
+                "charsets": ["PATIENT-ID"],
+                "lineMetrics": {"advance": 12, "height": 10},
+                "textMeasurements": [{"locale": "en-US", "key": "a", "width": 0, "lines": 2}]
+            }"#,
+        );
+        assert_eq!(semantic.image_ids, ["logo"]);
+        assert_eq!(
+            logical,
+            LogicalInputs {
+                image_sizes: Some(vec![ImageSize { id: "logo".into(), width: 32, height: 16 }]),
+                charsets: Some(vec!["PATIENT-ID".into()]),
+                line_metrics: Some(LineMetrics { advance: 12, height: 10 }),
+                text_measurements: Some(vec![TextMeasurement {
+                    locale: "en-US".into(),
+                    key: "a".into(),
+                    width: 0,
+                    lines: 2,
+                }]),
+            }
+        );
+        assert_eq!(
+            logical.names(),
+            ["imageSizes", "charsets", "lineMetrics", "textMeasurements"]
+        );
+    }
+
+    #[test]
+    fn a_case_without_them_has_none() {
+        let (_, logical) = inputs(r#"{"themeTokens": ["a"]}"#);
+        assert_eq!(logical, LogicalInputs::default());
+    }
+
+    #[test]
+    fn an_empty_list_is_still_a_supplied_input() {
+        let (_, logical) = inputs(r#"{"charsets": [], "imageSizes": [], "textMeasurements": []}"#);
+        assert_eq!(logical.names(), ["imageSizes", "charsets", "textMeasurements"]);
+    }
+
+    #[test]
+    fn what_the_schema_refuses_is_refused_here() {
+        for broken in [
+            r#"{"imageSizes": [{"id": "a", "width": 1}]}"#,
+            r#"{"imageSizes": [{"id": "a", "width": 0, "height": 1}]}"#,
+            r#"{"imageSizes": [{"id": "a", "width": 1, "height": 1, "depth": 1}]}"#,
+            r#"{"imageSizes": [{"id": "", "width": 1, "height": 1}]}"#,
+            r#"{"charsets": ["a", "a"]}"#,
+            r#"{"charsets": [""]}"#,
+            r#"{"lineMetrics": {"advance": 1}}"#,
+            r#"{"lineMetrics": {"advance": 0, "height": 1}}"#,
+            r#"{"lineMetrics": {"advance": 1, "height": 1, "gap": 0}}"#,
+            r#"{"textMeasurements": [{"locale": "en", "key": "a", "width": -1, "lines": 1}]}"#,
+            r#"{"textMeasurements": [{"locale": "en", "key": "a", "width": 1, "lines": 0}]}"#,
+            r#"{"textMeasurements": [{"locale": "en", "key": "a", "width": 1}]}"#,
+            r#"{"textMeasurements": [{"locale": "", "key": "a", "width": 1, "lines": 1}]}"#,
+            r#"{"textPackages": [{"locale": "en", "keys": ["a", "a"]}]}"#,
+            r#"{"lineHeight": 3}"#,
+        ] {
+            assert!(
+                std::panic::catch_unwind(|| inputs(broken)).is_err(),
+                "{broken} must be refused"
+            );
+        }
+    }
+
+    fn seen() -> String {
+        "accepted".to_string()
+    }
+
+    #[test]
+    fn an_acceptance_that_ignores_an_input_is_not_a_pass() {
+        let supplied = case("X", true, with_line_metrics());
+        assert!(matches!(
+            classify(&supplied, Ok(()), seen()),
+            Judgement::NotJudged { .. }
+        ));
+        // The same acceptance without the input is a pass.
+        assert_eq!(
+            classify(&case("X", true, LogicalInputs::default()), Ok(()), seen()),
+            Judgement::Passed
+        );
+    }
+
+    #[test]
+    fn a_disagreement_with_an_unread_input_is_not_judged_and_without_one_it_fails() {
+        let message = || Err("wrong".to_string());
+        assert!(matches!(
+            classify(&case("X", false, with_line_metrics()), message(), seen()),
+            Judgement::NotJudged { .. }
+        ));
+        assert_eq!(
+            classify(&case("X", false, LogicalInputs::default()), message(), seen()),
+            Judgement::Failed { message: "wrong".to_string(), observed: seen() }
+        );
+    }
+
+    #[test]
+    fn an_exactly_reproduced_refusal_is_a_pass_even_with_an_unread_input() {
+        assert_eq!(
+            classify(&case("X", false, with_line_metrics()), Ok(()), seen()),
+            Judgement::Passed
+        );
+    }
+
+    fn passes(id: &str) -> Case {
+        case(id, true, LogicalInputs::default())
+    }
+
+    #[test]
+    fn an_unreadable_source_is_not_an_observation() {
+        let mut case = case("X", true, LogicalInputs::default());
+        // A source that cannot be read is not an observation: it never equals a recorded report.
+        case.source = PathBuf::from("/nonexistent/source.medui");
+        assert!(observed_signature(&case).starts_with("unobservable: "));
+    }
+
+    #[test]
+    fn the_known_lists_must_match_the_outcomes_exactly() {
+        let (a, b, c) = (passes("A"), passes("B"), passes("C"));
+        let failed = |observed: &str| Judgement::Failed {
+            message: "m".into(),
+            observed: observed.into(),
+        };
+        let unjudged = |observed: &str| Judgement::NotJudged {
+            reason: "m".into(),
+            observed: observed.into(),
+        };
+        let run = |judgements: Vec<(&Case, Judgement)>, f: &[Known], n: &[Known]| {
+            known_outcome_problems(&judgements, f, n)
+        };
+        // Agreement.
+        assert_eq!(
+            run(
+                vec![(&a, failed("E@1:1")), (&b, unjudged("accepted")), (&c, Judgement::Passed)],
+                &[("A", "#1", "E@1:1")],
+                &[("B", "#2", "accepted")]
+            ),
+            Vec::<String>::new()
+        );
+        // An unlisted failure, and an unlisted case that is not judged.
+        let problems = run(vec![(&a, failed("x")), (&b, unjudged("x"))], &[], &[]);
+        assert!(problems[0].contains("A fails and no issue owns it"), "{problems:?}");
+        assert!(problems[1].contains("B is not judged and no issue owns that"), "{problems:?}");
+        // A listed case that passes: the list must shrink.
+        let problems = run(vec![(&a, Judgement::Passed)], &[("A", "#1", "x")], &[]);
+        assert!(problems[0].contains("A passes now"), "{problems:?}");
+        // A listed failure that fails differently, in either list: a new defect.
+        let problems = run(vec![(&a, failed("E@2:1"))], &[("A", "#1", "E@1:1")], &[]);
+        assert!(problems[0].contains("no longer reports what was reviewed"), "{problems:?}");
+        let problems = run(vec![(&a, unjudged("accepted"))], &[], &[("A", "#1", "E@1:1")]);
+        assert!(problems[0].contains("no longer reports what was reviewed"), "{problems:?}");
+        // A listed failure that is no longer a failure of the listed kind.
+        let problems = run(vec![(&a, unjudged("x"))], &[("A", "#1", "x")], &[]);
+        assert!(problems.iter().any(|p| p.contains("listed as failing but is not judged")));
+        let problems = run(vec![(&a, failed("x"))], &[], &[("A", "#1", "x")]);
+        assert!(problems[0].contains("listed as not judged"), "{problems:?}");
+        // A stale entry, a duplicate, a case in both lists, and an owner that is no issue.
+        let problems = run(
+            vec![(&a, failed("x"))],
+            &[("A", "#1", "x"), ("A", "#1", "x"), ("Z", "#1", "x")],
+            &[("A", "soon", "x")],
+        );
+        for expected in [
+            "list A twice",
+            "which no claimed pinned case has",
+            "listed as failing and as not judged",
+            "not an issue number",
+        ] {
+            assert!(problems.iter().any(|p| p.contains(expected)), "{expected}: {problems:?}");
+        }
+    }
+
+    #[test]
+    fn the_recorded_lists_name_open_issue_numbers_and_no_case_twice() {
+        let all = KNOWN_FAILURES.iter().chain(KNOWN_NOT_JUDGED).collect::<Vec<_>>();
+        let ids = all.iter().map(|(id, ..)| id).collect::<BTreeSet<_>>();
+        assert_eq!(ids.len(), all.len());
+        for (id, issue, _) in all {
+            assert!(id.starts_with("MEDUI-CASE-"), "{id}");
+            assert!(["#238", "#239", "#240", "#247"].contains(issue), "{id}: {issue}");
+        }
     }
 }

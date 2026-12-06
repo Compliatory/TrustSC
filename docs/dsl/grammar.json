@@ -510,7 +510,7 @@
       "summary": "An operator-editable, controlled-component text field over a baked approved charset (ADR-015)."
     },
     {
-      "contract": "local-extension",
+      "contract": "pinned",
       "fields": [
         {
           "domain": "Identifier",
@@ -562,10 +562,10 @@
         }
       ],
       "name": "Column",
-      "summary": "A vertical container resolved at compile time (local extension, ADR-029)."
+      "summary": "A vertical container resolved at compile time (ADR-029)."
     },
     {
-      "contract": "local-extension",
+      "contract": "pinned",
       "fields": [
         {
           "domain": "Identifier",
@@ -617,10 +617,10 @@
         }
       ],
       "name": "Grid",
-      "summary": "A container of equal cells filled row by row (local extension, ADR-029)."
+      "summary": "A container of equal cells filled row by row (ADR-029)."
     },
     {
-      "contract": "local-extension",
+      "contract": "pinned",
       "fields": [
         {
           "domain": "Identifier",
@@ -666,7 +666,7 @@
         }
       ],
       "name": "Overlay",
-      "summary": "A container whose children are painted over one another (local extension, ADR-029)."
+      "summary": "A container whose children are painted over one another (ADR-029)."
     }
   ],
   "diagnostics": [

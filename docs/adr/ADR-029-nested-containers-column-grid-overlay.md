@@ -282,6 +282,16 @@ inventory entries (`provisional`, `local-extension`) land with the change that f
 compiler accept each name (#104, #106), because `trustsc-docs-lint` compares the inventory with the
 compiler's catalogue; they cannot wait for #107.
 
+> **Note, 2026-12-06.** The MedUI 0.4.0 candidate (`0872dfa`, MEDUI-DEC-011) defines `Column`,
+> `Grid` and `Overlay`, with their fields and named values, so they are no longer local extensions:
+> the labels, the inventory proposal and the manifest comment lines were removed when the pin moved
+> (#237). `TRUSTSC-X008` remains a local extension; the contract registers `MEDUI-E072` for the
+> covering condition, which TrustSC does not report yet (#240). The corpus pins some container
+> outcomes differently from this ADR (the position of an overflow, a covered node, a background id
+> collision); each such case is listed with its owning issue in
+> [the conformance baseline](../dsl/conformance.md#known-outcomes-at-the-040-candidate). Nothing in
+> sections 1 to 8 was changed.
+
 ### 10. Left out
 
 Run-time layout, scrolling, percentage sizes, per-child alignment overrides, `valign` on a `Grid`,

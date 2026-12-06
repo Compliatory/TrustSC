@@ -4,10 +4,17 @@
 [mdux]
 repository = "https://github.com/Compliatory/MduX"
 commit = "3c9405b833897f44320728c86108fa738db740fc"
+# The MedUI commit that MduX's own medui-conformance.toml names at the commit above. It may differ
+# from [medui]: the comparison runs the corpus of [medui] (TrustSC's pin, the newer contract)
+# through both sides, and the probes where MduX is behind are tracked by #257. run.py refuses a
+# MduX checkout whose manifest names another commit, so this line cannot go stale unnoticed.
+own_medui_commit = "401bdcb69fab413f2926e2965c54d231cff2df3f"
 
 [medui]
+# The contract the corpus is read from. A test requires it to equal TrustSC's own pin
+# (medui-conformance.toml), so that the comparison and the conformance gate use one contract.
 repository = "https://github.com/Compliatory/MedUI"
-commit = "401bdcb69fab413f2926e2965c54d231cff2df3f"
+commit = "0872dfa7e493b474b02005b7d25ec810252dec33"
 
 [toolchain]
 # What .github/workflows/interop.yml builds with; a test checks that the workflow names these.

@@ -578,6 +578,17 @@ def check_checkouts(args, pins):
         dirty = git("status", "--porcelain", "--untracked-files=no")
         if dirty:
             raise ProbeError(f"the {name} checkout has local changes:\n{dirty}")
+    check_own_medui_pin(Path(args.mdux_source), pins, args.any_commit)
+
+
+def check_own_medui_pin(mdux, pins, any_commit):
+    """The MedUI commit MduX itself pins is the one pins.toml documents (the pins may differ)."""
+    named = tomllib.loads((mdux / "medui-conformance.toml").read_text()).get("commit")
+    if any_commit:
+        print(f"MduX pins MedUI {named}; the corpus is read from {pins['medui']['commit']}")
+    elif named != pins["mdux"]["own_medui_commit"]:
+        raise ProbeError(f"the MduX checkout pins MedUI {named}, pins.toml documents "
+                         f"{pins['mdux']['own_medui_commit']} as its own pin")
 
 
 def observe(args):

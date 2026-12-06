@@ -9,6 +9,23 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The MedUI pin is the `0.4.0` candidate, `0872dfa` (MEDUI-DEC-009 to 018; was `0.3.0`, `401bdcb`;
+  #237, which stays open: the evidence at the exact SHA is upstream work). The shared-conformance
+  gate reads the four new case inputs (`imageSizes`, `charsets`, `textMeasurements`, `lineMetrics`)
+  strictly instead of failing on them, but no check uses them yet, so a case carrying one that
+  cannot be judged is reported as not judged and never as passed. Of the 127 compiler cases 91
+  pass, 25 fail and 11 are not judged; each of the 36 is listed with the open issue that owns it
+  (#238, #239, #240, #247) with the report it was reviewed with, the run fails for an unlisted failure, a listed case that passes and a listed case that reports anything else,
+  and the registered codes the compiler does not declare yet (`MEDUI-E036`, `E037`, `E055`, `E072`,
+  `E073`) and the twelve manifest-contract cases that need #245 are listed the same way. `Column`,
+  `Grid` and `Overlay` are defined by the contract now and are no longer labelled local extensions.
+  The schema validator of `trustsc-conformance-support` gains `contains` and the four new patterns,
+  and the spec table reader accepts a component cell naming several components and a `(default)`
+  member. No compiler or generated outcome changes.
+- The interoperability comparison reads the 0.4.0 corpus through both tools, while MduX `v0.9.0`
+  still pins `401bdcb` itself: `pins.toml` documents that pin and `run.py` checks it. 66 of the 100
+  new corpus probes differ and each names its cause in the record; 44 are MduX not yet following
+  0.4.0 (#257). Existing probes are unchanged but TrustSC's manifest.
 - The interoperability comparison is pinned to MduX `v0.9.0` (`3c9405b`), whose own MedUI pin is
   the same `401bdcb`. The comparison result is unchanged: all 235 probes equal the record, which is
   byte-identical. MduX `develop` is not pinned: it adds keyboard operation, which no probe observes

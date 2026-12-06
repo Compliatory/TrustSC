@@ -90,7 +90,7 @@ fn check<'a>(
                 }
                 _ => false,
             },
-            "items" => {
+            "items" | "contains" => {
                 check(argument, root, referenced, problems);
                 true
             }
@@ -242,6 +242,14 @@ fn errors(value: &Json, schema: &Json, root: &Json, at: &str, references: usize)
                     found.extend(errors(item, child, root, &format!("{at}[{index}]"), 0));
                 }
             }
+            // At least one item must satisfy the schema; an empty array has none.
+            if let Some(child) = keyword("contains")
+                && !values
+                    .iter()
+                    .any(|item| errors(item, child, root, at, 0).is_empty())
+            {
+                found.push(format!("{at}: no item matches contains"));
+            }
         }
         Json::Str(text) => {
             if count("minLength").is_some_and(|bound| text.chars().count() < bound) {
@@ -298,6 +306,19 @@ fn matcher(pattern: &str) -> Option<Matcher> {
         "^MEDUI-CASE-[A-Z0-9-]+$" => |text| case_id(text, "MEDUI-CASE-"),
         "^MEDUI-CONTRACT-CASE-[A-Z0-9-]+$" => |text| case_id(text, "MEDUI-CONTRACT-CASE-"),
         "^MEDUI-PROFILE-CASE-[A-Z0-9-]+$" => |text| case_id(text, "MEDUI-PROFILE-CASE-"),
+        "^MEDUI-TEXT-CASE-[A-Z0-9-]+$" => |text| case_id(text, "MEDUI-TEXT-CASE-"),
+        "^[A-Z][A-Za-z]*$" => |text| {
+            text.bytes().next().is_some_and(|b| b.is_ascii_uppercase())
+                && text.bytes().all(|b| b.is_ascii_alphabetic())
+        },
+        // `local_extensions[].entry` (MEDUI-DEC-010): `Name`, `Name.field` or `Name.field=Member`,
+        // no segment starting with `Zz`/`zz`, and no `MEDUI-` prefix.
+        r"^(?!MEDUI-)(?!Zz|zz)[A-Za-z0-9_-]+(?:\.(?!Zz|zz)[A-Za-z0-9_-]+(?:=(?!Zz|zz)[A-Za-z0-9_-]+)?)?$" => {
+            |text| local_extension_entry(text)
+        }
+        r"^(?:https://github\.com/Compliatory/MedUI/(?:issues|pull)/[1-9][0-9]*|MEDUI-DEC-[0-9]{3})$" => {
+            |text| local_extension_proposal(text)
+        }
         r"^[^/]+\.medui$" => |text| {
             text.strip_suffix(".medui")
                 .is_some_and(|stem| !stem.is_empty() && !stem.contains('/'))
@@ -310,6 +331,43 @@ fn matcher(pattern: &str) -> Option<Matcher> {
         },
         _ => return None,
     })
+}
+
+fn local_extension_entry(text: &str) -> bool {
+    let segment = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with("Zz")
+            && !part.starts_with("zz")
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
+    if text.starts_with("MEDUI-") {
+        return false;
+    }
+    match text.split_once('.') {
+        None => segment(text),
+        Some((name, rest)) => {
+            segment(name)
+                && match rest.split_once('=') {
+                    None => segment(rest),
+                    Some((field, member)) => segment(field) && segment(member),
+                }
+        }
+    }
+}
+
+fn local_extension_proposal(text: &str) -> bool {
+    if let Some(number) = text.strip_prefix("MEDUI-DEC-") {
+        return number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit());
+    }
+    ["https://github.com/Compliatory/MedUI/issues/", "https://github.com/Compliatory/MedUI/pull/"]
+        .iter()
+        .filter_map(|prefix| text.strip_prefix(prefix))
+        .any(|number| {
+            number.bytes().next().is_some_and(|b| (b'1'..=b'9').contains(&b))
+                && number.bytes().all(|b| b.is_ascii_digit())
+        })
 }
 
 fn lower_hex(text: &str, length: usize) -> bool {
@@ -387,6 +445,8 @@ mod tests {
             ),
             (r#"{"items": {"type": "string"}}"#, r#"["a"]"#, "[1]"),
             (r#"{"minItems": 1}"#, "[1]", "[]"),
+            (r#"{"contains": {"const": 1}}"#, "[0, 1]", "[0]"),
+            (r#"{"contains": {"const": 1}}"#, "[1]", "[]"),
             (r#"{"maxItems": 1}"#, "[1]", "[1, 2]"),
             (r#"{"uniqueItems": true}"#, "[1, true]", "[1, 1.0]"),
             (r#"{"minLength": 2}"#, r#""éé""#, r#""é""#),
@@ -449,6 +509,41 @@ mod tests {
                 r"^[^/]+\.medui$",
                 vec!["a.medui", "..medui"],
                 vec![".medui", "a/b.medui", "axmedui", "a.medui\n"],
+            ),
+            (
+                "^MEDUI-TEXT-CASE-[A-Z0-9-]+$",
+                vec!["MEDUI-TEXT-CASE-A"],
+                vec!["MEDUI-TEXT-CASE-", "MEDUI-CASE-A"],
+            ),
+            (
+                "^[A-Z][A-Za-z]*$",
+                vec!["Bounds", "A"],
+                vec!["", "bounds", "A1", "A-b", "A\n"],
+            ),
+            (
+                r"^(?!MEDUI-)(?!Zz|zz)[A-Za-z0-9_-]+(?:\.(?!Zz|zz)[A-Za-z0-9_-]+(?:=(?!Zz|zz)[A-Za-z0-9_-]+)?)?$",
+                vec!["Gauge", "Label.tooltip", "Clock.format=Wide", "TRUSTSC-X001", "a-b_c.d=e"],
+                vec![
+                    "", "MEDUI-E001", "Zzgauge", "zz", "Label.Zzfield", "Label.f=zzm", "A.", "A.b.c",
+                    "A=b", "A.b=", "a\n", "a b",
+                ],
+            ),
+            (
+                r"^(?:https://github\.com/Compliatory/MedUI/(?:issues|pull)/[1-9][0-9]*|MEDUI-DEC-[0-9]{3})$",
+                vec![
+                    "https://github.com/Compliatory/MedUI/issues/32",
+                    "https://github.com/Compliatory/MedUI/pull/7",
+                    "MEDUI-DEC-010",
+                ],
+                vec![
+                    "Compliatory/MedUI#32",
+                    "https://github.com/Compliatory/MedUI/issues/0",
+                    "https://github.com/Compliatory/MedUI/issues/",
+                    "https://github.com/Compliatory/MduX/issues/1",
+                    "MEDUI-DEC-10",
+                    "MEDUI-DEC-0100",
+                    "https://github.com/Compliatory/MedUI/issues/1\n",
+                ],
             ),
             (
                 "^(0|-?[1-9][0-9]*)$",

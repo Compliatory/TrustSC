@@ -1,33 +1,82 @@
 # Shared MedUI conformance baseline
 
-TrustSC adopts MedUI `0.3.0` at
-`401bdcb69fab413f2926e2965c54d231cff2df3f`, tagged `v0.3.0-rc.2` and `v0.3.0`
-(Compliatory/MedUI#36). The exact commit in
+TrustSC pins the MedUI `0.4.0` candidate at `0872dfa7e493b474b02005b7d25ec810252dec33` (the merge of
+the stack Compliatory/MedUI#52 to #57, MEDUI-DEC-009 to 018; [#237](https://github.com/Compliatory/TrustSC/issues/237)).
+It moved from `0.3.0` (`401bdcb`, tagged `v0.3.0-rc.2` and `v0.3.0`). The exact commit in
 [`medui-conformance.toml`](../../medui-conformance.toml) controls both CI's checkout and the test
-harness. This adoption is tracked by [MduX #335](https://github.com/Compliatory/MduX/issues/335).
+harness, and the interoperability comparison reads its corpus from the same commit (a test requires
+it). **Not a conformance claim for the whole corpus:** at this pin 91 of the 127 compiler cases pass,
+25 fail and 11 cannot be judged yet; every one of them is listed, with the issue that owns it, in
+[Known outcomes](#known-outcomes-at-the-040-candidate). The earlier adoption is tracked by
+[MduX #335](https://github.com/Compliatory/MduX/issues/335).
 
 ## Declared coverage
 
 | Capability | TrustSC gate | Boundary |
 |---|---|---|
-| Syntax | All 5 pinned cases, through `parse` | Expectations come from the pinned `case.json` files, including codes, lines and columns. |
-| Semantics | All 17, through `parse` then `analyze` with the case's `inputs` | An unknown `inputs` key fails the case. |
-| Layout | All 3, through `parse`, `analyze` over the source's own names, then `resolve_layout` on the declared surface | The corpus has no text-budget or image case. |
-| Safety | All 2, through `parse` then `validate_safety` | |
+| Syntax | All 13 pinned cases, through `parse` | Expectations come from the pinned `case.json` files, including codes, lines and columns. |
+| Semantics | All 61, through `parse` then `analyze` with the case's `inputs` | An unknown `inputs` key, or a member the case schema would refuse, fails the case. |
+| Layout | All 41, through `parse`, `analyze` over the source's own names, then `resolve_layout` on the declared surface | The text-budget and image-size cases carry inputs that no check reads yet: see [Case inputs](#case-inputs). |
+| Safety | All 12, through `parse` then `validate_safety` | |
 | Diagnostic positions | `full` | 1-based line and UTF-8 byte column are checked against every case. Conditions with no source anchor (build options, an edited AST) report neither. |
 | Observation profiles | RENDERED and EVIDENCE claimed; the others not | See [Profiles](#profiles). No profile or pixel-equivalence claim follows from the compiler cases. |
 
-The new pin adds three syntax cases to the two previously checked. Duplicate authored IDs now fail
-while parsing, across root components, Rows and their children; the compiled-node check remains
-necessary for synthesized panel IDs and caller-edited ASTs. Invalid UTF-8 now produces `MEDUI-E004`
-at its source line and byte column, through the public byte parser, file compiler, checker and Studio file endpoints. I/O failures remain
-`MEDUI-E003`.
+The harness reports the count per phase and what every case came to: 91 passed, 25 known failures,
+11 not judged (of 127). It fails if the checkout is absent in CI, its revision differs from the
+manifest, a claimed phase has no adapter or no passing case, an observation of an unlisted case
+disagrees with the corpus, or a listed case turns out to pass. Regression tests tamper with one
+expectation per phase, claim an unsupported phase, and feed the known-outcome comparison an
+unlisted failure, a listed case that passes and a stale entry. CI exposes this gate as a named step
+before the broader test suite.
 
-The harness reports the count per phase and all executed and unclaimed cases: 27 of the 27 compiler
-cases execute. It fails if the checkout is absent in CI, its revision differs from the manifest, a
-claimed phase has no adapter or no cases, or an observation disagrees with the corpus. Regression
-tests tamper with one expectation per phase and claim an unsupported phase. CI exposes this gate as
-a named step before the broader test suite.
+### Case inputs
+
+The 0.4.0 case schema adds four `inputs` members (MEDUI-DEC-012, 015, 018): `imageSizes`, `charsets`,
+`textMeasurements` and `lineMetrics`. The harness reads each as strictly as the schema states it (exact
+members, positive sizes, no duplicate or empty names) and keeps it on the case, so a check can use
+it; an unknown member or a malformed value fails the run instead of being skipped. **No check reads
+them yet.** Reading a budget needs the measuring rule of MEDUI-DEC-012 ([#247](https://github.com/Compliatory/TrustSC/issues/247)),
+the image rule needs `MEDUI-E055` ([#239](https://github.com/Compliatory/TrustSC/issues/239)), and a
+declared charset needs the analyzer to accept a product-declared one
+([#238](https://github.com/Compliatory/TrustSC/issues/238)). Until then a case that carries an unread
+input is classified so that it cannot pass for what it did not show:
+
+- accepted while the contract accepts it: **not judged** (an acceptance proves nothing about a rule
+  that needs the input);
+- a disagreement with the contract: **not judged**, because it may stem from not reading the input;
+- refused exactly as the contract pins (code, line, column): passed, the refusal being observed.
+
+`CONSUMED_LOGICAL_INPUTS` in `shared_conformance.rs` is the one list of inputs a check reads. Adding an
+input to it makes the not-judged cases that carry it fail the run until they are listed as failures
+or removed, so a consumer cannot be added without its cases being decided.
+
+### Known outcomes at the 0.4.0 candidate
+
+`KNOWN_FAILURES` and `KNOWN_NOT_JUDGED` in `crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs`
+are the one reviewed list. Each line names an open issue and records what this implementation
+reports for the case (`accepted`, or its diagnostics as `CODE@line:column`). The run fails for a case
+that fails and is not listed, for a listed case that passes, and for a listed case that reports
+something other than what was reviewed (a different code or position, a missing source, a crash), so
+the list can only shrink and a known failure cannot get worse unnoticed. No expectation is skipped
+or weakened: the 32 failures the issues count are the 25 below plus 7 of the 11 not-judged cases (the
+other 4 are acceptances).
+
+| Owner | Cases |
+|---|---|
+| [#238](https://github.com/Compliatory/TrustSC/issues/238) accept what the contract accepts | `LAYOUT-EMPTY-ROW`, `LAYOUT-EMPTY-SCREEN`, `LAYOUT-HEADER-ORDER`, `LAYOUT-POSITIONED-OVER-COLUMN-BACKGROUND`, `SAFETY-ANNOTATION-WITHOUT-CHECK`, `SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT`, `SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT`; not judged: `SEMANTICS-DECLARED-CHARSET` |
+| [#239](https://github.com/Compliatory/TrustSC/issues/239) registered diagnostic codes | `SEMANTICS-ANNOTATED-ROW`, `-ANNOTATED-ROW-REQUIREMENT`, `-BUTTON-WITH-ON-PRESS`, `-COLUMNS-ABOVE-LIMIT`, `-CRITICAL-BUTTON-WITH-SOURCE`, `-REPEATED-CODE`, `-STATE-COLOR-COUNT`, `-UNKNOWN-LAYOUT-KIND`; not judged: `SEMANTICS-UNKNOWN-CHARSET`, `LAYOUT-IMAGE-SIZE-MISMATCH`, `LAYOUT-IMAGE-FILL-SIZE-MISMATCH`, `LAYOUT-IMAGE-INTRINSIC-SIZE` |
+| [#240](https://github.com/Compliatory/TrustSC/issues/240) containers and covering rules | `LAYOUT-COLUMN-CHILD-TOO-WIDE`, `LAYOUT-GRID-CHILD-LARGER-THAN-CELL`, `LAYOUT-OVERLAY-CHILD-LARGER-THAN-BOX`, `SAFETY-CONTAINER-COLORHASH`, `SAFETY-COVERED-ANNOTATED-NODE`, `SAFETY-COVERED-CRITICAL-BUTTON`, `SAFETY-COVERED-POSITIONED-NODE`, `SEMANTICS-ANNOTATED-CONTAINER-WITHOUT-BACKGROUND`, `SYNTAX-BACKGROUND-ID-COLLISION`, `SYNTAX-COLUMN-BACKGROUND-ID-COLLISION` |
+| [#247](https://github.com/Compliatory/TrustSC/issues/247) text budget model | not judged: the six `LAYOUT-TEXT-BUDGET-*` cases |
+
+Two of the not-judged charset cases fail whatever is done with their input (a valid source refused,
+`MEDUI-E053` reported instead of `MEDUI-E035`); they stay "not judged" because the rule that
+separates a missing input from a defect is mechanical, and they move to the failure list with the
+issue that reads `charsets`. `expected.compiled` is not run yet
+([#243](https://github.com/Compliatory/TrustSC/issues/243)), nor the line-break vectors under
+`conformance/text/` ([#246](https://github.com/Compliatory/TrustSC/issues/246)) nor the keyboard
+profile ([#241](https://github.com/Compliatory/TrustSC/issues/241)). The registered codes
+`MEDUI-E036`, `E037`, `E055`, `E072` and `E073` are not declared yet; the same kind of list
+(`KNOWN_UNREGISTERED_CODES`) names the issue for each.
 
 ## Profiles
 
@@ -93,10 +142,16 @@ reference or `pattern` it does not implement is a problem with the schema, and n
 it. Patterns are matched by a hand-written equivalent of each one the pinned schemas contain, with
 ECMAScript anchoring, so a new pattern upstream fails the gate until it is added.
 
-The gate `tools/trustsc-conformance-support/tests/manifest_contract.rs` runs the 10 pinned
+The gate `tools/trustsc-conformance-support/tests/manifest_contract.rs` runs the 35 pinned
 consumer-manifest contract cases against `schemas/consumer-manifest.schema.json`, validates
 TrustSC's own `medui-conformance.toml` against it, and checks that every pinned schema is within
-the supported subset. It makes no claim about the other contract cases.
+the supported subset. It makes no claim about the other contract cases. The 0.4.0 schemas added
+`contains` and four patterns (including the `local_extensions` entry and proposal grammar), which
+the validator now implements. Twelve of the 35 manifest cases need the component model, not the
+schema, to be judged (whether an extension entry is already defined, refused or malformed,
+MEDUI-DEC-010); they are named in `NOT_JUDGED_UNTIL_245` and reported as not judged, and the test
+fails when one of them starts to agree
+([#245](https://github.com/Compliatory/TrustSC/issues/245)).
 
 ## Machine-readable diagnostics
 
@@ -115,6 +170,8 @@ repository-relative path; findings about unsaved, in-memory source carry the pla
 | E030–E035 | Implemented |
 | E050–E054 | Implemented |
 | E070, E071 | Implemented |
+| E036, E037, E055 | Registered by the 0.4.0 candidate, not declared: [#239](https://github.com/Compliatory/TrustSC/issues/239) |
+| E072, E073 | Registered by the 0.4.0 candidate, not declared: [#240](https://github.com/Compliatory/TrustSC/issues/240) |
 | E000, E001, E002 | Not applicable: no recipe reader (screens are compiled from `build.rs`) |
 
 Conditions the contract does not register are local extensions with their own identity
@@ -143,9 +200,6 @@ of any conformance claim. Each one is labelled here, by a comment line in
 
 | Entry | Proposal | Upstream state | Introduced by |
 |---|---|---|---|
-| `Column` | [Compliatory/MedUI#32](https://github.com/Compliatory/MedUI/issues/32) | proposed upstream, in no pinned release | #104 |
-| `Grid` | [Compliatory/MedUI#32](https://github.com/Compliatory/MedUI/issues/32) | proposed upstream, in no pinned release | #104 |
-| `Overlay` | [Compliatory/MedUI#32](https://github.com/Compliatory/MedUI/issues/32) | proposed upstream, in no pinned release | #104 |
 | `TRUSTSC-X001` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X002` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X003` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
@@ -155,12 +209,14 @@ of any conformance claim. Each one is labelled here, by a comment line in
 | `TRUSTSC-X007` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
 | `TRUSTSC-X008` | TrustSC-DRAFT-DIAG | draft, not filed | #106 |
 
-`Column`, `Grid` and `Overlay` are the containers of
-[ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md), each labelled with all its
-fields and named values. The compiler solves them into their descendants' rectangles at build time;
-`@safety_critical` on one names its `<id>-background`
-panel, with `Bounds` only. The pinned contract defines none of
-them, so no conformance claim covers a screen that uses one.
+`Column`, `Grid` and `Overlay` were labelled here until the 0.4.0 candidate: MEDUI-DEC-011 defines
+them, with their fields and named values, so the pin now covers them and their labels were removed
+from the manifest, this table and the inventory (`"contract": "pinned"`). The compiler still solves
+them as [ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md) says; where the corpus
+pins another outcome the case is in the [known list](#known-outcomes-at-the-040-candidate) (#240).
+The manifest still declares extensions by comment lines; the `local_extensions` key of MEDUI-DEC-010
+replaces them in [#245](https://github.com/Compliatory/TrustSC/issues/245), and two proposal values
+there (`TrustSC-DRAFT-DIAG`) are not yet valid references.
 
 `TrustSC-DRAFT-DIAG` is a draft that has not been filed. It would ask the contract either to
 register a code for each condition in the local code table above or to leave the condition

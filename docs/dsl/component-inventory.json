@@ -1076,8 +1076,7 @@
     {
       "name": "Column",
       "status": "provisional",
-      "contract": "local-extension",
-      "proposal": "Compliatory/MedUI#32",
+      "contract": "pinned",
       "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container gets a Bounds golden reference on that panel.",
       "criteria": {
         "AC-01": {
@@ -1169,8 +1168,7 @@
     {
       "name": "Grid",
       "status": "provisional",
-      "contract": "local-extension",
-      "proposal": "Compliatory/MedUI#32",
+      "contract": "pinned",
       "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container gets a Bounds golden reference on that panel.",
       "criteria": {
         "AC-01": {
@@ -1262,8 +1260,7 @@
     {
       "name": "Overlay",
       "status": "provisional",
-      "contract": "local-extension",
-      "proposal": "Compliatory/MedUI#32",
+      "contract": "pinned",
       "note": "Resolved entirely by the compiler into its descendants' rectangles and, with a background, one Panel node; an annotated container gets a Bounds golden reference on that panel.",
       "criteria": {
         "AC-01": {
