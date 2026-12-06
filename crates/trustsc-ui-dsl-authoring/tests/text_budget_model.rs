@@ -102,3 +102,33 @@ fn a_key_without_a_measurement_is_not_judged_as_fitting() {
         Ok(Vec::new())
     );
 }
+
+/// A measurement in a locale that is not approved does not enter the worst case.
+#[test]
+fn an_unapproved_locale_does_not_set_the_worst_case() {
+    use trustsc_ui_dsl_authoring::{
+        KeyMeasurement, SuppliedText, check_supplied_text_budget, parse_medui_source,
+        resolve_layout,
+    };
+    let source = "Screen Probe {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    surface: 200px, 100px;\n    Label {\n        id: notice;\n        width: 120px;\n        height: 36px;\n        text: t(\"STR-NOTICE\");\n        color: Theme.Colors.Title;\n    }\n}\n";
+    let screen = parse_medui_source(source).expect("parses");
+    let compiled = resolve_layout(&screen, None).screen.expect("lays out");
+    let measure = |locale: &str, width| KeyMeasurement {
+        locale: locale.into(),
+        key: "STR-NOTICE".into(),
+        width,
+        lines: 1,
+    };
+    let supplied = SuppliedText {
+        locales: vec!["en-US".into()],
+        line_metrics: LineMetrics {
+            advance: 20,
+            height: 16,
+        },
+        measurements: vec![measure("en-US", 100), measure("de-DE", 500)],
+    };
+    assert_eq!(
+        check_supplied_text_budget(&screen, &compiled, &supplied),
+        Ok(Vec::new())
+    );
+}

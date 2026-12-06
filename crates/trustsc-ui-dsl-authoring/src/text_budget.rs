@@ -54,7 +54,9 @@ fn worst_case(supplied: &SuppliedText, key: &str) -> Option<(u32, u64)> {
     supplied
         .measurements
         .iter()
-        .filter(|measurement| measurement.key == key)
+        .filter(|measurement| {
+            measurement.key == key && supplied.locales.contains(&measurement.locale)
+        })
         .map(|measurement| {
             (
                 measurement.width,
