@@ -55,3 +55,47 @@ fn the_height_is_the_worst_lines_with_the_worst_line_height() {
     assert!(error.to_string().contains("height=58 (lines=3)"), "{error}");
     compile(58).expect("58 px holds the worst case");
 }
+
+/// A key with no supplied measurement is an error, not an unchecked pass.
+#[test]
+fn a_key_without_a_measurement_is_not_judged_as_fitting() {
+    use trustsc_ui_dsl_authoring::{
+        KeyMeasurement, SuppliedText, check_supplied_text_budget, parse_medui_source,
+        resolve_layout,
+    };
+    let source = "Screen Probe {\n    layout: Vertical { spacing: 0px; padding: 0px; }\n    surface: 200px, 100px;\n    Label {\n        id: notice;\n        width: 120px;\n        height: 36px;\n        text: t(\"STR-NOTICE\");\n        color: Theme.Colors.Title;\n    }\n}\n";
+    let screen = parse_medui_source(source).expect("parses");
+    let compiled = resolve_layout(&screen, None).screen.expect("lays out");
+    let metrics = LineMetrics {
+        advance: 20,
+        height: 16,
+    };
+    let none = SuppliedText {
+        line_metrics: metrics,
+        measurements: Vec::new(),
+    };
+    assert!(check_supplied_text_budget(&screen, &compiled, &none).is_err());
+    let other = SuppliedText {
+        line_metrics: metrics,
+        measurements: vec![KeyMeasurement {
+            locale: "en-US".into(),
+            key: "STR-OTHER".into(),
+            width: 1,
+            lines: 1,
+        }],
+    };
+    assert!(check_supplied_text_budget(&screen, &compiled, &other).is_err());
+    let own = SuppliedText {
+        line_metrics: metrics,
+        measurements: vec![KeyMeasurement {
+            locale: "en-US".into(),
+            key: "STR-NOTICE".into(),
+            width: 100,
+            lines: 2,
+        }],
+    };
+    assert_eq!(
+        check_supplied_text_budget(&screen, &compiled, &own),
+        Ok(Vec::new())
+    );
+}

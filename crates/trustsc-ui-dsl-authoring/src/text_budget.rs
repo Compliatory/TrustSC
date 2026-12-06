@@ -66,11 +66,14 @@ fn worst_case(supplied: &SuppliedText, key: &str) -> Option<(u32, u64)> {
 /// `MEDUI-E050` at the text value of each node whose box is too narrow or too short. `compiled`
 /// must be the resolution of `screen`. Clocks, numeric displays and typed text are not keyed and
 /// are not checked here (MEDUI-DEC-012 item 5).
+///
+/// The measurements must cover every key the nodes show (item 5: "every packaged key in every
+/// approved locale"); a key with none is an error naming it, never an unchecked pass.
 pub fn check_supplied_text_budget(
     screen: &ScreenDefinition,
     compiled: &CompiledScreenSpec,
     supplied: &SuppliedText,
-) -> Vec<Diagnostic> {
+) -> Result<Vec<Diagnostic>, String> {
     let mut diagnostics = Vec::new();
     for placed in &compiled.nodes {
         let Some(node) = find_node(&screen.items, &placed.id) else {
@@ -96,7 +99,10 @@ pub fn check_supplied_text_budget(
         };
         for (key, element) in keys {
             let Some((width, height)) = worst_case(supplied, key) else {
-                continue;
+                return Err(format!(
+                    "no measurement is supplied for text key {key} of component {}",
+                    node.id
+                ));
             };
             let overflow = if width > placed.bounds.width {
                 Some(format!(
@@ -128,7 +134,7 @@ pub fn check_supplied_text_budget(
             }
         }
     }
-    diagnostics
+    Ok(diagnostics)
 }
 
 fn find_node<'a>(items: &'a [ScreenItem], id: &str) -> Option<&'a NodeDefinition> {

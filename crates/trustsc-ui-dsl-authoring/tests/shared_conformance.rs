@@ -156,10 +156,11 @@ enum Judgement {
 /// [`KNOWN_NOT_JUDGED`] into the verdicts, which that list's test enforces.
 const CONSUMED_LOGICAL_INPUTS: &[&str] = &["lineMetrics", "textMeasurements"];
 
-/// The budget reads `lineMetrics` and `textMeasurements` together: one without the other is read by
-/// no check, whatever [`CONSUMED_LOGICAL_INPUTS`] says.
+/// The budget reads `lineMetrics` and `textMeasurements` together and only in the `layout` phase:
+/// one without the other, or either in another phase, is read by no check, whatever [`CONSUMED_LOGICAL_INPUTS`] says.
 fn is_unpaired(case: &Case, name: &str) -> bool {
-    matches!(name, "lineMetrics" | "textMeasurements") && supplied_text(case).is_none()
+    matches!(name, "lineMetrics" | "textMeasurements")
+        && (case.phase != "layout" || supplied_text(case).is_none())
 }
 
 /// Runs `case` and classifies the outcome; a panic of an assertion is its failure.
@@ -656,7 +657,10 @@ fn observe(case: &Case, source: &[u8]) -> (Option<ScreenDefinition>, Vec<Diagnos
             diagnostics.extend(layout.diagnostics);
             // The text budget of MEDUI-DEC-012 on the measurements the case supplies (#247).
             if let (Some(compiled), Some(supplied)) = (&layout.screen, supplied_text(case)) {
-                diagnostics.extend(check_supplied_text_budget(&screen, compiled, &supplied));
+                diagnostics.extend(
+                    check_supplied_text_budget(&screen, compiled, &supplied)
+                        .unwrap_or_else(|problem| panic!("{}: {problem}", case.id)),
+                );
             }
             diagnostics
         }
