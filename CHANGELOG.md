@@ -9,6 +9,14 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The text budget follows MEDUI-DEC-012 (#247): the shared-conformance test reads `lineMetrics` and
+  `textMeasurements` and judges the six `LAYOUT-TEXT-BUDGET-*` cases (all pass; 97 pass, 25 known
+  failures, 5 not judged). The compiler checks a keyed text node once against the worst number of
+  lines and the largest line height over the locales, `(lines - 1) * lineAdvance + lineHeight`,
+  instead of each locale's own height (a box that fits every locale alone but not that worst case is
+  refused; no committed screen is affected). `TextRunMeasure` gains `line_advance` and `line_height`
+  and `trustsc_ui_dsl_authoring::check_supplied_text_budget` applies the contract's arithmetic to
+  supplied measurements. The decision is in the ADR-010 amendment of 2026-12-06.
 - The line-break rule follows MEDUI-DEC-012 (#246): spaces that start a text are kept in its first
   piece instead of being refused (`BreakError::LeadingSpace` and the `WrapMalformed` refusal of a
   value beginning with a space are gone), a text of spaces only is one empty line, and a break

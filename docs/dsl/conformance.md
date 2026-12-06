@@ -5,8 +5,8 @@ the stack Compliatory/MedUI#52 to #57, MEDUI-DEC-009 to 018; [#237](https://gith
 It moved from `0.3.0` (`401bdcb`, tagged `v0.3.0-rc.2` and `v0.3.0`). The exact commit in
 [`medui-conformance.toml`](../../medui-conformance.toml) controls both CI's checkout and the test
 harness, and the interoperability comparison reads its corpus from the same commit (a test requires
-it). **Not a conformance claim for the whole corpus:** at this pin 91 of the 127 compiler cases pass,
-25 fail and 11 cannot be judged yet; every one of them is listed, with the issue that owns it, in
+it). **Not a conformance claim for the whole corpus:** at this pin 97 of the 127 compiler cases pass,
+25 fail and 5 cannot be judged yet; every one of them is listed, with the issue that owns it, in
 [Known outcomes](#known-outcomes-at-the-040-candidate). The earlier adoption is tracked by
 [MduX #335](https://github.com/Compliatory/MduX/issues/335).
 
@@ -21,8 +21,8 @@ it). **Not a conformance claim for the whole corpus:** at this pin 91 of the 127
 | Diagnostic positions | `full` | 1-based line and UTF-8 byte column are checked against every case. Conditions with no source anchor (build options, an edited AST) report neither. |
 | Observation profiles | RENDERED and EVIDENCE claimed; the others not | See [Profiles](#profiles). No profile or pixel-equivalence claim follows from the compiler cases. |
 
-The harness reports the count per phase and what every case came to: 91 passed, 25 known failures,
-11 not judged (of 127). It fails if the checkout is absent in CI, its revision differs from the
+The harness reports the count per phase and what every case came to: 97 passed, 25 known failures,
+5 not judged (of 127). It fails if the checkout is absent in CI, its revision differs from the
 manifest, a claimed phase has no adapter or no passing case, an observation of an unlisted case
 disagrees with the corpus, or a listed case turns out to pass. Regression tests tamper with one
 expectation per phase, claim an unsupported phase, and feed the known-outcome comparison an
@@ -34,9 +34,10 @@ before the broader test suite.
 The 0.4.0 case schema adds four `inputs` members (MEDUI-DEC-012, 015, 018): `imageSizes`, `charsets`,
 `textMeasurements` and `lineMetrics`. The harness reads each as strictly as the schema states it (exact
 members, positive sizes, no duplicate or empty names) and keeps it on the case, so a check can use
-it; an unknown member or a malformed value fails the run instead of being skipped. **No check reads
-them yet.** Reading a budget needs the measuring rule of MEDUI-DEC-012 ([#247](https://github.com/Compliatory/TrustSC/issues/247)),
-the image rule needs `MEDUI-E055` ([#239](https://github.com/Compliatory/TrustSC/issues/239)), and a
+it; an unknown member or a malformed value fails the run instead of being skipped. `lineMetrics` and `textMeasurements` are read by the text budget of MEDUI-DEC-012
+(`check_supplied_text_budget`, [#247](https://github.com/Compliatory/TrustSC/issues/247); the decision is in the
+[ADR-010 amendment](../adr/ADR-010-medui-i18n-and-text-budget-policy.md)). **No check reads the other two yet.**
+The image rule needs `MEDUI-E055` ([#239](https://github.com/Compliatory/TrustSC/issues/239)), and a
 declared charset needs the analyzer to accept a product-declared one
 ([#238](https://github.com/Compliatory/TrustSC/issues/238)). Until then a case that carries an unread
 input is classified so that it cannot pass for what it did not show:
@@ -77,15 +78,14 @@ reports for the case (`accepted`, or its diagnostics as `CODE@line:column`). The
 that fails and is not listed, for a listed case that passes, and for a listed case that reports
 something other than what was reviewed (a different code or position, a missing source, a crash), so
 the list can only shrink and a known failure cannot get worse unnoticed. No expectation is skipped
-or weakened: the 32 failures the issues count are the 25 below plus 7 of the 11 not-judged cases (the
-other 4 are acceptances).
+or weakened: the 32 failures the issues count were the 25 below plus 7 of the 11 cases that were not judged.
+The six text-budget cases are judged now and pass; 5 remain not judged (charsets, image sizes).
 
 | Owner | Cases |
 |---|---|
 | [#238](https://github.com/Compliatory/TrustSC/issues/238) accept what the contract accepts | `LAYOUT-EMPTY-ROW`, `LAYOUT-EMPTY-SCREEN`, `LAYOUT-HEADER-ORDER`, `LAYOUT-POSITIONED-OVER-COLUMN-BACKGROUND`, `SAFETY-ANNOTATION-WITHOUT-CHECK`, `SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT`, `SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT`; not judged: `SEMANTICS-DECLARED-CHARSET` |
 | [#239](https://github.com/Compliatory/TrustSC/issues/239) registered diagnostic codes | `SEMANTICS-ANNOTATED-ROW`, `-ANNOTATED-ROW-REQUIREMENT`, `-BUTTON-WITH-ON-PRESS`, `-COLUMNS-ABOVE-LIMIT`, `-CRITICAL-BUTTON-WITH-SOURCE`, `-REPEATED-CODE`, `-STATE-COLOR-COUNT`, `-UNKNOWN-LAYOUT-KIND`; not judged: `SEMANTICS-UNKNOWN-CHARSET`, `LAYOUT-IMAGE-SIZE-MISMATCH`, `LAYOUT-IMAGE-FILL-SIZE-MISMATCH`, `LAYOUT-IMAGE-INTRINSIC-SIZE` |
 | [#240](https://github.com/Compliatory/TrustSC/issues/240) containers and covering rules | `LAYOUT-COLUMN-CHILD-TOO-WIDE`, `LAYOUT-GRID-CHILD-LARGER-THAN-CELL`, `LAYOUT-OVERLAY-CHILD-LARGER-THAN-BOX`, `SAFETY-CONTAINER-COLORHASH`, `SAFETY-COVERED-ANNOTATED-NODE`, `SAFETY-COVERED-CRITICAL-BUTTON`, `SAFETY-COVERED-POSITIONED-NODE`, `SEMANTICS-ANNOTATED-CONTAINER-WITHOUT-BACKGROUND`, `SYNTAX-BACKGROUND-ID-COLLISION`, `SYNTAX-COLUMN-BACKGROUND-ID-COLLISION` |
-| [#247](https://github.com/Compliatory/TrustSC/issues/247) text budget model | not judged: the six `LAYOUT-TEXT-BUDGET-*` cases |
 
 Two of the not-judged charset cases fail whatever is done with their input (a valid source refused,
 `MEDUI-E053` reported instead of `MEDUI-E035`); they stay "not judged" because the rule that

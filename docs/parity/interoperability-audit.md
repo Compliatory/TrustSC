@@ -41,6 +41,10 @@ fixes none, and it is not a conformance claim.
 > TrustSC tool does not know ([#215](https://github.com/Compliatory/TrustSC/issues/215)). A probe
 > can have several causes. No existing probe changed except TrustSC's manifest (commit and version
 > label). Decision, to revisit when MduX re-pins: the corpus follows TrustSC's pin, never MduX's.
+> The probes recorded under #247 are the six text-budget sources and `integer-limits`, run through
+> the tools' command lines, which take no case `inputs`; they keep their record. The budget itself
+> is judged in the shared-conformance test since #247 (ADR-010 amendment of 2026-12-06): MduX v0.9.0
+> compares each locale alone, TrustSC and the contract take the worst case over the locales.
 > Not rerun: the manual `scripts/interop/reference.py` (the `reference` probes of the job equal the
 > record).
 

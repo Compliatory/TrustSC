@@ -126,6 +126,7 @@ mod safety;
 mod semantic;
 mod serialize;
 mod span;
+mod text_budget;
 
 pub use ast::{
     Align, CompiledNodeSpec, CompiledScreenSpec, ContainerDefinition, ContainerKind, Dimension, Distribute, GoldenReferenceSpec, LayoutDefinition, NodeDefinition, NodeKind, PackageApprovalSpec, RectSpec, SafetyCriticalDefinition, ScreenDefinition, ScreenItem, VAlign,
@@ -142,6 +143,7 @@ pub use layout::{LayoutOutcome, resolve_layout};
 pub use safety::validate_safety;
 pub use semantic::{SemanticInputs, SemanticTextPackage, analyze};
 pub use serialize::serialize_screen;
+pub use text_budget::{KeyMeasurement, LineMetrics, SuppliedText, check_supplied_text_budget};
 pub use diagnostic::{
     DiagnosticInfo, RETIRED_DIAGNOSTICS, Severity, Diagnostic, code, diagnostic_info, diagnostics,
     local_code,
@@ -2049,6 +2051,13 @@ fn validate_static_text_budget(
         )));
     }
 
+    // MEDUI-DEC-012: the box must hold the worst case over the approved locales of the width and of
+    // `(lines - 1) * lineAdvance + lineHeight`. The line metrics are measured from the baked runs
+    // (the contract lets a consumer use its own font measurement), so the line height is the ink
+    // height of the tallest line of any locale and the advance is the baked baseline pitch.
+    let mut widest: Option<(&str, u32)> = None;
+    let mut longest: Option<(&str, u32)> = None;
+    let (mut advance, mut line_height) = (0u32, 0u32);
     for locale in locales {
         let run = text_package
             .find_run_for_string(text_key, locale)
@@ -2059,20 +2068,34 @@ fn validate_static_text_budget(
                 ))
             })?;
         let measure = text_package.measure_run(run)?;
-        if measure.width > bounds.width || measure.height > bounds.height {
-            let lines = match measure.lines {
-                1 => String::new(),
-                lines => format!(" (lines={lines})"),
-            };
-            return Err(coded(code::TEXT_BUDGET_EXCEEDED, format!(
-                "text key {text_key} for component {} exceeds bounds in locale {locale}: required width={} height={}{lines}, available width={} height={}",
-                node.id,
-                measure.width,
-                measure.height,
-                bounds.width,
-                bounds.height
-            )));
+        if widest.is_none_or(|(_, width)| measure.width > width) {
+            widest = Some((locale, measure.width));
         }
+        if longest.is_none_or(|(_, lines)| measure.lines > lines) {
+            longest = Some((locale, measure.lines));
+        }
+        advance = advance.max(measure.line_advance);
+        line_height = line_height.max(measure.line_height);
+    }
+    let (Some((widest_locale, width)), Some((longest_locale, lines))) = (widest, longest) else {
+        return Ok(());
+    };
+    let height = u64::from(lines - 1) * u64::from(advance) + u64::from(line_height);
+    let overflow = |locale: &str| {
+        let lines = match lines {
+            1 => String::new(),
+            lines => format!(" (lines={lines})"),
+        };
+        coded(code::TEXT_BUDGET_EXCEEDED, format!(
+            "text key {text_key} for component {} exceeds bounds in locale {locale}: required width={width} height={height}{lines}, available width={} height={}",
+            node.id, bounds.width, bounds.height
+        ))
+    };
+    if width > bounds.width {
+        return Err(overflow(widest_locale));
+    }
+    if height > u64::from(bounds.height) {
+        return Err(overflow(longest_locale));
     }
 
     Ok(())
