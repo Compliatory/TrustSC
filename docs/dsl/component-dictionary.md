@@ -91,30 +91,29 @@ Notes:
 - `@safety_critical` cannot annotate a `Row` itself (annotate its children)
 - children with `height: Fill` take the Row's height; a child taller than the Row is rejected
 
-## `Column` (local extension)
+## `Column`
 
-A compile-time container that places its children top to bottom. It is not part of the pinned MedUI
-contract: see [Local extensions](conformance.md#local-extensions) and
-[ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md).
+A compile-time container that places its children top to bottom. The MedUI contract defines it
+since 0.4.0 (MEDUI-DEC-011); see [ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md).
 
 Required properties: `id`, `width`, `height`. Optional: `spacing` (defaults to `0px`), `background`
 (theme color token), `align` (`Start` (default), `Center`, `End`: placement across the column),
 `distribute` (`Start` (default), `Center`, `End`, `SpaceBetween`: placement of the free height),
 `requirement`.
 
-## `Grid` (local extension)
+## `Grid`
 
-A compile-time container of equal cells, filled row by row. Local extension, ADR-029.
+A compile-time container of equal cells, filled row by row (MEDUI-DEC-011, ADR-029).
 
 Required properties: `id`, `width`, `height`, `columns` (a positive integer). Optional: `spacing`,
 `background`, `align` (`Start` (default), `Center`, `End`: placement across the cell; children sit
 at the top of their cell), `requirement`. The number of rows follows from the number of children.
 
-## `Overlay` (local extension)
+## `Overlay`
 
 A compile-time container whose children are each placed in its whole box and may overlap one
-another; later children are painted over earlier ones and take the press first. Local extension,
-ADR-029.
+another; later children are painted over earlier ones and take the press first (MEDUI-DEC-011,
+ADR-029).
 
 Required properties: `id`, `width`, `height`. Optional: `background`, `align` (`Start` (default),
 `Center`, `End`), `valign` (`Top` (default), `Center`, `Bottom`), `requirement`.

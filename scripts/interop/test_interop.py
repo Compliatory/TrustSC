@@ -108,6 +108,20 @@ class CommittedRecord(unittest.TestCase):
         # The manifest the build reads and the comparison names one contract commit.
         manifest = tomllib.loads((HERE.parent.parent / "medui-conformance.toml").read_text())
         self.assertEqual(manifest["commit"], pins["medui"]["commit"])
+        # MduX's own pin may differ; it is documented, and the differences it causes are tracked.
+        self.assertRegex(pins["mdux"]["own_medui_commit"], r"^[0-9a-f]{40}$")
+
+    def test_a_mdux_pinning_another_contract_than_documented_is_refused(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        mdux = Path(directory.name)
+        pins = {"mdux": {"own_medui_commit": "a" * 40}, "medui": {"commit": "b" * 40}}
+        (mdux / "medui-conformance.toml").write_text(f'commit = "{"a" * 40}"\n')
+        run.check_own_medui_pin(mdux, pins, False)
+        (mdux / "medui-conformance.toml").write_text(f'commit = "{"c" * 40}"\n')
+        with self.assertRaisesRegex(run.ProbeError, "documents"):
+            run.check_own_medui_pin(mdux, pins, False)
+        run.check_own_medui_pin(mdux, pins, True)
 
 
 class ReferenceScreen(unittest.TestCase):

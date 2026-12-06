@@ -85,9 +85,10 @@ Screen NeuroSense500 {
 }
 ```
 
-## Nested containers: `Column`, `Grid`, `Overlay` (local extensions)
+## Nested containers: `Column`, `Grid`, `Overlay`
 
-`Column`, `Grid` and `Overlay` are TrustSC extensions
+`Column`, `Grid` and `Overlay` are defined by the contract since MedUI 0.4.0 (MEDUI-DEC-011) and
+solved by TrustSC as ADR-029 describes
 ([ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md)), resolved entirely at build
 time. The committed screen
 [`container_layout.medui`](../../examples/container_layout/container_layout.medui) uses all three;
@@ -223,7 +224,7 @@ Label {
 - `VulkanViewport` requires `stream_source`
 - `SignalTrace` requires `stream_source` and `color` (ADR-018)
 - `Row` requires `id` and `height` (`Vertical` screens only) and is resolved away at compile
-  time — the emitted package stays flat. `Row` and the local extensions `Column`, `Grid` and
+  time — the emitted package stays flat. `Row`, `Column`, `Grid` and
   `Overlay` nest up to four deep; their fields and geometry are in
   [ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md)
 - `Label` requires `text` and `color`; `Clock` requires `format`

@@ -24,6 +24,26 @@ fixes none, and it is not a conformance claim.
 > 235 probes equal the record, which did not change. MduX `develop` also has keyboard operation, which
 > no probe observes, so it is not pinned.
 
+> **MedUI moved to the `0.4.0` candidate, 2026-12-06** ([#237](https://github.com/Compliatory/TrustSC/issues/237)).
+> The MedUI pin is now `0872dfa7e493b474b02005b7d25ec810252dec33` (MEDUI-DEC-009 to 018), the one of
+> `medui-conformance.toml`. **The two sides no longer pin the same contract:** MduX `v0.9.0` pins
+> `401bdcb` in its own manifest (`pins.toml` documents that as `own_medui_commit`, and `run.py`
+> refuses a MduX checkout whose manifest names another commit). The comparison runs the corpus of
+> the TrustSC pin through both tools, because that is the contract TrustSC claims and the newer
+> one; MduX's lag is therefore visible as differences instead of being hidden by an old corpus.
+> The probes went from 235 to 335: the 100 new corpus sources. 66 of them differ, and 34 agree.
+> Each difference names its cause: MduX behind the contract (44 probes,
+> [#257](https://github.com/Compliatory/TrustSC/issues/257)), TrustSC refusing or misreporting what
+> the contract pins ([#238](https://github.com/Compliatory/TrustSC/issues/238),
+> [#239](https://github.com/Compliatory/TrustSC/issues/239),
+> [#240](https://github.com/Compliatory/TrustSC/issues/240), the text budget
+> [#247](https://github.com/Compliatory/TrustSC/issues/247)) and a source that names resources the
+> TrustSC tool does not know ([#215](https://github.com/Compliatory/TrustSC/issues/215)). A probe
+> can have several causes. No existing probe changed except TrustSC's manifest (commit and version
+> label). Decision, to revisit when MduX re-pins: the corpus follows TrustSC's pin, never MduX's.
+> Not rerun: the manual `scripts/interop/reference.py` (the `reference` probes of the job equal the
+> record).
+
 **Answer: the two projects share the language contract and the nested layout arithmetic that was
 tried, and almost nothing else.** No bake recipe, compiled package, scenario or theme render is
 interchangeable.
@@ -256,7 +276,9 @@ visibly an agreement gets `null`, which fails until someone writes the issue num
 **Updating the pins.**
 
 1. Put the new MduX or MedUI commit in [`pins.toml`](../../scripts/interop/pins.toml). The MedUI
-   commit must equal the one of `medui-conformance.toml` (tested).
+   commit must equal the one of `medui-conformance.toml` (tested). MduX's own MedUI pin may differ
+   and is documented as `own_medui_commit` (checked against the MduX checkout by `run.py`); update it
+   when the MduX commit changes.
 2. For the compiler image (with its digest), CMake (with the SHA-256 of Kitware's published
    manifest) or Rust, change `pins.toml` and `interop.yml` together (tested), and the entry in the
    [SOUP register](../governance/soup-register.toml).

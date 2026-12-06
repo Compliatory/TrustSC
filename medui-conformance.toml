@@ -1,9 +1,9 @@
 repository = "https://github.com/Compliatory/MedUI"
-version = "0.3.0"
+version = "0.4.0"
 # The single source of truth for the pin: CI derives its `actions/checkout` ref from this line,
 # and `crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs` reads the same file, so the
 # workflow and the harness cannot drift apart.
-commit = "401bdcb69fab413f2926e2965c54d231cff2df3f"
+commit = "0872dfa7e493b474b02005b7d25ec810252dec33"
 # Each claimed phase has an adapter in `shared_conformance.rs` calling that phase's own entry
 # point.
 capabilities = ["syntax", "semantics", "layout", "safety"]
@@ -20,13 +20,12 @@ positions = "full"
 profiles = [{ id = "MEDUI-PROFILE-RENDERED", version = 1 }, { id = "MEDUI-PROFILE-EVIDENCE", version = 1 }]
 # Local dictionary extensions (ADR-025): what TrustSC accepts or emits and the release pinned above
 # does not define. One comment line per entry: the label keyword and a colon, the entry, then its
-# proposal reference, separated by single spaces. A comment, because the pinned manifest schema
-# refuses unknown keys (Compliatory/MedUI#33 proposes one). An entry is `Component`,
+# proposal reference, separated by single spaces. A comment for now: MEDUI-DEC-010 (0.4.0) defines
+# the `local_extensions` key that replaces these lines, and two of the proposal values below are not
+# valid references yet; moving to it is Compliatory/TrustSC#245. `Column`, `Grid` and `Overlay` are
+# no longer labelled: MEDUI-DEC-011 defines them in the pinned release. An entry is `Component`,
 # `Component.field`, `Component.field=Member` or `TRUSTSC-X###`, is no part of any claim above, and
 # must also appear in docs/dsl/conformance.md and docs/dsl/component-inventory.json.
-# local-extension: Column Compliatory/MedUI#32
-# local-extension: Grid Compliatory/MedUI#32
-# local-extension: Overlay Compliatory/MedUI#32
 # local-extension: TRUSTSC-X001 TrustSC-DRAFT-DIAG
 # local-extension: TRUSTSC-X002 TrustSC-DRAFT-DIAG
 # local-extension: TRUSTSC-X003 TrustSC-DRAFT-DIAG

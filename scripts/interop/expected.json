@@ -1102,7 +1102,7 @@
      "layout",
      "safety"
     ],
-    "commit": "401bdcb69fab413f2926e2965c54d231cff2df3f",
+    "commit": "0872dfa7e493b474b02005b7d25ec810252dec33",
     "positions": "full",
     "profiles": [
      {
@@ -1115,7 +1115,7 @@
      }
     ],
     "repository": "https://github.com/Compliatory/MedUI",
-    "version": "0.3.0"
+    "version": "0.4.0"
    }
   }
  },
@@ -1410,6 +1410,378 @@
     }
    }
   },
+  "medui/conformance/layout/column-align-distribute/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/column-child-too-wide/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@10:20"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@10:20"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/column-fill-starved/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@4:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/column-overflow/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@17:21"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/column-spacing-too-large/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@4:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/container-wider-than-surface/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E052@6:16"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E052@6:16"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/empty-containers/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/empty-row/source.medui": {
+   "issues": [
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E012@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/empty-screen/source.medui": {
+   "issues": [
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E012@1:1"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/flow-fill-starved/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@2:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@2:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/grid-align/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/grid-cell-without-area/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@8:9"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/grid-cells/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/grid-child-larger-than-cell/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@11:20"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@11:20"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/header-order/source.medui": {
+   "issues": [
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@2:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/image-fill-size-mismatch/source.medui": {
+   "issues": [
+    215,
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E035@8:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/image-intrinsic-size/source.medui": {
+   "issues": [
+    215,
+    239
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E035@8:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/image-size-mismatch/source.medui": {
+   "issues": [
+    215,
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E035@7:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/nesting-depth-four/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/overlap-outside-overlay/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@18:13"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@18:13"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/overlay-branches/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/overlay-child-larger-than-box/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@10:20"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@10:20"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/overlay-positioned-child/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
   "medui/conformance/layout/position-requires-fixed/source.medui": {
    "issues": [
     215
@@ -1422,6 +1794,40 @@
     "trustsc": {
      "errors": [
       "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/positioned-child-outside-container/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@12:13"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@12:13"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/positioned-fill-in-container/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E054@12:13"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E054@12:13"
      ],
      "exit": 1
     }
@@ -1446,6 +1852,101 @@
     }
    }
   },
+  "medui/conformance/layout/positioned-over-column-background/source.medui": {
+   "issues": [
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@8:9"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/positioned-over-row-background/source.medui": {
+   "issues": [
+    215
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@9:15",
+      "MEDUI-E031@20:19"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/positioned-overlap/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@14:9"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@14:9"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/root-column-direct/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/root-column-wrapped/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/layout/row-background/source.medui": {
+   "issues": [
+    215
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@13:19"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/layout/surface-exceeded/source.medui": {
    "issues": [
     215
@@ -1460,6 +1961,314 @@
     "trustsc": {
      "errors": [
       "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/text-budget-line-advance/source.medui": {
+   "issues": [
+    215,
+    247,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/text-budget-lines-exceeded/source.medui": {
+   "issues": [
+    215,
+    247,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/text-budget-one-line/source.medui": {
+   "issues": [
+    215,
+    247
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/text-budget-slack/source.medui": {
+   "issues": [
+    215,
+    247
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/text-budget-two-lines/source.medui": {
+   "issues": [
+    215,
+    247
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/text-budget-width-exceeded/source.medui": {
+   "issues": [
+    215,
+    247,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/layout/vertical-fill-flow/source.medui": {
+   "issues": [
+    215
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@8:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/annotation-without-check/source.medui": {
+   "issues": [
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/bare-annotation-promotes-requirement/source.medui": {
+   "issues": [
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E070@3:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@3:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/container-colorhash/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E071@4:41"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E071@4:41"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/container-golden/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [],
+     "exit": 0
+    }
+   }
+  },
+  "medui/conformance/safety/container-without-requirement/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E070@4:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E070@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/covered-annotated-node/source.medui": {
+   "issues": [
+    215,
+    240,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E035@14:23"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/covered-critical-button/source.medui": {
+   "issues": [
+    215,
+    240,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@13:20"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/covered-positioned-node/source.medui": {
+   "issues": [
+    240,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "TRUSTSC-X008@15:9"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/empty-check-list-promotes-requirement/source.medui": {
+   "issues": [
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E070@3:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E071@3:33"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/safety/golden-selection/source.medui": {
+   "issues": [
+    215
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E035@10:19",
+      "MEDUI-E031@21:18",
+      "MEDUI-E031@21:31",
+      "MEDUI-E031@30:16",
+      "MEDUI-E031@40:16",
+      "MEDUI-E031@50:15"
      ],
      "exit": 1
     }
@@ -1501,6 +2310,119 @@
     }
    }
   },
+  "medui/conformance/semantics/annotated-container-without-background/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E012@4:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E012@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/annotated-row-requirement/source.medui": {
+   "issues": [
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E013@7:9"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E016@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/annotated-row/source.medui": {
+   "issues": [
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E070@3:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E016@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/authored-panel/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E011@3:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E011@3:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/blank-annotated-requirement/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E070@3:5"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@11:22"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/button-with-on-press/source.medui": {
+   "issues": [
+    239
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E012@3:5",
+      "MEDUI-E013@9:9"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E016@3:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/semantics/clock-format-members/source.medui": {
    "issues": [],
    "result": {
@@ -1511,6 +2433,166 @@
     "trustsc": {
      "errors": [],
      "exit": 0
+    }
+   }
+  },
+  "medui/conformance/semantics/columns-above-limit/source.medui": {
+   "issues": [
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E051@3:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/container-spacing-fill/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E051@8:18"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@8:18"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/critical-button-with-source/source.medui": {
+   "issues": [
+    239
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E012@3:5",
+      "MEDUI-E013@10:9"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E013@10:9"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/declared-charset/source.medui": {
+   "issues": [
+    215,
+    238
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E053@9:18"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/empty-requirement/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@5:22"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/empty-source/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@9:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/empty-stream-source/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@7:24"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/empty-template/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@8:19"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/grid-columns-zero/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E033@8:18"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@8:18"
+     ],
+     "exit": 1
     }
    }
   },
@@ -1531,6 +2613,125 @@
     }
    }
   },
+  "medui/conformance/semantics/height-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@6:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/height-zero/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@6:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/integer-limits/source.medui": {
+   "issues": [
+    247
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E050@9:21"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/layout-padding-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@2:47"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/layout-spacing-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@2:33"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/layout-without-padding/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E012@2:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/layout-without-spacing/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E012@2:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/semantics/malformed-color-token/source.medui": {
    "issues": [],
    "result": {
@@ -1543,6 +2744,40 @@
     "trustsc": {
      "errors": [
       "MEDUI-E033@8:16"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/max-length-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@8:21"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/max-length-zero/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E033@8:21"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@8:21"
      ],
      "exit": 1
     }
@@ -1582,6 +2817,111 @@
     }
    }
   },
+  "medui/conformance/semantics/position-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@9:24"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/position-x-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@8:19"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/quoted-charset/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E033@9:18"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@9:18"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/repeated-code/source.medui": {
+   "issues": [
+    239
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E013@8:9",
+      "MEDUI-E013@9:9"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E013@8:9"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/row-spacing-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@6:18"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/row-spacing-fill/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@6:18"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/semantics/safety-critical-already-required/source.medui": {
    "issues": [
     221
@@ -1602,6 +2942,114 @@
     }
    }
   },
+  "medui/conformance/semantics/state-color-count/source.medui": {
+   "issues": [
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "TRUSTSC-X004@3:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/state-colors-paired/source.medui": {
+   "issues": [
+    215
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E031@9:18",
+      "MEDUI-E031@9:31"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/surface-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@3:21"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/surface-height-zero/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E052@1:1"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@3:21"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/surface-width-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@3:14"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/surface-zero/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E052@1:1"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@3:14"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/semantics/system-event-members/source.medui": {
    "issues": [
     215
@@ -1615,6 +3063,42 @@
      "errors": [
       "MEDUI-E031@8:16",
       "MEDUI-E031@17:16"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/unknown-align/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E034@8:16"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E034@8:16"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/unknown-charset/source.medui": {
+   "issues": [
+    215,
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E053@9:18"
      ],
      "exit": 1
     }
@@ -1674,6 +3158,23 @@
     }
    }
   },
+  "medui/conformance/semantics/unknown-distribute/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E034@8:21"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E034@8:21"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/semantics/unknown-field/source.medui": {
    "issues": [],
    "result": {
@@ -1703,6 +3204,41 @@
     "trustsc": {
      "errors": [
       "MEDUI-E035@7:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/unknown-layout-entry/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E013@2:52"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/unknown-layout-kind/source.medui": {
+   "issues": [
+    239,
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "TRUSTSC-X001@2:13"
      ],
      "exit": 1
     }
@@ -1762,6 +3298,23 @@
     }
    }
   },
+  "medui/conformance/semantics/unknown-valign/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E034@8:17"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E034@8:17"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/semantics/valid-resolution/source.medui": {
    "issues": [
     215
@@ -1774,6 +3327,40 @@
     "trustsc": {
      "errors": [
       "MEDUI-E031@7:15"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/width-above-limit/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@5:16"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/semantics/width-zero/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E033@5:16"
      ],
      "exit": 1
     }
@@ -1813,6 +3400,110 @@
     }
    }
   },
+  "medui/conformance/syntax/background-id-collision/source.medui": {
+   "issues": [
+    240
+   ],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E014@10:13"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E012@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/syntax/column-background-id-collision/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E014@11:13"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E014@11:13"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/syntax/container-depth-five/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E010@19:21"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@19:21"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/syntax/duplicate-field/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@9:9"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/syntax/duplicate-layout-entry/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@2:52"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/syntax/duplicate-layout/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@3:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/syntax/duplicate-node-id/source.medui": {
    "issues": [],
    "result": {
@@ -1830,6 +3521,23 @@
     }
    }
   },
+  "medui/conformance/syntax/duplicate-surface/source.medui": {
+   "issues": [
+    257
+   ],
+   "result": {
+    "mdux": {
+     "errors": [],
+     "exit": 0
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E010@4:5"
+     ],
+     "exit": 1
+    }
+   }
+  },
   "medui/conformance/syntax/rejected-nested-row/source.medui": {
    "issues": [],
    "result": {
@@ -1842,6 +3550,23 @@
     "trustsc": {
      "errors": [
       "MEDUI-E015@6:9"
+     ],
+     "exit": 1
+    }
+   }
+  },
+  "medui/conformance/syntax/row-under-column-under-row/source.medui": {
+   "issues": [],
+   "result": {
+    "mdux": {
+     "errors": [
+      "MEDUI-E015@11:13"
+     ],
+     "exit": 1
+    },
+    "trustsc": {
+     "errors": [
+      "MEDUI-E015@11:13"
      ],
      "exit": 1
     }
