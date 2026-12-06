@@ -3,7 +3,7 @@
 
     python3 -I scripts/interop/run.py --mdux-source DIR --mdux-build DIR --medui DIR
                                       [--expected scripts/interop/expected.json] [--update]
-                                      [--any-commit]
+                                      [--any-commit] [--render]
 
 Configure the MduX build directory first; the script then brings the MduX tools it calls and the
 TrustSC workspace up to date. The MduX and MedUI checkouts must be at the commits of pins.toml.
@@ -13,6 +13,8 @@ Exit status: 0 the results match the record; 1 they differ (a new divergence, or
 record must be updated) or the record does not name an issue for a divergence; 2 the comparison
 could not be made (a build failure, a missing or crashing tool, a probe without output).
 `--any-commit` compares checkouts that are not at the pins, for the weekly branch-head report.
+`--render` adds the sections that need a Vulkan device (`rendered`, `evidence`); the job passes it,
+and `--update` requires it.
 """
 
 import argparse
@@ -32,6 +34,7 @@ sys.dont_write_bytecode = True
 from probes import PROBES  # noqa: E402
 import record  # noqa: E402
 import reference  # noqa: E402
+import render  # noqa: E402
 
 TRUSTSC = HERE.parent.parent
 
@@ -44,6 +47,9 @@ def trustsc_toolchain_id(tool):
 
 MDUX_TOOLS = ["mdux-medui-check", "mdux-meduic", "mdux-textbake", "mdux-imagebake", "mdux-mlbake",
               "mdux-shaderbake", "mdux-scenariobake", "mdux-screenemit"]
+# What the rendered frames and the evidence envelope need besides (`--render`; a Vulkan device).
+RENDER_SECTIONS = {"rendered", "evidence"}
+MDUX_RENDER_TOOLS = ["mdux-verify-bake", "mdux-verify-ui"]
 TRUSTSC_TOOLS = ["trustsc-medui-check", "trustsc-screen-baker", "trustsc-font-baker",
                  "trustsc-image-baker", "trustsc-ml-baker", "trustsc-shader-baker"]
 
@@ -252,6 +258,119 @@ class Run:
             raise ProbeError(f"TrustSC does not compile the reference screen: "
                              f"{self.first_line(out, err)}")
         return {**results, **reference.geometry(root, json.loads(out))}
+
+    # -- input: the scenario vocabularies, pointer presses and keyboard operation ----------------
+
+    SCENARIO = ("scenario {id}\nscreen reference-screen\nversion 1\nclock 2026-12-06 08:00:00\n"
+                "{body}\nadvance\n")
+    DIRECTIVES = ("pointer down acknowledge", "pointer up acknowledge", "pointer move acknowledge",
+                  "pointer cancel acknowledge", "key FocusNext", "key FocusPrev", "key Commit",
+                  "key Cancel", "key Tab", "text A", "focus enter patient-id", "focus leave patient-id")
+
+    def baked_reference(self, name):
+        """An MduX artifact root holding the baked reference screen, for the probes that need it."""
+        root = self.scratch(f"{name}/root")
+        tracked = [*self.tracked(self.mdux, "generated/shader/**/*"), self.mdux / "medui-conformance.toml"]
+        for step, argv, output in reference.prepare(self.mdux, tracked, root):
+            result = self.outcome([self.mtool(argv[0]), *argv[1:]], root, [output])
+            if result["exit"]:
+                raise ProbeError(f"mdux bake {step} failed: {result['says']}")
+        return root
+
+    def input(self):
+        root = self.baked_reference("in")
+        results = {}
+
+        # Pointer presses: the pixel MduX's scenario compiler resolves for a control, given to
+        # TrustSC's press resolution on the same screen.
+        scenario = root / "mdux/reference-presses.scenario"
+        code, out, err = self.exec([self.mtool("mdux-scenariobake"), "bake",
+                                    "mdux/scenario.toml", "out-presses"], root)
+        if code:
+            raise ProbeError(f"mdux-scenariobake refuses the reference scenario: {self.first_line(out, err)}")
+        steps = json.loads((root / "out-presses/scenario.json").read_text())["steps"]
+        nodes = re.findall(r"(?m)^pointer (?:down|up) (\S+)", scenario.read_text())
+        points = [s["pointer"] for s in steps if s["kind"] == "pointer"]
+        if len(nodes) != len(points) or not points:
+            raise ProbeError("the reference scenario's pointer steps do not match its directives")
+        resolved = {}
+        for node, point in zip(nodes, points):
+            resolved.setdefault(node, (point["x"], point["y"]))
+            if resolved[node] != (point["x"], point["y"]):
+                raise ProbeError(f"mdux resolves {node} to two pixels")
+        code, out, err = self.exec(
+            [self.ttool("reference_screen"),
+             "--input-probe=" + ";".join(f"{x},{y}" for x, y in resolved.values())], TRUSTSC)
+        if code:
+            raise ProbeError(f"reference_screen --input-probe failed: {self.first_line(out, err)}")
+        lines = [l.split() for l in out.splitlines()]
+        found = {(int(l[1]), int(l[2])): " ".join(l[3:]) for l in lines if l[0] == "press"}
+        for node, point in resolved.items():
+            results[f"pointer press at the pixel mdux resolves for {node}"] = {
+                "mdux": list(point), "trustsc": found[point]}
+        order = [l[1:] for l in lines if l[0] == "focus-order"]
+        if len(order) != 1:
+            raise ProbeError("reference_screen --input-probe printed no focus order")
+
+        # Keyboard operation: whether MduX at this commit has it, and TrustSC's traversal.
+        screen = (self.mdux / "include/mdux/medui/Screen.cppm").read_text()
+        results["keyboard operation of buttons"] = {
+            "mdux": {"KeyboardOperator in include/mdux/medui/Screen.cppm": "KeyboardOperator" in screen},
+            "trustsc": {"focus order": order[0]}}
+
+        # Scenario vocabulary: what each format can say about input.
+        accepted = {}
+        for index, directive in enumerate(self.DIRECTIVES):
+            body = self.SCENARIO.format(id=f"directive-{index}", body=directive)
+            (root / "directive.scenario").write_text(body)
+            (root / "directive.toml").write_text(
+                f'[package]\nid = "directive-{index}"\nsource = "directive.scenario"\n'
+                'screen = "reference-screen"\n')
+            code, out, err = self.exec([self.mtool("mdux-scenariobake"), "bake", "directive.toml",
+                                        f"out-directive-{index}"], root)
+            accepted[directive] = "baked" if code == 0 else self.first_line(out, err)
+        schema = json.loads((TRUSTSC / "docs/recipes/scenario.schema.json").read_text())
+        kinds = schema["properties"]["step"]["items"]["properties"]["event"]["properties"]["kind"]["enum"]
+        results["scenario input directives"] = {
+            "mdux": accepted,
+            "trustsc": {"event kinds": kinds, "steps": sorted(
+                schema["properties"]["step"]["items"]["properties"])}}
+        return results
+
+    # -- rendered frames and evidence envelopes (a Vulkan device) -----------------------------------
+
+    def rendered(self):
+        """The `rendered` and `evidence` sections: both projects render and verify the reference
+        screen, and the frames, obligations and envelopes are compared."""
+        root = self.baked_reference("rd")
+        for argv in (["mdux-verify-bake", "bake", "mdux/screen.toml", reference.SCREEN],
+                     ["mdux-verify-ui", f"--screen={root / reference.SCREEN}", "--locales=all",
+                      f"--medui-evidence-out={root / 'evidence'}",
+                      f"--frame-image-dir={root / 'frames'}"]):
+            code, out, err = self.exec([self.mtool(argv[0]), *argv[1:]], root)
+            if code:
+                raise ProbeError(f"{argv[0]} failed (exit {code}): {self.first_line(out, err)}")
+        output = self.scratch("rd/trustsc")
+        code, out, err = self.exec(
+            [self.ttool("reference_screen"), f"--verify-ui={output / 'verification'}", "--locales=all",
+             f"--medui-evidence-out={output / 'evidence'}"], TRUSTSC)
+        if code:
+            raise ProbeError(f"reference_screen --verify-ui failed (exit {code}): "
+                             f"{self.first_line(out, err)}")
+        says = [l for l in self.clean(out + err).splitlines() if l.startswith("medui-evidence ")]
+        if len(says) != 1:
+            raise ProbeError("reference_screen did not say what it did with the evidence envelope")
+        frames = list(output.glob("verification/*/en-US/screenshot.ppm"))
+        if len(frames) != 1:
+            raise ProbeError("reference_screen wrote no en-US frame")
+        committed = json.loads(
+            (TRUSTSC / "generated/screens/ReferenceScreen/verification.json").read_text())
+        say = says[0].split(" ", 2)[2] if says[0].count(" ") >= 2 else says[0]
+        logo = TRUSTSC / "docs/parity/reference-screen/resources/logo/logo-acme-144x48.ppm"
+        return {
+            "rendered": render.rendered((root / "frames/reference-screen.en-US.frame.png").read_bytes(),
+                                        frames[0].read_bytes(), logo.read_bytes()),
+            "evidence": render.evidence(root, {"outcomes": committed["outcomes"], "envelope": say})}
 
     # -- recipes: each project's own files given to the other's tool ----------------------------
 
@@ -542,7 +661,7 @@ def _output_digest(path, recipes=()):
     return hashlib.sha256(data).hexdigest()
 
 
-def build_tools(mdux, build):
+def build_tools(mdux, build, render=False):
     """Bring both sets of binaries up to date, so that a stale or unrelated build cannot be compared."""
     cache = build / "CMakeCache.txt"
     home = re.search(r"^CMAKE_HOME_DIRECTORY:INTERNAL=(.*)$",
@@ -550,9 +669,10 @@ def build_tools(mdux, build):
     if not home or Path(home.group(1)).resolve() != mdux:
         raise ProbeError(f"{build} is not a build of {mdux}")
     cargo = shutil.which("cargo") or str(Path.home() / ".cargo/bin/cargo")
-    for argv in (["cmake", "--build", build, "--target", *MDUX_TOOLS],
+    rust = [*TRUSTSC_TOOLS, "reference_screen"]
+    for argv in (["cmake", "--build", build, "--target", *MDUX_TOOLS, *(MDUX_RENDER_TOOLS if render else [])],
                  [cargo, "build", "--locked", "--target-dir", TRUSTSC / "target",
-                  *(a for tool in TRUSTSC_TOOLS for a in ("-p", tool))]):
+                  *(a for tool in rust for a in ("-p", tool))]):
         try:
             done = subprocess.run([str(a) for a in argv], cwd=TRUSTSC, capture_output=True,
                                   text=True, errors="replace")
@@ -594,12 +714,16 @@ def check_own_medui_pin(mdux, pins, any_commit):
 def observe(args):
     """Build both sides and run every probe."""
     check_checkouts(args, tomllib.loads((HERE / "pins.toml").read_text()))
-    build_tools(Path(args.mdux_source).resolve(), Path(args.mdux_build).resolve())
+    build_tools(Path(args.mdux_source).resolve(), Path(args.mdux_build).resolve(), args.render)
     with tempfile.TemporaryDirectory(prefix="interop-") as tmp:
         run = Run(args, Path(tmp).resolve())
-        return {"medui": run.medui_matrix(), "compiled": run.compiled(), "layout": run.layout(),
-                "reference": run.reference(), "recipes": run.recipes(), "assets": run.assets(), "artifacts": run.artifacts(),
-                "cli": run.cli(), "contract": run.contract()}
+        observed = {"medui": run.medui_matrix(), "compiled": run.compiled(), "layout": run.layout(),
+                    "reference": run.reference(), "input": run.input(), "recipes": run.recipes(),
+                    "assets": run.assets(), "artifacts": run.artifacts(), "cli": run.cli(),
+                    "contract": run.contract()}
+        if args.render:
+            observed.update(run.rendered())
+        return observed
 
 
 def main(argv=None, observe=observe):
@@ -610,9 +734,14 @@ def main(argv=None, observe=observe):
     parser.add_argument("--expected", default=str(HERE / "expected.json"))
     parser.add_argument("--update", action="store_true")
     parser.add_argument("--any-commit", action="store_true")
+    parser.add_argument("--render", action="store_true",
+                        help="also render the reference screen with both projects and compare the "
+                             "frames and the evidence envelopes (needs a Vulkan device)")
     args = parser.parse_args(argv)
     if args.update and args.any_commit:
         parser.error("the record is only made from the pinned commits")
+    if args.update and not args.render:
+        parser.error("the record holds the rendered sections: --update needs --render")
     expected = Path(args.expected)
     try:
         recorded = json.loads(expected.read_text())
@@ -629,7 +758,12 @@ def main(argv=None, observe=observe):
         for problem in problems:
             print(problem)
         return 1 if problems else 0
-    problems = record.compare(recorded, observed) + record.annotation_problems(recorded)
+    # Without --render the two sections that need a Vulkan device are not observed, and say so.
+    skipped = [] if args.render else sorted(RENDER_SECTIONS & set(recorded))
+    if skipped:
+        print(f"not compared, they need --render: {', '.join(skipped)}")
+    problems = (record.compare({k: v for k, v in recorded.items() if k not in skipped}, observed)
+                + record.annotation_problems(recorded))
     if not problems:
         print(f"results match the record: {sum(map(len, observed.values()))} probes")
         return 0

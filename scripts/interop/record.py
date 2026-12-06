@@ -19,6 +19,24 @@ def diverges(section, probe, result, results):
             return bool(result["differing"])
         if probe in ("node order", "golden references"):
             return result["mdux"] != result["trustsc"]
+    if section == "rendered":
+        return result["mdux"] != result["trustsc"]
+    if section == "evidence":
+        if probe == "envelope rows":
+            return result["mdux"]["count"] != result["trustsc"]["count"]
+        return result["mdux"] != result["trustsc"]
+    if section == "input":
+        if probe.startswith("pointer press at the pixel"):
+            # The control is named by the probe: `... resolves for <node>`.
+            return result["trustsc"].split()[-1] != probe.rsplit(" ", 1)[1]
+        if probe == "keyboard operation of buttons":
+            has = any(result["mdux"].values())
+            return None if has else bool(result["trustsc"]["focus order"])
+        if probe == "scenario input directives":
+            theirs = any(v == "baked" and d.startswith(("pointer", "key"))
+                         for d, v in result["mdux"].items())
+            ours = any(k.startswith(("Pointer", "Key")) for k in result["trustsc"]["event kinds"])
+            return theirs != ours
     if section == "layout":
         return bool(result.get("differing rectangles", True)) or not result.get("same order")
     if section == "contract":

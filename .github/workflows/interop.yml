@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends ninja-build libvulkan-dev pkg-config python3
+          apt-get install -y --no-install-recommends ninja-build libvulkan-dev mesa-vulkan-drivers pkg-config python3
           archive="${RUNNER_TEMP}/cmake.tar.gz"
           curl -fsSL -o "$archive" https://github.com/Kitware/CMake/releases/download/v4.3.6/cmake-4.3.6-linux-x86_64.tar.gz
           echo "fba967b44c7b40f155f9492dacb5477aab8333699986e1e07a7d90803aba7219  $archive" | sha256sum -c -
@@ -94,7 +94,7 @@ jobs:
         with:
           workspaces: trustsc -> target
 
-      # Only the host tools the comparison calls: no tests, no examples, no Vulkan device.
+      # Only the host tools the comparison calls (plus the two that render, on lavapipe): no tests, no examples.
       - name: Configure MduX
         run: |
           set -euo pipefail
@@ -108,7 +108,7 @@ jobs:
       - name: Compare with the record
         run: |
           set -euo pipefail
-          flags=()
+          flags=(--render)
           if [ "$HEADS" = true ]; then flags+=(--any-commit); fi
           status=0
           python3 -I trustsc/scripts/interop/run.py --mdux-source mdux --mdux-build mdux-build \

@@ -1,0 +1,18 @@
+# Pointer presses on the three controls of the reference screen, in MduX's scenario format. The
+# interoperability comparison bakes it and gives the pixel each `pointer` directive resolves to
+# (the centre of the node's rectangle) to TrustSC's press resolution on the same screen.
+# TrustSC's scenario format cannot carry a pointer event (docs/parity/interoperability-audit.md).
+scenario reference-presses
+screen reference-screen
+version 1
+clock 2026-12-06 08:00:00
+
+pointer down acknowledge
+pointer up acknowledge
+advance
+pointer down critical-action
+pointer up critical-action
+advance
+pointer down patient-id
+pointer up patient-id
+advance

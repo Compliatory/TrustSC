@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 import record  # noqa: E402
+import render  # noqa: E402
 import run  # noqa: E402
 
 AGREE = {"mdux": {"errors": [], "exit": 0}, "trustsc": {"errors": [], "exit": 0}}
@@ -95,7 +96,7 @@ class CommittedRecord(unittest.TestCase):
     def test_every_divergence_names_an_issue(self):
         committed = json.loads((HERE / "expected.json").read_text())
         self.assertEqual(record.annotation_problems(committed), [])
-        self.assertTrue(all(committed.values()) and len(committed) == 9)
+        self.assertTrue(all(committed.values()) and len(committed) == 12)
 
     def test_the_workflow_uses_the_pins(self):
         pins = tomllib.loads((HERE / "pins.toml").read_text())
@@ -103,6 +104,9 @@ class CommittedRecord(unittest.TestCase):
         tools = pins["toolchain"]
         for value in (tools["image"], tools["cmake_version"], tools["cmake_sha256"], tools["rust"]):
             self.assertIn(value, workflow)
+        # The rendered frames and envelopes need a Vulkan device in the job.
+        self.assertIn("--render", workflow)
+        self.assertIn("mesa-vulkan-drivers", workflow)
         for action in re.findall(r"uses:\s*(\S+)", workflow):
             self.assertRegex(action, r"@[0-9a-f]{40}$")
         # The manifest the build reads and the comparison names one contract commit.
@@ -222,6 +226,142 @@ class ToolVersion(unittest.TestCase):
         other.write_bytes(other.read_bytes() + b'surface_width = 1\n')
         raw = hashlib.sha256(other.read_bytes()).hexdigest().encode()
         self.assertNotEqual(reports[0], self.digest(b'{"recipe": {"sha256": "%s"}}' % raw, recipes=[other]))
+
+
+def png(width, height, pixels, colour=2, filter_type=0):
+    """A PNG of `pixels` (rows of bytes); every row uses the one filter, which is applied here."""
+    import struct
+    import zlib
+
+    channels = 3 if colour == 2 else 4
+    stride = width * channels
+    raw, previous = b"", bytes(stride)
+    for y in range(height):
+        row = bytes(pixels[y * stride:(y + 1) * stride])
+        out = bytearray()
+        for i, value in enumerate(row):
+            left = row[i - channels] if i >= channels else 0
+            up = previous[i]
+            corner = previous[i - channels] if i >= channels else 0
+            guess = {0: 0, 1: left, 2: up, 3: (left + up) // 2}.get(filter_type)
+            if guess is None:  # Paeth
+                p = left + up - corner
+                guess = min((left, up, corner), key=lambda v: abs(p - v))
+            out.append((value - guess) & 255)
+        raw += bytes([filter_type]) + bytes(out)
+        previous = row
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+class Frames(unittest.TestCase):
+    """What the rendered probes read from a frame."""
+
+    PIXELS = bytes((x * 7 + y * 13 + c * 29) & 255 for y in range(5) for x in range(6) for c in range(3))
+
+    def test_every_filter_is_undone(self):
+        for filter_type in range(5):
+            self.assertEqual(render.read_png(png(6, 5, self.PIXELS, filter_type=filter_type)),
+                             (6, 5, self.PIXELS), filter_type)
+
+    def test_an_opaque_rgba_frame_loses_its_alpha_and_a_translucent_one_is_refused(self):
+        rgba = b"".join(self.PIXELS[i:i + 3] + b"\xff" for i in range(0, len(self.PIXELS), 3))
+        self.assertEqual(render.read_png(png(6, 5, rgba, colour=6)), (6, 5, self.PIXELS))
+        translucent = rgba[:3] + b"\x80" + rgba[4:]
+        with self.assertRaisesRegex(ValueError, "not opaque"):
+            render.read_png(png(6, 5, translucent, colour=6))
+
+    def test_other_files_are_refused(self):
+        with self.assertRaises(ValueError):
+            render.read_png(b"P6 1 1 255 abc")
+        with self.assertRaises(ValueError):
+            render.read_ppm(b"P6 2 2 255 abc")
+
+    def test_the_dominant_colour_ignores_a_few_pixels_and_a_rectangle_must_fit(self):
+        frame = (4, 4, bytes([10, 20, 30] * 16))
+        flat = bytearray(frame[2])
+        flat[:3] = b"\xff\xff\xff"
+        frame = (4, 4, bytes(flat))
+        self.assertEqual(render.dominant(frame, (0, 0, 4, 4)), "#0a141e")
+        self.assertEqual(render.corner(frame), "#ffffff")
+        with self.assertRaisesRegex(ValueError, "outside"):
+            render.dominant(frame, (2, 2, 4, 4))
+
+
+class NewSections(unittest.TestCase):
+    """Where the result itself says whether the projects differ: input, rendering, evidence."""
+
+    def differs(self, section, probe, result):
+        return record.diverges(section, probe, result, {})
+
+    def test_a_press_that_misses_its_control_diverges(self):
+        probe = "pointer press at the pixel mdux resolves for acknowledge"
+        self.assertFalse(self.differs("input", probe, {"mdux": [1, 2], "trustsc": "button acknowledge"}))
+        self.assertTrue(self.differs("input", probe, {"mdux": [1, 2], "trustsc": "none"}))
+        self.assertTrue(self.differs("input", probe, {"mdux": [1, 2], "trustsc": "critical other"}))
+
+    def test_keyboard_operation_is_a_divergence_only_while_mdux_lacks_it(self):
+        probe = "keyboard operation of buttons"
+        order = {"focus order": ["a"]}
+        self.assertTrue(self.differs("input", probe, {"mdux": {"op": False}, "trustsc": order}))
+        self.assertIsNone(self.differs("input", probe, {"mdux": {"op": True}, "trustsc": order}))
+
+    def test_scenario_directives(self):
+        probe = "scenario input directives"
+        mdux = {"pointer down a": "baked", "key Tab": "error"}
+        self.assertTrue(self.differs("input", probe, {"mdux": mdux,
+                                                      "trustsc": {"event kinds": ["ButtonPressed"]}}))
+        self.assertFalse(self.differs("input", probe, {"mdux": mdux,
+                                                       "trustsc": {"event kinds": ["PointerDown"]}}))
+
+    def test_frames_and_envelopes(self):
+        self.assertTrue(self.differs("rendered", "x", {"mdux": "#000000", "trustsc": "#ffffff"}))
+        self.assertFalse(self.differs("rendered", "x", {"mdux": [1, 2], "trustsc": [1, 2]}))
+        rows = {"mdux": {"count": 32}, "trustsc": {"count": 0}}
+        self.assertTrue(self.differs("evidence", "envelope rows", rows))
+        self.assertFalse(self.differs("evidence", "envelope rows",
+                                      {"mdux": {"count": 2}, "trustsc": {"count": 2}}))
+
+
+class RenderFlag(unittest.TestCase):
+    """The sections that need a Vulkan device are compared only when they were observed."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name).resolve()
+        self.expected = self.dir / "expected.json"
+        self.expected.write_text(record.dumps({**one(DIFFER, [214]), "rendered": {
+            "frame size": {"issues": [], "result": {"mdux": [1, 1], "trustsc": [1, 1]}}}}))
+
+    def main(self, observed, *flags):
+        argv = ["--mdux-source", ".", "--mdux-build", ".", "--medui", ".",
+                "--expected", str(self.expected), *flags]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = run.main(argv, observe=lambda _: observed)
+        return status, out.getvalue()
+
+    def test_without_the_flag_the_rendered_sections_are_skipped_and_said_so(self):
+        status, text = self.main({"medui": {"probe/x": DIFFER}})
+        self.assertEqual(status, 0)
+        self.assertIn("not compared, they need --render: rendered", text)
+
+    def test_with_the_flag_a_missing_section_fails(self):
+        status, text = self.main({"medui": {"probe/x": DIFFER}}, "--render")
+        self.assertEqual(status, 1)
+        self.assertIn("rendered: no probe of this section ran", text)
+
+    def test_a_missing_ordinary_section_fails_even_without_the_flag(self):
+        self.assertEqual(self.main({"rendered": {}})[0], 1)
+
+    def test_update_needs_the_flag(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.main({"medui": {"probe/x": DIFFER}}, "--update")
 
 
 class CannotRun(unittest.TestCase):
