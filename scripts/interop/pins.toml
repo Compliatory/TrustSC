@@ -3,7 +3,7 @@
 
 [mdux]
 repository = "https://github.com/Compliatory/MduX"
-commit = "df479154d305b80f39b1dbdba78ae2360745af9b"
+commit = "3c9405b833897f44320728c86108fa738db740fc"
 
 [medui]
 repository = "https://github.com/Compliatory/MedUI"

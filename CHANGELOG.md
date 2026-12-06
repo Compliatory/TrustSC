@@ -9,11 +9,16 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The interoperability comparison is pinned to MduX `v0.9.0` (`3c9405b`), whose own MedUI pin is
+  the same `401bdcb`. The comparison result is unchanged: all 235 probes equal the record, which is
+  byte-identical. MduX `develop` is not pinned: it adds keyboard operation, which no probe observes
+  (#251).
 - The interoperability comparison no longer counts the tool version written into `report.json`
   (MduX `toolVersion`, TrustSC `toolchain_id`), so a release that only changes a version number
   leaves the job green; everything else in a report is still compared (#250).
 - The MedUI pin is `0.3.0` (`401bdcb`, tagged `v0.3.0-rc.2` and `v0.3.0`; #234), and the
-  interoperability comparison is pinned to it and to MduX `df47915`. No compiler outcome changes.
+  interoperability comparison is pinned to it and to MduX `df47915` (moved to `v0.9.0`, see below). No
+  compiler outcome changes.
   The RENDERED profile, now `stable` upstream, gains two R02 vectors. The new rule that the evidence
   envelope's `configuration` token bind ground, threshold and check parameters is not met yet (#235).
 - Buttons and critical buttons can be operated by keyboard (#197, ADR-027 amendment, Proposed).
