@@ -5,8 +5,8 @@ the stack Compliatory/MedUI#52 to #57, MEDUI-DEC-009 to 018; [#237](https://gith
 It moved from `0.3.0` (`401bdcb`, tagged `v0.3.0-rc.2` and `v0.3.0`). The exact commit in
 [`medui-conformance.toml`](../../medui-conformance.toml) controls both CI's checkout and the test
 harness, and the interoperability comparison reads its corpus from the same commit (a test requires
-it). **Not a conformance claim for the whole corpus:** at this pin 90 of the 127 compiler cases pass,
-26 fail and 11 cannot be judged yet; every one of them is listed, with the issue that owns it, in
+it). **Not a conformance claim for the whole corpus:** at this pin 91 of the 127 compiler cases pass,
+25 fail and 11 cannot be judged yet; every one of them is listed, with the issue that owns it, in
 [Known outcomes](#known-outcomes-at-the-040-candidate). The earlier adoption is tracked by
 [MduX #335](https://github.com/Compliatory/MduX/issues/335).
 
@@ -21,7 +21,7 @@ it). **Not a conformance claim for the whole corpus:** at this pin 90 of the 127
 | Diagnostic positions | `full` | 1-based line and UTF-8 byte column are checked against every case. Conditions with no source anchor (build options, an edited AST) report neither. |
 | Observation profiles | RENDERED and EVIDENCE claimed; the others not | See [Profiles](#profiles). No profile or pixel-equivalence claim follows from the compiler cases. |
 
-The harness reports the count per phase and what every case came to: 90 passed, 26 known failures,
+The harness reports the count per phase and what every case came to: 91 passed, 25 known failures,
 11 not judged (of 127). It fails if the checkout is absent in CI, its revision differs from the
 manifest, a claimed phase has no adapter or no passing case, an observation of an unlisted case
 disagrees with the corpus, or a listed case turns out to pass. Regression tests tamper with one
@@ -65,10 +65,9 @@ member that the case pins is checked on its own:
 | `goldens` | A set keyed by node; each node's checks exactly as listed, which is de-duplicated and in the canonical order `Bounds`, `ColorHash`. The order of the entries is not compared. |
 
 A case whose source is still refused fails before this comparison and is listed under the issue
-that owns the refusal (#238). The case that differs only in the order of one node's checks is
-`SAFETY-GOLDEN-SELECTION` ([#244](https://github.com/Compliatory/TrustSC/issues/244)); its listed
-report records the observed and the pinned goldens, so any other difference in the same case (a
-missing golden, a wrong check) is a new failure. Regression tests tamper with each observable in turn.
+that owns the refusal (#238). The compiler de-duplicates a node's checks and emits them in the
+canonical order whatever the source wrote (`SAFETY-GOLDEN-SELECTION`,
+[#244](https://github.com/Compliatory/TrustSC/issues/244)). Regression tests tamper with each observable in turn.
 
 ### Known outcomes at the 0.4.0 candidate
 
@@ -78,7 +77,7 @@ reports for the case (`accepted`, or its diagnostics as `CODE@line:column`). The
 that fails and is not listed, for a listed case that passes, and for a listed case that reports
 something other than what was reviewed (a different code or position, a missing source, a crash), so
 the list can only shrink and a known failure cannot get worse unnoticed. No expectation is skipped
-or weakened: the 33 failures the issues count are the 26 below plus 7 of the 11 not-judged cases (the
+or weakened: the 32 failures the issues count are the 25 below plus 7 of the 11 not-judged cases (the
 other 4 are acceptances).
 
 | Owner | Cases |
@@ -86,7 +85,6 @@ other 4 are acceptances).
 | [#238](https://github.com/Compliatory/TrustSC/issues/238) accept what the contract accepts | `LAYOUT-EMPTY-ROW`, `LAYOUT-EMPTY-SCREEN`, `LAYOUT-HEADER-ORDER`, `LAYOUT-POSITIONED-OVER-COLUMN-BACKGROUND`, `SAFETY-ANNOTATION-WITHOUT-CHECK`, `SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT`, `SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT`; not judged: `SEMANTICS-DECLARED-CHARSET` |
 | [#239](https://github.com/Compliatory/TrustSC/issues/239) registered diagnostic codes | `SEMANTICS-ANNOTATED-ROW`, `-ANNOTATED-ROW-REQUIREMENT`, `-BUTTON-WITH-ON-PRESS`, `-COLUMNS-ABOVE-LIMIT`, `-CRITICAL-BUTTON-WITH-SOURCE`, `-REPEATED-CODE`, `-STATE-COLOR-COUNT`, `-UNKNOWN-LAYOUT-KIND`; not judged: `SEMANTICS-UNKNOWN-CHARSET`, `LAYOUT-IMAGE-SIZE-MISMATCH`, `LAYOUT-IMAGE-FILL-SIZE-MISMATCH`, `LAYOUT-IMAGE-INTRINSIC-SIZE` |
 | [#240](https://github.com/Compliatory/TrustSC/issues/240) containers and covering rules | `LAYOUT-COLUMN-CHILD-TOO-WIDE`, `LAYOUT-GRID-CHILD-LARGER-THAN-CELL`, `LAYOUT-OVERLAY-CHILD-LARGER-THAN-BOX`, `SAFETY-CONTAINER-COLORHASH`, `SAFETY-COVERED-ANNOTATED-NODE`, `SAFETY-COVERED-CRITICAL-BUTTON`, `SAFETY-COVERED-POSITIONED-NODE`, `SEMANTICS-ANNOTATED-CONTAINER-WITHOUT-BACKGROUND`, `SYNTAX-BACKGROUND-ID-COLLISION`, `SYNTAX-COLUMN-BACKGROUND-ID-COLLISION` |
-| [#244](https://github.com/Compliatory/TrustSC/issues/244) goldens in canonical order | `SAFETY-GOLDEN-SELECTION` (`cv_check: [ColorHash, Bounds]` is kept in the authored order) |
 | [#247](https://github.com/Compliatory/TrustSC/issues/247) text budget model | not judged: the six `LAYOUT-TEXT-BUDGET-*` cases |
 
 Two of the not-judged charset cases fail whatever is done with their input (a valid source refused,

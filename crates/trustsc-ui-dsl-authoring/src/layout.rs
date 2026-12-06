@@ -795,7 +795,7 @@ pub(crate) fn compiled(
 
 /// ADR-014 rule 4: a positioned node's declared placement is golden evidence — it gets an
 /// automatic Bounds reference even without `@safety_critical`. When both apply, ONE merged entry
-/// is emitted (deduplicated cv_check union), never two per node id.
+/// is emitted (deduplicated cv_check union in the order Bounds, ColorHash), never two per node id.
 fn golden_reference(placed: &PlacedNode) -> Option<GoldenReferenceSpec> {
     let node = &placed.node;
     let is_positioned = node.position.is_some();
@@ -807,9 +807,15 @@ fn golden_reference(placed: &PlacedNode) -> Option<GoldenReferenceSpec> {
         .as_ref()
         .map(|safety| safety.cv_checks.clone())
         .unwrap_or_default();
-    if is_positioned && !cv_checks.contains(&CvCheckKind::Bounds) {
-        cv_checks.insert(0, CvCheckKind::Bounds);
+    if is_positioned {
+        cv_checks.push(CvCheckKind::Bounds);
     }
+    // MEDUI-DEC-009: a node's goldens are a set, emitted once each in the canonical order
+    // `Bounds`, `ColorHash`, whatever order or repetition the source used.
+    cv_checks = [CvCheckKind::Bounds, CvCheckKind::ColorHash]
+        .into_iter()
+        .filter(|check| cv_checks.contains(check))
+        .collect();
     let (text_key, color_token) = match &node.kind {
         NodeKind::CriticalButton {
             label_text_key,

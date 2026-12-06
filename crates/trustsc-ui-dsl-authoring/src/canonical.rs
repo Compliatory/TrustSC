@@ -429,6 +429,21 @@ Screen Probe {
     }
 
     #[test]
+    fn a_nodes_checks_are_a_set_in_canonical_order() {
+        // MEDUI-DEC-009: repeated and reordered checks compile to `Bounds`, `ColorHash` once each.
+        let repeated = SOURCE.replace(
+            "cv_check: [Bounds, ColorHash]",
+            "cv_check: [ColorHash, Bounds, ColorHash, Bounds]",
+        );
+        let screen = compile(&repeated);
+        assert_eq!(
+            screen.golden_references[0].cv_checks,
+            [CvCheckKind::Bounds, CvCheckKind::ColorHash]
+        );
+        assert_eq!(emit_screen_package_json(&screen), emit_screen_package_json(&compile(SOURCE)));
+    }
+
+    #[test]
     fn one_changed_bound_changes_the_digest() {
         let changed = SOURCE.replace("height: 48px;", "height: 49px;");
         assert_ne!(screen_digest(&compile(SOURCE)), screen_digest(&compile(&changed)));

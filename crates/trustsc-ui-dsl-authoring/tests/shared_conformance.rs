@@ -464,7 +464,7 @@ fn compiled_kind_name(kind: &NodeKind) -> &'static str {
 /// names the open issue that owns the fix and the report it was reviewed with (see [`Known`]). The
 /// test below fails when a listed case passes (delete its line), when any case not listed fails,
 /// and when a listed case reports anything else, so the list can only shrink. At the 0.4.0
-/// candidate (127 compiler cases) 26 cases are listed here and 11 in [`KNOWN_NOT_JUDGED`]; 7 of
+/// candidate (127 compiler cases) 25 cases are listed here and 11 in [`KNOWN_NOT_JUDGED`]; 7 of
 /// those 11 are refusals or mismatches the contract also counts as failing (#238 to #240 list
 /// them), 4 are acceptances that prove nothing.
 const KNOWN_FAILURES: &[Known] = &[
@@ -475,11 +475,6 @@ const KNOWN_FAILURES: &[Known] = &[
     ("MEDUI-CASE-SAFETY-ANNOTATION-WITHOUT-CHECK", "#238", "MEDUI-E010@4:5"),
     ("MEDUI-CASE-SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT", "#238", "MEDUI-E010@3:5"),
     ("MEDUI-CASE-SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT", "#238", "MEDUI-E071@3:33"),
-    (
-        "MEDUI-CASE-SAFETY-GOLDEN-SELECTION",
-        "#244",
-        "accepted, compiled differs: goldens [(\"reading\", [\"ColorHash\", \"Bounds\"]), (\"status\", [\"Bounds\"]), (\"halt\", [\"Bounds\", \"ColorHash\"]), (\"ack\", [\"Bounds\"]), (\"note\", [\"Bounds\"])], pinned [(\"reading\", [\"Bounds\", \"ColorHash\"]), (\"status\", [\"Bounds\"]), (\"halt\", [\"Bounds\", \"ColorHash\"]), (\"ack\", [\"Bounds\"]), (\"note\", [\"Bounds\"])]",
-    ),
     ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW", "#239", "MEDUI-E016@4:5"),
     ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW-REQUIREMENT", "#239", "MEDUI-E016@4:5"),
     ("MEDUI-CASE-SEMANTICS-BUTTON-WITH-ON-PRESS", "#239", "MEDUI-E016@3:5"),
@@ -1917,7 +1912,7 @@ mod known_outcomes_gate {
         assert_eq!(ids.len(), all.len());
         for (id, issue, _) in all {
             assert!(id.starts_with("MEDUI-CASE-"), "{id}");
-            assert!(["#238", "#239", "#240", "#244", "#247"].contains(issue), "{id}: {issue}");
+            assert!(["#238", "#239", "#240", "#247"].contains(issue), "{id}: {issue}");
         }
     }
 }
