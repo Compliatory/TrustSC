@@ -71,11 +71,13 @@ fn a_key_without_a_measurement_is_not_judged_as_fitting() {
         height: 16,
     };
     let none = SuppliedText {
+        locales: vec!["en-US".into()],
         line_metrics: metrics,
         measurements: Vec::new(),
     };
     assert!(check_supplied_text_budget(&screen, &compiled, &none).is_err());
     let other = SuppliedText {
+        locales: vec!["en-US".into()],
         line_metrics: metrics,
         measurements: vec![KeyMeasurement {
             locale: "en-US".into(),
@@ -86,6 +88,7 @@ fn a_key_without_a_measurement_is_not_judged_as_fitting() {
     };
     assert!(check_supplied_text_budget(&screen, &compiled, &other).is_err());
     let own = SuppliedText {
+        locales: vec!["en-US".into()],
         line_metrics: metrics,
         measurements: vec![KeyMeasurement {
             locale: "en-US".into(),

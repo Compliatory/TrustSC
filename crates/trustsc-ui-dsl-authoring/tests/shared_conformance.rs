@@ -675,6 +675,7 @@ fn supplied_text(case: &Case) -> Option<SuppliedText> {
     let metrics = case.logical_inputs.line_metrics.as_ref()?;
     let measurements = case.logical_inputs.text_measurements.as_ref()?;
     Some(SuppliedText {
+        locales: case.inputs.text_packages.iter().map(|package| package.locale.clone()).collect(),
         line_metrics: trustsc_ui_dsl_authoring::LineMetrics {
             advance: metrics.advance,
             height: metrics.height,

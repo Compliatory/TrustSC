@@ -34,6 +34,8 @@ pub struct KeyMeasurement {
 /// The measurements a case supplies in place of a font.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SuppliedText {
+    /// The approved locales: every key needs a measurement in each.
+    pub locales: Vec<String>,
     pub line_metrics: LineMetrics,
     pub measurements: Vec<KeyMeasurement>,
 }
@@ -98,6 +100,17 @@ pub fn check_supplied_text_budget(
             _ => continue,
         };
         for (key, element) in keys {
+            if let Some(locale) = supplied.locales.iter().find(|locale| {
+                !supplied
+                    .measurements
+                    .iter()
+                    .any(|m| m.key == key && m.locale == **locale)
+            }) {
+                return Err(format!(
+                    "no measurement is supplied for text key {key} of component {} in locale {locale}",
+                    node.id
+                ));
+            }
             let Some((width, height)) = worst_case(supplied, key) else {
                 return Err(format!(
                     "no measurement is supplied for text key {key} of component {}",
