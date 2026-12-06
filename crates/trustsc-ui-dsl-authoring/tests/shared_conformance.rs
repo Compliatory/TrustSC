@@ -156,6 +156,12 @@ enum Judgement {
 /// [`KNOWN_NOT_JUDGED`] into the verdicts, which that list's test enforces.
 const CONSUMED_LOGICAL_INPUTS: &[&str] = &["lineMetrics", "textMeasurements"];
 
+/// The budget reads `lineMetrics` and `textMeasurements` together: one without the other is read by
+/// no check, whatever [`CONSUMED_LOGICAL_INPUTS`] says.
+fn is_unpaired(case: &Case, name: &str) -> bool {
+    matches!(name, "lineMetrics" | "textMeasurements") && supplied_text(case).is_none()
+}
+
 /// Runs `case` and classifies the outcome; a panic of an assertion is its failure.
 fn judge(case: &Case, manifest: &Manifest) -> Judgement {
     let outcome = catch_unwind(AssertUnwindSafe(|| run_case(case, manifest))).map_err(|panic| {
@@ -216,7 +222,7 @@ fn classify(case: &Case, outcome: Result<(), String>, observed: String) -> Judge
         .logical_inputs
         .names()
         .into_iter()
-        .filter(|name| !CONSUMED_LOGICAL_INPUTS.contains(name))
+        .filter(|name| !CONSUMED_LOGICAL_INPUTS.contains(name) || is_unpaired(case, name))
         .collect::<Vec<_>>();
     match outcome {
         Ok(()) if unread.is_empty() || !case.expect_valid => Judgement::Passed,
@@ -1821,6 +1827,19 @@ mod known_outcomes_gate {
 
     fn seen() -> String {
         "accepted".to_string()
+    }
+
+    #[test]
+    fn a_budget_input_without_its_partner_is_unread() {
+        let alone = case(
+            "X",
+            true,
+            LogicalInputs {
+                line_metrics: Some(LineMetrics { advance: 12, height: 10 }),
+                ..LogicalInputs::default()
+            },
+        );
+        assert!(matches!(classify(&alone, Ok(()), seen()), Judgement::NotJudged { .. }));
     }
 
     #[test]
