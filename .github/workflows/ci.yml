@@ -68,6 +68,7 @@ jobs:
           cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile -- --nocapture
           cargo test --locked -p trustsc-conformance-support --test manifest_contract -- --nocapture
           cargo test --locked -p trustsc-text-authoring --test shared_text_vectors -- --nocapture
+          cargo test --locked -p trustsc --test shared_keyboard_vectors -- --nocapture
 
       - name: Run test suite
         env:

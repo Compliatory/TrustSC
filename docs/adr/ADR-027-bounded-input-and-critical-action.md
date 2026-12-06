@@ -470,13 +470,12 @@ review; none has been evaluated with users, and none was tried on a physical key
 - The key press is cancelled by `FocusNext`, `FocusPrev`, Escape, any pointer press, pointer
   `Cancel` (cursor leaving the window, resize, scale change), surface focus loss and queue overflow.
   An overflowed batch activates nothing.
-- **A held key acts once.** The resolver ignores `Commit` going down again before it has come up,
-  and the adapter queues no auto-repeat of Enter. Enter held while the focus moves activates
-  nothing. A surface focus loss forgets the held key, since its release may never be reported; the
-  button's focus is lost with it. A release that a full queue drops is remembered, so that the next
-  press is not swallowed.
-- The adapter ignores key events the platform synthesises on a window focus change, and Enter
-  pressed with Control, Alt or Super held.
+- **A held key acts once.** The adapter marks the platform's auto-repeat of Enter as a repeat and
+  the resolver gives a repeated `Commit` going down no effect ([below](#alignment-with-the-medui-keyboard-profile-249)).
+  Enter held while the focus moves activates nothing. A surface focus loss clears the arm and the
+  button's focus, since the release may never be reported.
+- The adapter ignores key events the platform synthesises on a window focus change, and marks
+  Enter with Shift, Control, Alt or Super held as modified (below).
 - With a text input focused, Enter commits the text and Space types; no button is reached. A held
   Enter now commits once, not once per repeat.
 - The input path still allocates nothing after construction.
@@ -493,6 +492,51 @@ construction, a screen with a button that has no room for the bands** (windowed,
 `--manual-capture`; not `--headless-smoke`, which builds no renderer). The compiler does not check
 this. The focused appearance is checked by one pixel test of the adapter, not by `--verify-ui`.
 Where a later node partly covers a button, it covers that part of the ring too.
+
+### Alignment with the MedUI keyboard profile (#249)
+
+MedUI defines the rules as `MEDUI-PROFILE-KEYBOARD` version 1 (MEDUI-DEC-017, candidate, at MedUI
+`0872dfa`), and MduX `develop` (Compliatory/MduX#433) implements them. MedUI is authoritative
+(ADR-032). TrustSC does **not claim the profile**: that is the maintainer's decision, and the profile
+needs `MEDUI-PROFILE-INTERACTION`, which has no adapter here yet (#241). The 32 `keyboard-*` vectors
+run against `InputResolver` in `crates/trustsc/tests/shared_keyboard_vectors.rs`, and all agree. The
+test says how a vector's logical scene is mapped; two vectors (`remove`, `eligibility`) go through
+the node-level focus `Leave`, because a compiled screen has no scene change, and the vectors'
+`selection` and `caret` are not judged (the text model has no selection, and focusing a field puts
+the caret at the end, §6).
+
+What changed to agree with the profile:
+
+- `InputEvent::Key` carries `repeat` and `modified`, as MduX's `KeyEvent` does. A repeated or a
+  modified `Commit` going down arms and commits nothing (K02, K03). `Commit` going up with a
+  modifier held never activates and withdraws the arm: modifiers held at either end withhold the
+  activation. The old rule that the resolver ignores a second `Commit` down until it sees the
+  release, and the memory of a dropped release, are gone: the explicit flag replaces them. A second
+  unmarked `Commit` down re-arms, as the profile says.
+- Shift counts as a modifier, as in MduX (the adapter previously ignored Shift+Enter's shift).
+- `Commit` going down on a focused text input is one commit, and an overflowed batch suppresses it
+  as it suppresses an activation (K03, I04). It was not suppressed before.
+- A pointer release clears a key arm without activating it (K02). It did not before.
+- The adapter forwards the repeat of caret movement and deletion (profile I06), and drops the
+  repeat of a character, of Space, of Tab and of Escape. Characters were forwarded before, against
+  I06; Tab and Escape repeats now match MduX.
+
+Already the same, kept: edge deletion and navigation do nothing (MduX also stopped refusing them);
+a primary press focuses the text input it hits and otherwise clears focus; nothing is focused at the
+start; the order is the compiled node order over what a pointer can reach; Space activates nothing;
+the key never touches the pointer's latch.
+
+**Shift+Tab (`FocusPrev`) stays, as a maintainer decision.** The profile has no backward traversal;
+MduX adds it, and TrustSC has had it since #83. It is an addition by both, not a rule of the
+profile, so it is neither removed nor claimed. If the profile stays silent, the maintainer decides
+whether to propose it to MedUI or to drop it here.
+
+Differences that remain, read from MduX's source and not run: MduX tracks which of two physical
+Enter keys owns the press (`EnterKeyOwner`), TrustSC does not; MduX's scenario format records
+neither `repeat` nor `modified`, and TrustSC's scenario format carries no key or pointer events at
+all (#265), so the shared `endoscope-monitor-basics` scenario cannot be aligned or replayed here.
+`examples/endoscope_monitor` does not depend on Enter focusing the patient field: it has no
+scenario, no text input handler, and Enter has never focused a field in TrustSC.
 
 ### Without a keyboard, and touch
 

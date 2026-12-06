@@ -542,7 +542,8 @@ struct InteractionState {
     /// Pointer position in authored coordinates; `None` until a move has been mapped.
     cursor: Option<(i32, i32)>,
     shift: bool,
-    /// Control, Alt or Super is held: Enter then is a shortcut, not an activation.
+    /// Control, Alt or Super is held. With Shift this makes a key event `modified`: Enter then
+    /// activates nothing (MEDUI-PROFILE-KEYBOARD K02).
     chord: bool,
     queue: InputQueue,
 }
@@ -638,30 +639,35 @@ impl InteractionState {
 
     /// Translates one keyboard event. A synthetic one, which the platform makes up for keys
     /// already held when the window gains or loses focus, is ignored. Enter is queued going down
-    /// and coming up, never on auto-repeat; of every other key only the presses, repeats
-    /// included, are queued.
+    /// and coming up, an auto-repeat and a transition with a modifier held marked as such, for
+    /// the resolver to give them no effect (MEDUI-PROFILE-KEYBOARD K02). Of every other key only
+    /// the presses are queued, and a repeat only of caret movement and deletion, where holding
+    /// the key means doing it again: a repeated character, traversal or Escape is dropped.
     fn keyboard(&mut self, state: ElementState, logical_key: &Key, repeat: bool, synthetic: bool) {
         if synthetic {
             return;
         }
         if *logical_key == Key::Named(NamedKey::Enter) {
             let kind = match state {
-                ElementState::Pressed if repeat || self.chord => return,
                 ElementState::Pressed => KeyKind::Down,
                 ElementState::Released => KeyKind::Up,
             };
             self.queue.push(InputEvent::Key {
                 kind,
                 code: KeyCode::Commit,
+                repeat: repeat && kind == KeyKind::Down,
+                modified: self.shift || self.chord,
             });
         } else if state == ElementState::Pressed {
-            self.key_pressed(logical_key);
+            self.key_pressed(logical_key, repeat);
         }
     }
 
     /// Translates one pressed key (ADR-027 §1), Enter apart.
-    fn key_pressed(&mut self, logical_key: &Key) {
+    fn key_pressed(&mut self, logical_key: &Key, repeat: bool) {
         let code = match logical_key {
+            Key::Named(NamedKey::Tab | NamedKey::Escape) if repeat => return,
+            Key::Named(NamedKey::Space) | Key::Character(_) if repeat => return,
             Key::Named(NamedKey::Tab) if self.shift => KeyCode::FocusPrev,
             Key::Named(NamedKey::Tab) => KeyCode::FocusNext,
             Key::Named(NamedKey::Escape) => KeyCode::Cancel,
@@ -686,6 +692,8 @@ impl InteractionState {
         self.queue.push(InputEvent::Key {
             kind: KeyKind::Down,
             code,
+            repeat,
+            modified: false,
         });
     }
 }
@@ -1064,17 +1072,19 @@ mod tests {
         interaction.primary_button(ElementState::Released);
         interaction.cancel_pointer();
         interaction.window_focus_lost();
-        interaction.key_pressed(&Key::Named(NamedKey::Tab));
+        interaction.key_pressed(&Key::Named(NamedKey::Tab), false);
         interaction.shift = true;
-        interaction.key_pressed(&Key::Named(NamedKey::Tab));
-        interaction.key_pressed(&Key::Named(NamedKey::Escape));
-        interaction.key_pressed(&Key::Named(NamedKey::Space));
-        interaction.key_pressed(&Key::Character("ab".into()));
+        interaction.key_pressed(&Key::Named(NamedKey::Tab), false);
+        interaction.key_pressed(&Key::Named(NamedKey::Escape), false);
+        interaction.key_pressed(&Key::Named(NamedKey::Space), false);
+        interaction.key_pressed(&Key::Character("ab".into()), false);
 
         let pointer = |kind| InputEvent::Pointer { kind, x: 10, y: 20 };
         let key = |code| InputEvent::Key {
             kind: KeyKind::Down,
             code,
+            repeat: false,
+            modified: false,
         };
         assert_eq!(
             queued(&mut interaction),
@@ -1232,7 +1242,7 @@ mod tests {
     }
 
     #[test]
-    fn enter_is_queued_down_and_up_never_repeated_chorded_or_synthetic() {
+    fn enter_is_queued_with_repeat_and_modifiers_marked_and_never_synthetic() {
         use ElementState::{Pressed, Released};
         let mut interaction = InteractionState::new();
         let enter = Key::Named(NamedKey::Enter);
@@ -1241,23 +1251,62 @@ mod tests {
         interaction.keyboard(Released, &enter, false, false);
         interaction.keyboard(Pressed, &enter, false, true);
         interaction.keyboard(Released, &enter, false, true);
-        interaction.chord = true;
-        interaction.keyboard(Pressed, &enter, false, false);
-        let commit = |kind| InputEvent::Key {
+        let commit = |kind, repeat, modified| InputEvent::Key {
             kind,
             code: KeyCode::Commit,
+            repeat,
+            modified,
         };
         assert_eq!(
             queued(&mut interaction),
-            [commit(KeyKind::Down), commit(KeyKind::Up)]
+            [
+                commit(KeyKind::Down, false, false),
+                commit(KeyKind::Down, true, false),
+                commit(KeyKind::Up, false, false),
+            ]
         );
+        // Shift, or Control, Alt or Super, at either end marks the transition.
+        for (shift, chord) in [(true, false), (false, true)] {
+            interaction.shift = shift;
+            interaction.chord = chord;
+            interaction.keyboard(Pressed, &enter, false, false);
+            interaction.keyboard(Released, &enter, false, false);
+            assert_eq!(
+                queued(&mut interaction),
+                [
+                    commit(KeyKind::Down, false, true),
+                    commit(KeyKind::Up, false, true)
+                ]
+            );
+        }
+        interaction.shift = false;
+        interaction.chord = false;
 
-        // Other keys: presses and repeats only.
+        // Other keys: presses only, and a repeat only of caret movement and deletion.
         let tab = Key::Named(NamedKey::Tab);
         interaction.keyboard(Pressed, &tab, true, false);
         interaction.keyboard(Released, &tab, false, false);
         interaction.keyboard(Pressed, &tab, false, true);
-        assert_eq!(queued(&mut interaction).len(), 1);
+        interaction.keyboard(Pressed, &Key::Named(NamedKey::Escape), true, false);
+        interaction.keyboard(Pressed, &Key::Character("a".into()), true, false);
+        interaction.keyboard(Pressed, &Key::Named(NamedKey::Space), true, false);
+        assert_eq!(queued(&mut interaction), []);
+        for (named, code) in [
+            (NamedKey::Backspace, KeyCode::DeleteBack),
+            (NamedKey::Delete, KeyCode::DeleteForward),
+            (NamedKey::ArrowLeft, KeyCode::CaretLeft),
+        ] {
+            interaction.keyboard(Pressed, &Key::Named(named), true, false);
+            assert_eq!(
+                queued(&mut interaction),
+                [InputEvent::Key {
+                    kind: KeyKind::Down,
+                    code,
+                    repeat: true,
+                    modified: false,
+                }]
+            );
+        }
     }
 
     /// For a screen without text inputs.

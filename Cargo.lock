@@ -1826,6 +1826,7 @@ dependencies = [
  "arrayvec",
  "serde",
  "serde_json",
+ "trustsc-conformance-support",
  "trustsc-core",
  "trustsc-draw",
  "trustsc-governance",

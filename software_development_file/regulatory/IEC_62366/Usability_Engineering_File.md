@@ -54,9 +54,11 @@ operation, Proposed). Specified behaviour:
 
 - Tab and Shift+Tab walk the controls the pointer can reach, in screen declaration order, wrapping.
   Nothing is focused at the start. Escape, a pointer press and window focus loss leave a button.
-- Enter, and no other key, activates the focused button, on release. A held Enter acts once; moving
-  the focus, or any cause that cancels a pointer press, cancels it. In a text input Enter commits
-  the text and activates nothing.
+- Enter, and no other key, activates the focused button, on release. A held Enter acts once (the
+  platform's repeat is marked and ignored); Enter with Shift, Control, Alt or Super held at the press
+  or at the release activates nothing; moving the focus, a pointer release, or any cause that
+  cancels a pointer press, cancels it. In a text input Enter commits the text once, on the way
+  down, and activates nothing.
 - The focused button has a light and a dark band inside its face, clear of its label.
 
 Hazard-related use scenarios for the manufacturer's evaluation: a critical button activated by an

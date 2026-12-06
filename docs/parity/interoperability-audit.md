@@ -258,7 +258,9 @@ Not executed against a running window:
   the text field: no keyboard activation of buttons. TrustSC has it (#213, tested by its own suite).
   The probe `input / keyboard operation of buttons` now shows the absence at the pin (see below for
   what `develop` does and why it is not probed).
-- MduX's GLFW adapter drops every key repeat; TrustSC forwards repeats of keys other than Enter.
+- MduX's GLFW adapter at the pin drops every key repeat. At `develop` it forwards those of caret
+  movement, deletion and Enter (marked); TrustSC now does the same, and drops the repeat of a
+  character, Space, Tab and Escape (#249).
 - MduX refuses a delete at an edge; TrustSC accepts it as the shared I06 vectors require
   ([ADR-027](../adr/ADR-027-bounded-input-and-critical-action.md)).
 - Both queue 64 events, bound the coordinate ratio at 4096 and activate on release.
@@ -296,18 +298,37 @@ checkout) is untouched.
 - Navigation and deletion at an edge are consumed and change nothing, which is TrustSC's behaviour
   and the I06 vectors' (the third half of #225 closes at `develop`).
 
-Where TrustSC differs from that description is #249's to decide (Shift+Tab, `repeat` and
-`modified`, focus on press); the replay probe belongs to that issue's pull request, once the MduX pin
-has a tag with this change. The weekly run with `--any-commit` against `develop` already shows the
-flip of `input / keyboard operation of buttons` (MduX has the operator), and records it as a
-changed result.
+Decided in #249, each against MEDUI-PROFILE-KEYBOARD first (ADR-027, "Alignment with the MedUI
+keyboard profile"):
+
+| MduX `develop` behaviour | Profile | TrustSC |
+|---|---|---|
+| Tab traversal in node order over what a pointer reaches, none focused at start | K01 | already so |
+| Shift+Tab backwards | silent (MduX addition) | kept as it was since #83, **maintainer decision** whether to keep it or propose it to MedUI; not claimed |
+| Enter down arms, up activates, `Space` nothing | K02 | already so |
+| repeat or modified Enter down does nothing; modified release withdraws the arm | K02 | **changed** (`InputEvent::Key` has `repeat`, `modified`; Shift counts, as in MduX) |
+| every pointer-arm cancellation, and a pointer release, clears the key arm | K02 | **changed** (the pointer release did not) |
+| Enter on a `TextInput`: one commit, on the way down; none under overflow | K03, I04 | **changed** (overflow did not suppress it) |
+| a press focuses the `TextInput` it hits, otherwise clears focus | I06 | already so |
+| repeat forwarded for caret movement and deletion; not for traversal or Escape | I06 | **changed** (characters, Space, Tab and Escape repeats are now dropped) |
+| delete at an edge is a no-op | I06 | already so |
+| two physical Enter keys: the first owns the press (`EnterKeyOwner`) | silent | not done; the adapter cannot tell the keys apart |
+| `endoscope-monitor-basics` re-baked with a pointer press | n/a | nothing to align: TrustSC's scenario format has no key or pointer events (#265), and `examples/endoscope_monitor` has no scenario and never used Enter to focus the field |
+
+The keyboard replay probe is **not added**: no MduX tool takes keys and reports their effect, and
+the pin (`v0.9.0`) has no keyboard operation, so a probe could only restate the existing
+`input / keyboard operation of buttons`, which already flips when the pin gains MduX#433 (the weekly
+run with `--any-commit` against `develop` shows that flip as a changed result). Adding one means
+changing the MduX pin or running MduX's own tests, which is outside this change. TrustSC's side is
+covered by the 32 shared vectors, which MduX can run too once it adopts the profile.
 
 ## Not covered
 
 - Runtime behaviour in a window: no pointer or key input was injected into either project's window
   or app loop, so MduX's hit testing, activation on release, occlusion and key handling are not
   observed (only the pixel its scenario compiler resolves), nor is TrustSC's repeat policy or
-  edge deletion against MduX; touch. Keyboard operation at MduX `develop` is described above, not
+  edge deletion against MduX (TrustSC's keyboard rules are checked against the shared profile
+  vectors instead); touch. Keyboard operation at MduX `develop` is described above, not
   run.
 - Rendered pixels that depend on a rasteriser or a driver: glyphs, edges, a bound widget's content,
   the frames of locales other than en-US, and any GPU other than lavapipe.
