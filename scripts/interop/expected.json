@@ -395,7 +395,7 @@
     "outputs": {
      "atlas.bin": "d85775b5c43c0bb1799b3f1ac360d34efc07cd5e5e36bcb6ec79ec90251acebb",
      "package.json": "a7004e23e26d0fe0392df280da8db69dba2f5a1bd9d982a69d07f23978388c50",
-     "report.json": "092b5b0c1d463c97583ee88400ec9770b8a91ed5b7c6cad39b34e02399346996"
+     "report.json": "73476972f48bcf4a69873ff9ff6d703a1bf99f5b197d562b3e36a19fae57e618"
     },
     "says": "mdux-textbake: OK (baked roboto-ui: 0 run(s), 16384 sidecar bytes)"
    }
@@ -409,7 +409,7 @@
     "exit": 0,
     "outputs": {
      "package.json": "7502516b294ac462a314e99388a95e8f3bcd223790c6615634621fe4d5592c4e",
-     "report.json": "143a86a3a9c8f3b3e1a957cd9373eeec5fc06cff5d0e868ac9b31b2eb83bc243",
+     "report.json": "ca82ccfd8b97c727d0a7a55c68523856cbace8526438260c17031f383c1c3c28",
      "shaders.spv": "a06a4689b6285047b1892aa44c2f923b4ee91f3fe61915d4153b8d6deb26a0cb"
     },
     "says": "mdux-shaderbake: OK (baked trustsc-flat: 2 modules, 1060 sidecar bytes)"
@@ -424,7 +424,7 @@
     "exit": 0,
     "outputs": {
      "package.json": "65bc04a948bd9248d526cdeb131e9961df1a3f8044412dfac32326aae60027db",
-     "report.json": "cbce337dc3be5bcbd872ae72fdc96fdf301ca77171ee95af78b5cd5f03728f9e"
+     "report.json": "884102162852cb1e2531456d732310e02b2c65ecfcfcd730ac4d5767f951e29f"
     },
     "says": "baked package_sha256=383c15a1d4d67aa709af3979e3a2fa3e888f45b6eb7b5402eb3f7bc7820a8170 layers=8 tensors=6 params=3236 golden_vectors=4"
    }
@@ -726,7 +726,7 @@
     "outputs": {
      "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
      "package.json": "3e188d0df8dce603cca4a73f93bc69843e5398d63bd7f4045485be6cca97cdba",
-     "report.json": "0bd3fdf672be8e5c7a1fe837b7ce199fa0d525694cb3afb494b71771fcc648b1"
+     "report.json": "27cdd457c73026af460d3fa9edace089b95db23af3041b9508e1b651e144b5fc"
     },
     "says": "mdux-meduic: OK (compiled probe: 0 nodes, 0 golden references)"
    }
@@ -740,7 +740,7 @@
     "outputs": {
      "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
      "package.json": "55afdf17ca7993a61d435f51aeec025c7f51c21550942bbbffb865f57922cd0f",
-     "report.json": "fc128a179c16d76d0e4e8c30bff4d45f35fbcfc4dc7960896651295da3c8d9fd"
+     "report.json": "9f5f6a9da113694e4713be1c45fabb947786e4935a1014457edb037e7f900e10"
     },
     "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
    }
@@ -772,7 +772,7 @@
     "outputs": {
      "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
      "package.json": "55afdf17ca7993a61d435f51aeec025c7f51c21550942bbbffb865f57922cd0f",
-     "report.json": "6c0371ab29ca96adc66e332cfcfa48021270ac0838b725ef6ff5bec42c9d0182"
+     "report.json": "906d933b3ea5b307880599f617aa0d9004d1e419e9b16d4cb5fdbb8a63e6bf82"
     },
     "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
    }
@@ -784,7 +784,7 @@
     "outputs": {
      "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
      "package.json": "1a5c567a2bb134e788fbffd5bbc86c2114c16bb0a533ae3352f901e38f38bc17",
-     "report.json": "363014bdbd472e2f6b4ddfcd569fd4577ac25ac3b7dd3e4e9d84f502ea0f4c7c"
+     "report.json": "c279d8ba9eb4cee0316b1e061ebe58e2480420cf2aab70bfcafaf4434ae4ffb7"
     },
     "says": "mdux-meduic: OK (compiled probe: 2 nodes, 0 golden references)"
    }
@@ -798,7 +798,7 @@
     "outputs": {
      "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
      "package.json": "8079d1ae28113021e2ebfc49562bf1e0432caf80642e9e5b96e98567dda6342b",
-     "report.json": "58cf4aefdf2785ae5fcaa92b433c08a9e75de6bba0db98d68a8dc19a4c3b2666"
+     "report.json": "34e552f913174e280505e7eaf6d7bbe213e4f41426265e34e91e198ae1de4024"
     },
     "says": "mdux-meduic: OK (compiled probe: 2 nodes, 0 golden references)"
    }
@@ -812,7 +812,7 @@
     "outputs": {
      "goldens.json": "2093a1dc72cb07608270431ed897dbc07cfc36224bfc19dad77367283dd5746a",
      "package.json": "8079d1ae28113021e2ebfc49562bf1e0432caf80642e9e5b96e98567dda6342b",
-     "report.json": "f325584b89dd7baea70ee99df08ac0e7e5744676b5a8176cd0cb65e79d91710f"
+     "report.json": "638c7d353c4cda60bf3da9083c276bb8a10601d18bad9c83cd08a9c00b5880b5"
     },
     "says": "mdux-meduic: OK (compiled probe: 2 nodes, 1 golden references)"
    }
@@ -836,7 +836,7 @@
     "outputs": {
      "goldens.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
      "package.json": "55afdf17ca7993a61d435f51aeec025c7f51c21550942bbbffb865f57922cd0f",
-     "report.json": "feab5107605b986110e536ca08002bd6b86e2ca60c4544b32b938977a8c73d59"
+     "report.json": "3d030b48230b67dd91e5742187046f26012c39bab6901bc72ae27f38dababe40"
     },
     "says": "mdux-meduic: OK (compiled probe: 1 nodes, 0 golden references)"
    }
@@ -3832,7 +3832,7 @@
     "outputs": {
      "atlas.bin": "d7dc2bb8e9a49bf1fd57c14277fa1380e2d8fe8fa6b0342039b009078446beee",
      "package.json": "aed367cc5bf9aab33d25d98c000c705dd8dee2244c7f29b560f1d84c5816b285",
-     "report.json": "c84c6ff2df9c221a85be8e23d3fc29edb85adc01eef972de2c2bc88f7cd7c935"
+     "report.json": "2c8a49396e7ae5c5c3e56c4b28f622b671e7e6c11c1c9d8f4b9f9bbfc1a4346e"
     },
     "says": "mdux-textbake: OK (baked reference-font: 0 run(s), 131072 sidecar bytes)"
    }
@@ -3844,7 +3844,7 @@
     "outputs": {
      "package.json": "fe913f249363f90493d2e8ef462c43282f7f6987cf82a685352f892e22eacdc2",
      "pixels.rgba": "9577ea7acc512abe7144ba8487c2d6c2be689eac45d2471aba1caed60c719c89",
-     "report.json": "f10e5bfadc80aea261c1d9ad3e7db4b1f27d809176217e261fc25947ba438250"
+     "report.json": "885bc98da910bc24b371dd04e85f3eccf115fb9f8903369f6bb43ed8f8430c25"
     },
     "says": "mdux-imagebake: OK (baked LOGO-ACME: 144x48, 27648 bytes)"
    }
@@ -3856,7 +3856,7 @@
     "outputs": {
      "goldens.json": "f1e3bcece5cb77217e285aac26f1947570d530f2ba3973f52408adba940fbce8",
      "package.json": "194b344556865dc980ba3d52461c53831d3f991683f1171b71c1620b0023076a",
-     "report.json": "cbe2f850e4a6e7bb4accdef3bcff208d809cc80fee82e0e5b1aa29cc8af10acc"
+     "report.json": "9f964a470246e78e0a37d70e1e5adb619513c9367f32c39d1c20ba99bd037634"
     },
     "says": "mdux-meduic: OK (compiled reference-screen: 11 nodes, 2 golden references)"
    }
@@ -3867,7 +3867,7 @@
     "exit": 0,
     "outputs": {
      "package.json": "f70059eac7a0a91f5f7de82af2d644e0388b952b790e1342413c46c533a2743e",
-     "report.json": "5727c46be167527f58ef9bc22df5816fb3f1b3f8abbb7032840871dc2c1678fb",
+     "report.json": "960c4af88fcd1f32957f42d189e2632813b3efeff94a3be16c77953f7aee02c8",
      "runs.bin": "75cd6ead1d4504ff0279475a40328bed15712534e191110d1457d6aa9ae65a0a"
     },
     "says": "mdux-textbake: OK (baked reference-en-us: 6 run(s), 444 sidecar bytes)"
@@ -3879,7 +3879,7 @@
     "exit": 0,
     "outputs": {
      "package.json": "4a976ecc06984a5353b775d98bf4042da876bc90d272564f061de5afc4ead4de",
-     "report.json": "11275235d0d84c73520030c4f6387a42ab1b48b2ed823a460b4ebcc604f5240a",
+     "report.json": "049ad48661d7e764c76f9e7c705fb1358ed6e93efbc7c4d65c693fa38547a73d",
      "runs.bin": "c7eb6cd88540a027e1b7fe3a15c8bca3c91f22d0703694855715825065bfbc8e"
     },
     "says": "mdux-textbake: OK (baked reference-fr-fr: 6 run(s), 468 sidecar bytes)"
@@ -3891,7 +3891,7 @@
     "exit": 0,
     "outputs": {
      "package.json": "753c5480ae6473c11b3b7a8dd8edcecc555477965207b5185d83dfb8fd6ed7b5",
-     "report.json": "0cf1fb2685b3bf498f1692d62c36b2ef6059bc5346379944ab4d02e71ce5e0f1",
+     "report.json": "407091da173f4d07546aed9ccc34f78a75757449ceea6c7d4f7116cf83bcfe25",
      "runs.bin": "2b0f2cb7cd601c324fa0ff1f8c58c81ca97881a4402ad94aba12b0f65c8b268f"
     },
     "says": "mdux-textbake: OK (baked reference-ru-ru: 6 run(s), 438 sidecar bytes)"
@@ -3903,7 +3903,7 @@
     "exit": 0,
     "outputs": {
      "package.json": "965ddad6caa45cdd456d51114c0e3feb8145a9e37a20a7639681fa40a5668bed",
-     "report.json": "292ec9785bd2a78d121fbceb5e7598103020a92ea7f72ab00d02248cd3e9fbcb",
+     "report.json": "fc02c2ad7c4687a0f4fad411838215fcc98ba93a603255ac168576f33c98bbdb",
      "runs.bin": "f9a07343cd8183ab686fac560661706ae2ea61a86396bec4a47d979309b44adc"
     },
     "says": "mdux-textbake: OK (baked reference-vi-vn: 6 run(s), 444 sidecar bytes)"

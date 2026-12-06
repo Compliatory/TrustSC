@@ -151,6 +151,58 @@ class ReferenceScreen(unittest.TestCase):
             self.assertEqual(strings["values"], [approved[k] for k in strings["keys"]], locale)
 
 
+class ToolVersion(unittest.TestCase):
+    """A report is compared without the version its tool names, and with every other byte."""
+
+    MDUX = (b'{\n  "outputs": [{"path": "package.json", "sha256": "aa"}],\n  "tool": "mdux-textbake",\n'
+            b'  "toolVersion": "%s"\n}\n')
+    TRUSTSC = b'{\n  "toolchain_id": "trustsc-screen-baker-%s",\n  "package_sha256": "%s"\n}\n'
+
+    def digest(self, text, name="report.json", recipes=()):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / name
+        path.write_bytes(text)
+        return run._output_digest(path, recipes)
+
+    def test_the_version_does_not_count(self):
+        self.assertEqual(self.digest(self.MDUX % b"0.8.0"), self.digest(self.MDUX % b"0.9.0"))
+        self.assertEqual(self.digest(self.TRUSTSC % (b"0.8.0", b"aa")),
+                         self.digest(self.TRUSTSC % (b"0.9.1", b"aa")))
+
+    def test_anything_else_does_count(self):
+        self.assertNotEqual(self.digest(self.TRUSTSC % (b"0.8.0", b"aa")),
+                            self.digest(self.TRUSTSC % (b"0.8.0", b"bb")))
+        self.assertNotEqual(self.digest(self.MDUX % b"0.9.0"),
+                            self.digest((self.MDUX % b"0.9.0").replace(b"mdux-textbake", b"mdux-other")))
+        self.assertNotEqual(self.digest(self.TRUSTSC % (b"0.8.0", b"aa")),
+                            self.digest((self.TRUSTSC % (b"0.8.0", b"aa")).replace(b"screen", b"font")))
+
+    def test_only_reports(self):
+        self.assertNotEqual(self.digest(self.MDUX % b"0.8.0", "package.json"),
+                            self.digest(self.MDUX % b"0.9.0", "package.json"))
+
+    def test_digest_of_a_recipe_that_names_the_version(self):
+        def recipe(version):
+            directory = tempfile.TemporaryDirectory()
+            self.addCleanup(directory.cleanup)
+            path = Path(directory.name) / "r.toml"
+            path.write_bytes(b'toolchain_id = "trustsc-screen-baker-%s"\nscreen_id = "S"\n' % version)
+            return path
+
+        import hashlib
+        reports = []
+        for version in (b"0.8.0", b"0.9.0"):
+            path = recipe(version)
+            raw = hashlib.sha256(path.read_bytes()).hexdigest().encode()
+            reports.append(self.digest(b'{"recipe": {"sha256": "%s"}}' % raw, recipes=[path]))
+        self.assertEqual(reports[0], reports[1])
+        other = recipe(b"0.8.0")
+        other.write_bytes(other.read_bytes() + b'surface_width = 1\n')
+        raw = hashlib.sha256(other.read_bytes()).hexdigest().encode()
+        self.assertNotEqual(reports[0], self.digest(b'{"recipe": {"sha256": "%s"}}' % raw, recipes=[other]))
+
+
 class CannotRun(unittest.TestCase):
     """A probe that cannot run fails; it never produces a result to compare."""
 

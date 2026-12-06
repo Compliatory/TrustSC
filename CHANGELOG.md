@@ -9,6 +9,9 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The interoperability comparison no longer counts the tool version written into `report.json`
+  (MduX `toolVersion`, TrustSC `toolchain_id`), so a release that only changes a version number
+  leaves the job green; everything else in a report is still compared (#250).
 - The MedUI pin is `0.3.0` (`401bdcb`, tagged `v0.3.0-rc.2` and `v0.3.0`; #234), and the
   interoperability comparison is pinned to it and to MduX `df47915`. No compiler outcome changes.
   The RENDERED profile, now `stable` upstream, gains two R02 vectors. The new rule that the evidence
