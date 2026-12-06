@@ -1086,6 +1086,16 @@ fn compiler_tables_match_the_pinned_specification() {
         return;
     };
     assert_checkout_matches(&root, &manifest.commit);
+    // MEDUI-DEC-010 item 5: the declared set is reported beside the result. It is no part of any
+    // claim; the undeclared ones are those with no MedUI proposal (docs/dsl/conformance.md).
+    println!(
+        "MedUI conformance: local extensions declared {:?}; set aside, no proposal to declare: {:?}",
+        manifest.local_extensions,
+        extensions
+            .iter()
+            .filter(|entry| !manifest.local_extensions.iter().any(|(declared, _)| declared == *entry))
+            .collect::<Vec<_>>()
+    );
     let read = |name: &str| {
         fs::read_to_string(root.join("spec").join(name))
             .unwrap_or_else(|error| panic!("spec/{name} should read: {error}"))
