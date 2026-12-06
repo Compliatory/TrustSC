@@ -90,9 +90,9 @@ other 4 are acceptances).
 Two of the not-judged charset cases fail whatever is done with their input (a valid source refused,
 `MEDUI-E053` reported instead of `MEDUI-E035`); they stay "not judged" because the rule that
 separates a missing input from a defect is mechanical, and they move to the failure list with the
-issue that reads `charsets`. The line-break vectors under
-`conformance/text/` ([#246](https://github.com/Compliatory/TrustSC/issues/246)) are not run yet, nor the keyboard
-profile ([#241](https://github.com/Compliatory/TrustSC/issues/241)). The registered codes
+issue that reads `charsets`. The 26 line-break vectors under `conformance/text/` (MEDUI-DEC-012)
+all pass: `crates/trustsc-text-authoring/tests/shared_text_vectors.rs` runs them against
+`break_lines`. The keyboard profile ([#241](https://github.com/Compliatory/TrustSC/issues/241)). The registered codes
 `MEDUI-E036`, `E037`, `E055`, `E072` and `E073` are not declared yet; the same kind of list
 (`KNOWN_UNREGISTERED_CODES`) names the issue for each.
 
@@ -288,6 +288,7 @@ CI=1 cargo test --locked -p trustsc-ui-dsl-authoring --test shared_conformance -
 CI=1 cargo test --locked -p trustsc-ui-verify --test shared_rendered_profile -- --nocapture
 CI=1 cargo test --locked -p trustsc-ui-verify --test shared_evidence_profile -- --nocapture
 CI=1 cargo test --locked -p trustsc-conformance-support --test manifest_contract -- --nocapture
+CI=1 cargo test --locked -p trustsc-text-authoring --test shared_text_vectors -- --nocapture
 cargo test --locked -p trustsc-ui-dsl-authoring -p trustsc-medui-check
 ```
 

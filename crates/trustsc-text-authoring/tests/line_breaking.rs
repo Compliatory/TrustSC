@@ -44,8 +44,20 @@ fn refuses_a_word_wider_than_a_line() {
 }
 
 #[test]
-fn refuses_a_leading_space() {
-    assert_eq!(broken(" ab", 5), Err(BreakError::LeadingSpace));
+fn keeps_leading_spaces_in_the_first_piece() {
+    assert_eq!(broken("  ab cd", 4).unwrap(), ["  ab", "cd"]);
+    assert_eq!(broken("  ab", 2), Err(BreakError::WordTooWide { start: 0, width: 4 }));
+    assert_eq!(broken("   ", 1).unwrap(), [""]);
+    assert_eq!(broken("", 1).unwrap(), [""]);
+}
+
+#[test]
+fn a_hyphen_needs_a_word_scalar_on_both_sides() {
+    assert_eq!(
+        broken("a\t-bc", 3),
+        Err(BreakError::WordTooWide { start: 0, width: 5 })
+    );
+    assert_eq!(broken("ab--cd", 4), Err(BreakError::WordTooWide { start: 0, width: 6 }));
 }
 
 /// MduX `text-bake-wrap-lines` and `text-bake-wrap-rejections` (`tests/text/TextBakeTests.cpp` at

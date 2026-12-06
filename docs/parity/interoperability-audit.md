@@ -217,6 +217,12 @@ Not executed against a running window:
   ([ADR-027](../adr/ADR-027-bounded-input-and-critical-action.md)).
 - Both queue 64 events, bound the coordinate ratio at 4096 and activate on release.
 - Neither project claims `MEDUI-PROFILE-INTERACTION`.
+- Line breaking of wrapped static text (MEDUI-DEC-012, [#246](https://github.com/Compliatory/TrustSC/issues/246)):
+  MduX `breakLines` (v0.9.0) refuses a wrapped value that begins with a space (`WrapMalformed`) and
+  breaks after a hyphen that is not the first scalar of its piece, whatever precedes it (`a<TAB>-bc`).
+  TrustSC follows the contract: it keeps leading spaces, turns a text of spaces into one empty line
+  and breaks after a hyphen only between two word scalars. No probe feeds a wrapped text to both
+  tools, so the differential cannot see it; the MduX side is the MduX defect that is fixed in MduX.
 
 ## Not covered
 

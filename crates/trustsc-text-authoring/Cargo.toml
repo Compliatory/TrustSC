@@ -7,3 +7,6 @@ edition = "2024"
 trustsc-core = { path = "../trustsc-core" }
 trustsc-text-schema = { path = "../trustsc-text-schema" }
 sha2 = "0.10"
+
+[dev-dependencies]
+trustsc-conformance-support = { path = "../../tools/trustsc-conformance-support" }
