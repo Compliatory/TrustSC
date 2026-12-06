@@ -8,6 +8,23 @@ is what `--update` writes for a result nobody has classified yet, and never pass
 import json
 
 
+# What a scenario can say about input, by family: the directive of MduX's format that names it and
+# the event kinds of TrustSC's schema that do.
+SCENARIO_FAMILIES = {"pointer": ("pointer", ("PointerDown", "PointerUp", "PointerMove")),
+                     "key": ("key", ("KeyDown", "KeyUp")),
+                     "text": ("text", ("CharTyped", "TextCommitted")),
+                     "focus": ("focus", ("FocusChanged",))}
+
+
+def scenario_families(result):
+    """The families each format supports: {"mdux": [...], "trustsc": [...]}."""
+    baked = [d.split()[0] for d, v in result["mdux"].items() if v == "baked"]
+    kinds = result["trustsc"]["event kinds"]
+    return {side: [f for f, (directive, events) in SCENARIO_FAMILIES.items() if present(directive, events)]
+            for side, present in (("mdux", lambda d, e: d in baked),
+                                  ("trustsc", lambda d, e: any(k in kinds for k in e)))}
+
+
 def diverges(section, probe, result, results):
     """True or False where the result itself says whether the projects differ, else None."""
     if section == "medui":
@@ -23,7 +40,7 @@ def diverges(section, probe, result, results):
         return result["mdux"] != result["trustsc"]
     if section == "evidence":
         if probe == "envelope rows":
-            return result["mdux"]["count"] != result["trustsc"]["count"]
+            return result["mdux"]["rows"] != result["trustsc"]["rows"]
         return result["mdux"] != result["trustsc"]
     if section == "input":
         if probe.startswith("pointer press at the pixel"):
@@ -33,10 +50,8 @@ def diverges(section, probe, result, results):
             has = any(result["mdux"].values())
             return None if has else bool(result["trustsc"]["focus order"])
         if probe == "scenario input directives":
-            theirs = any(v == "baked" and d.startswith(("pointer", "key"))
-                         for d, v in result["mdux"].items())
-            ours = any(k.startswith(("Pointer", "Key")) for k in result["trustsc"]["event kinds"])
-            return theirs != ours
+            families = scenario_families(result)
+            return families["mdux"] != families["trustsc"]
     if section == "layout":
         return bool(result.get("differing rectangles", True)) or not result.get("same order")
     if section == "contract":

@@ -329,21 +329,31 @@ class NewSections(unittest.TestCase):
         self.assertTrue(self.differs("input", probe, {"mdux": {"op": False}, "trustsc": order}))
         self.assertIsNone(self.differs("input", probe, {"mdux": {"op": True}, "trustsc": order}))
 
-    def test_scenario_directives(self):
+    def test_scenario_directives_are_compared_by_family(self):
         probe = "scenario input directives"
-        mdux = {"pointer down a": "baked", "key Tab": "error"}
-        self.assertTrue(self.differs("input", probe, {"mdux": mdux,
-                                                      "trustsc": {"event kinds": ["ButtonPressed"]}}))
-        self.assertFalse(self.differs("input", probe, {"mdux": mdux,
-                                                       "trustsc": {"event kinds": ["PointerDown"]}}))
+
+        def result(baked, kinds):
+            return {"mdux": {d: "baked" for d in baked} | {"key Tab": "error"},
+                    "trustsc": {"event kinds": kinds}}
+
+        self.assertTrue(self.differs("input", probe, result(["pointer down a", "text A"],
+                                                            ["ButtonPressed", "CharTyped"])))
+        self.assertFalse(self.differs("input", probe, result(["pointer down a", "key Commit"],
+                                                             ["PointerDown", "KeyDown"])))
+        # Each side supports some input, but not the same: still a difference.
+        self.assertTrue(self.differs("input", probe, result(["pointer down a"], ["KeyDown"])))
 
     def test_frames_and_envelopes(self):
         self.assertTrue(self.differs("rendered", "x", {"mdux": "#000000", "trustsc": "#ffffff"}))
         self.assertFalse(self.differs("rendered", "x", {"mdux": [1, 2], "trustsc": [1, 2]}))
-        rows = {"mdux": {"count": 32}, "trustsc": {"count": 0}}
-        self.assertTrue(self.differs("evidence", "envelope rows", rows))
+        row = ["en-US", "a", "extent-equality", "pass"]
+        self.assertTrue(self.differs("evidence", "envelope rows",
+                                     {"mdux": {"rows": [row]}, "trustsc": {"rows": []}}))
+        # The same number of rows is not agreement when they are other rows.
+        self.assertTrue(self.differs("evidence", "envelope rows",
+                                     {"mdux": {"rows": [row]}, "trustsc": {"rows": [["en-US", "b", *row[2:]]]}}))
         self.assertFalse(self.differs("evidence", "envelope rows",
-                                      {"mdux": {"count": 2}, "trustsc": {"count": 2}}))
+                                      {"mdux": {"rows": [row]}, "trustsc": {"rows": [row]}}))
 
 
 class RenderFlag(unittest.TestCase):

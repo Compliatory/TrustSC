@@ -158,11 +158,9 @@ def evidence(mdux_root, trustsc_output):
                 for side, found in outcomes.items()}
     return {
         "envelope rows": {"mdux": {"count": len(rows), "equals expected/mdux-rows.json": rows == expected,
-                                   "outcomes": dict(sorted(Counter(r[3] for r in rows).items())),
-                                   "checks": sorted({r[2] for r in rows})},
+                                   "rows": rows},
                           "trustsc": {"count": len(theirs), "says": trustsc_output["envelope"],
-                                      "outcomes": dict(sorted(Counter(r[3] for r in theirs).items())),
-                                      "checks": sorted({r[2] for r in theirs})}},
+                                      "rows": theirs}},
         "obligations mapped to a shared rule": mapped,
         "observation profiles used": sets,
         "findings by outcome": {side: {"obligations": len(outcomes[side]), **findings[side]}
