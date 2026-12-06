@@ -12,6 +12,7 @@ prints the obligations of both projects.
 
 import hashlib
 import json
+import re
 import struct
 import zlib
 from collections import Counter
@@ -76,9 +77,13 @@ def read_png(data):
 
 def read_ppm(data):
     """(width, height, RGB bytes) of a binary PPM (P6, maximum 255)."""
-    magic, width, height, maximum, pixels = data.split(maxsplit=4)
-    width, height = int(width), int(height)
-    if magic != b"P6" or maximum != b"255" or len(pixels) != width * height * 3:
+    # One whitespace byte follows the maximum; the raster may itself begin with whitespace values.
+    header = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+    if header is None:
+        raise ValueError("not a plain P6 frame")
+    width, height = int(header[1]), int(header[2])
+    pixels = data[header.end():]
+    if len(pixels) != width * height * 3:
         raise ValueError("not a plain P6 frame")
     return width, height, pixels
 
@@ -130,11 +135,18 @@ def rendered(mdux_png, trustsc_ppm, logo_ppm):
     return results
 
 
+def envelope_rows(path):
+    """The rows of an evidence envelope as [locale, node, check, outcome], sorted."""
+    document = json.loads(path.read_text())
+    return sorted([r["identity"]["locale"], r["identity"]["node"], r["identity"]["check"]["id"],
+                   r["outcome"]] for r in document["rows"])
+
+
 def evidence(mdux_root, trustsc_output):
-    """The `evidence` section: what each tool emits for the one source."""
-    envelope = json.loads((mdux_root / "evidence/reference-screen.medui-evidence.json").read_text())
-    rows = sorted([r["identity"]["locale"], r["identity"]["node"], r["identity"]["check"]["id"],
-                   r["outcome"]] for r in envelope["rows"])
+    """The `evidence` section: what each tool emits for the one source. `trustsc_output` holds the
+    committed outcomes, what the tool said about the envelope and the envelope it wrote, if any."""
+    rows = envelope_rows(mdux_root / "evidence/reference-screen.medui-evidence.json")
+    theirs = trustsc_output["rows"]
     expected = json.loads((PROPOSAL / "expected/mdux-rows.json").read_text())["rows"]
     outcomes = {"mdux": json.loads((mdux_root / SCREEN / "verification.json").read_text())["outcomes"],
                 "trustsc": trustsc_output["outcomes"]}
@@ -148,7 +160,9 @@ def evidence(mdux_root, trustsc_output):
         "envelope rows": {"mdux": {"count": len(rows), "equals expected/mdux-rows.json": rows == expected,
                                    "outcomes": dict(sorted(Counter(r[3] for r in rows).items())),
                                    "checks": sorted({r[2] for r in rows})},
-                          "trustsc": {"count": 0, "says": trustsc_output["envelope"]}},
+                          "trustsc": {"count": len(theirs), "says": trustsc_output["envelope"],
+                                      "outcomes": dict(sorted(Counter(r[3] for r in theirs).items())),
+                                      "checks": sorted({r[2] for r in theirs})}},
         "obligations mapped to a shared rule": mapped,
         "observation profiles used": sets,
         "findings by outcome": {side: {"obligations": len(outcomes[side]), **findings[side]}

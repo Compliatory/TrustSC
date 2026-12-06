@@ -1152,7 +1152,9 @@
      }
     },
     "trustsc": {
+     "checks": [],
      "count": 0,
+     "outcomes": {},
      "says": "not written: no obligation of this screen maps to a shared rule"
     }
    }

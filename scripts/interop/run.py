@@ -366,11 +366,15 @@ class Run:
         committed = json.loads(
             (TRUSTSC / "generated/screens/ReferenceScreen/verification.json").read_text())
         say = says[0].split(" ", 2)[2] if says[0].count(" ") >= 2 else says[0]
+        written = list((output / "evidence").glob("*.medui-evidence.json"))
+        if len(written) > 1 or (written and "not written" in say) or (not written and "not written" not in say):
+            raise ProbeError(f"reference_screen says `{say}` and wrote {len(written)} envelope(s)")
         logo = TRUSTSC / "docs/parity/reference-screen/resources/logo/logo-acme-144x48.ppm"
         return {
             "rendered": render.rendered((root / "frames/reference-screen.en-US.frame.png").read_bytes(),
                                         frames[0].read_bytes(), logo.read_bytes()),
-            "evidence": render.evidence(root, {"outcomes": committed["outcomes"], "envelope": say})}
+            "evidence": render.evidence(root, {"outcomes": committed["outcomes"], "envelope": say,
+                                               "rows": render.envelope_rows(written[0]) if written else []})}
 
     # -- recipes: each project's own files given to the other's tool ----------------------------
 

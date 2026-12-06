@@ -275,6 +275,25 @@ class Frames(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not opaque"):
             render.read_png(png(6, 5, translucent, colour=6))
 
+    def test_a_raster_may_start_with_whitespace_values(self):
+        for first in (b"\n", b" ", b"\t", b"\x00"):
+            raster = first + bytes(range(1, 12))
+            self.assertEqual(render.read_ppm(b"P6\n2 2\n255\n" + raster), (2, 2, raster))
+        with self.assertRaises(ValueError):
+            render.read_ppm(b"P6\n2 2\n255\n" + bytes(11))
+
+    def test_envelope_rows_are_sorted_by_locale_node_check(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "e.json"
+        row = lambda locale, node, check: {"identity": {"locale": locale, "node": node,
+                                                        "check": {"id": check}}, "outcome": "pass"}
+        path.write_text(json.dumps({"rows": [row("fr-FR", "b", "x"), row("en-US", "b", "y"),
+                                             row("en-US", "a", "z")]}))
+        self.assertEqual(render.envelope_rows(path), [["en-US", "a", "z", "pass"],
+                                                      ["en-US", "b", "y", "pass"],
+                                                      ["fr-FR", "b", "x", "pass"]])
+
     def test_other_files_are_refused(self):
         with self.assertRaises(ValueError):
             render.read_png(b"P6 1 1 255 abc")
