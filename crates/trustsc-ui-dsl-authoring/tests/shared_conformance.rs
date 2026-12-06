@@ -22,6 +22,10 @@
 //!   an unlisted failure and for a listed case that passes. A case whose `inputs` member no check
 //!   reads yet is reported as not judged ([`KNOWN_NOT_JUDGED`]), never as passed (#237).
 //!
+//! A valid case that pins `expected.compiled` (MEDUI-DEC-009) is also compared with what `resolve_layout`
+//! compiles: the surface and the node set exactly, the order only between overlapping nodes, and the
+//! goldens as a set keyed by node (#243).
+//!
 //! One adapter per phase calls exactly the production entry points that phase names:
 //!
 //! - `syntax`: `parse`.
@@ -41,7 +45,7 @@ use trustsc_conformance_support::{
     Json, Manifest, Positions, assert_checkout_matches, conformance_root, repo_root,
 };
 use trustsc_text_static::layout::{clock_characters, date_characters};
-use trustsc_ui::ClockFormat;
+use trustsc_ui::{ClockFormat, CvCheckKind};
 use trustsc_ui_dsl_authoring::{
     ALIGNMENTS, CLOCK_FORMATS, DISTRIBUTIONS, SYSTEM_EVENTS, VERTICAL_ALIGNMENTS,
     Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
@@ -172,9 +176,23 @@ fn observed_signature(case: &Case) -> String {
     let observed = catch_unwind(AssertUnwindSafe(|| {
         let source = fs::read(&case.source)
             .map_err(|error| format!("unobservable: {:?} does not read: {error}", case.source))?;
-        let (_, diagnostics) = observe(case, &source);
+        let (screen, diagnostics) = observe(case, &source);
         Ok::<_, String>(if diagnostics.is_empty() {
-            "accepted".to_string()
+            // An accepted source whose compiled screen differs says which observable does.
+            let differing = case
+                .compiled
+                .as_ref()
+                .zip(screen.as_ref())
+                .map(|(expected, screen)| compiled_differences(expected, screen))
+                .unwrap_or_default();
+            // The messages carry the observed and pinned values, so a known failure can only
+            // differ in the way it was reviewed.
+            if differing.is_empty() {
+                "accepted".to_string()
+            } else {
+                let messages = differing.iter().map(|(_, message)| message.as_str());
+                format!("accepted, compiled differs: {}", messages.collect::<Vec<_>>().join("; "))
+            }
         } else {
             diagnostics
                 .iter()
@@ -233,6 +251,15 @@ fn assert_case_observation(case: &Case, manifest: &Manifest, source: &[u8]) {
             "{}: this implementation rejected a source the pinned contract accepts: {diagnostics:?}",
             case.id
         );
+        if let (Some(expected), Some(screen)) = (&case.compiled, screen.as_ref()) {
+            let problems = compiled_differences(expected, screen);
+            assert!(
+                problems.is_empty(),
+                "{}: the compiled screen is not the pinned one (MEDUI-DEC-009):\n  {}",
+                case.id,
+                problems.iter().map(|(_, message)| message.as_str()).collect::<Vec<_>>().join("\n  ")
+            );
+        }
     } else {
         assert!(
             !diagnostics.is_empty(),
@@ -314,11 +341,130 @@ fn assert_clock_rendering(case: &Case, format: ClockFormat, rendering: &str) {
     assert_eq!(produced, expected, "{}: {format:?} rendering", case.id);
 }
 
+/// What the compiled screen of an accepted case differs in from `expected.compiled`, as
+/// `(observable, message)`; empty when it is what the case pins (MEDUI-DEC-009). The compiled screen
+/// is the one `resolve_layout` produces from the source's own `surface:`, whatever the phase.
+///
+/// - `surface` and the node set (id, kind, rectangle) are compared exactly;
+/// - the order only between two nodes whose rectangles share a pixel: the case lists a valid
+///   order, so every such pair must keep its listed relative order (a background before every node
+///   it overlaps, except an earlier `Overlay` child);
+/// - goldens as a set keyed by node, each node's checks exactly as listed, which is
+///   de-duplicated in the canonical order `Bounds`, `ColorHash`.
+fn compiled_differences(
+    expected: &ExpectedCompiled,
+    screen: &ScreenDefinition,
+) -> Vec<(&'static str, String)> {
+    let Some(compiled) = resolve_layout(screen, None).screen else {
+        return vec![("compiled", "the source resolves to no compiled screen".to_string())];
+    };
+    let mut problems = Vec::new();
+    if let Some(surface) = expected.surface
+        && compiled.surface != surface
+    {
+        problems.push((
+            "surface",
+            format!("surface {:?}, pinned {surface:?}", compiled.surface),
+        ));
+    }
+    if let Some(nodes) = &expected.nodes {
+        let observed = compiled
+            .nodes
+            .iter()
+            .map(|node| {
+                let rect = node.bounds;
+                (
+                    node.id.clone(),
+                    compiled_kind_name(&node.kind).to_string(),
+                    [i64::from(rect.x), i64::from(rect.y), i64::from(rect.width), i64::from(rect.height)],
+                )
+            })
+            .collect::<Vec<_>>();
+        let sorted = |list: &[(String, String, [i64; 4])]| {
+            let mut list = list.to_vec();
+            list.sort();
+            list
+        };
+        if sorted(&observed) != sorted(nodes) {
+            problems.push((
+                "nodes",
+                format!("nodes {observed:?}, pinned {nodes:?} (compared as sets of id, kind, rect)"),
+            ));
+        } else {
+            for (earlier, (a_id, _, a)) in nodes.iter().enumerate() {
+                for (b_id, _, b) in &nodes[earlier + 1..] {
+                    if !rectangles_overlap(a, b) {
+                        continue;
+                    }
+                    let position = |id: &str| observed.iter().position(|(other, ..)| other == id);
+                    if position(a_id) > position(b_id) {
+                        problems.push((
+                            "order",
+                            format!("`{a_id}` must be before the node `{b_id}` it overlaps"),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(goldens) = &expected.goldens {
+        let observed = compiled
+            .golden_references
+            .iter()
+            .map(|golden| {
+                (
+                    golden.node_id.clone(),
+                    golden
+                        .cv_checks
+                        .iter()
+                        .map(|check| match check {
+                            CvCheckKind::Bounds => "Bounds".to_string(),
+                            CvCheckKind::ColorHash => "ColorHash".to_string(),
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut left = observed.clone();
+        let mut right = goldens.clone();
+        left.sort();
+        right.sort();
+        if left != right {
+            problems.push(("goldens", format!("goldens {observed:?}, pinned {goldens:?}")));
+        }
+    }
+    problems
+}
+
+/// Whether two half-open `[x, y, width, height]` rectangles share a pixel.
+fn rectangles_overlap(a: &[i64; 4], b: &[i64; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+        && a[2] > 0 && a[3] > 0 && b[2] > 0 && b[3] > 0
+}
+
+/// The component name a compiled node's kind has in `spec/component-model.md`; `Panel` is the
+/// compiled kind of a container's background (MEDUI-DEC-009).
+fn compiled_kind_name(kind: &NodeKind) -> &'static str {
+    match kind {
+        NodeKind::CriticalButton { .. } => "CriticalButton",
+        NodeKind::VulkanViewport { .. } => "VulkanViewport",
+        NodeKind::SignalTrace { .. } => "SignalTrace",
+        NodeKind::Label { .. } => "Label",
+        NodeKind::Clock { .. } => "Clock",
+        NodeKind::NumericDisplay { .. } => "NumericDisplay",
+        NodeKind::StatusIndicator { .. } => "StatusIndicator",
+        NodeKind::Panel { .. } => "Panel",
+        NodeKind::Image { .. } => "Image",
+        NodeKind::Button { .. } => "Button",
+        NodeKind::TextInput { .. } => "TextInput",
+    }
+}
+
 /// The compiler cases this implementation does not yet pass, the one reviewed list (#237). Each
 /// names the open issue that owns the fix and the report it was reviewed with (see [`Known`]). The
 /// test below fails when a listed case passes (delete its line), when any case not listed fails,
 /// and when a listed case reports anything else, so the list can only shrink. At the 0.4.0
-/// candidate (127 compiler cases) 25 cases are listed here and 11 in [`KNOWN_NOT_JUDGED`]; 7 of
+/// candidate (127 compiler cases) 26 cases are listed here and 11 in [`KNOWN_NOT_JUDGED`]; 7 of
 /// those 11 are refusals or mismatches the contract also counts as failing (#238 to #240 list
 /// them), 4 are acceptances that prove nothing.
 const KNOWN_FAILURES: &[Known] = &[
@@ -329,6 +475,11 @@ const KNOWN_FAILURES: &[Known] = &[
     ("MEDUI-CASE-SAFETY-ANNOTATION-WITHOUT-CHECK", "#238", "MEDUI-E010@4:5"),
     ("MEDUI-CASE-SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT", "#238", "MEDUI-E010@3:5"),
     ("MEDUI-CASE-SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT", "#238", "MEDUI-E071@3:33"),
+    (
+        "MEDUI-CASE-SAFETY-GOLDEN-SELECTION",
+        "#244",
+        "accepted, compiled differs: goldens [(\"reading\", [\"ColorHash\", \"Bounds\"]), (\"status\", [\"Bounds\"]), (\"halt\", [\"Bounds\", \"ColorHash\"]), (\"ack\", [\"Bounds\"]), (\"note\", [\"Bounds\"])], pinned [(\"reading\", [\"Bounds\", \"ColorHash\"]), (\"status\", [\"Bounds\"]), (\"halt\", [\"Bounds\", \"ColorHash\"]), (\"ack\", [\"Bounds\"]), (\"note\", [\"Bounds\"])]",
+    ),
     ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW", "#239", "MEDUI-E016@4:5"),
     ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW-REQUIREMENT", "#239", "MEDUI-E016@4:5"),
     ("MEDUI-CASE-SEMANTICS-BUTTON-WITH-ON-PRESS", "#239", "MEDUI-E016@3:5"),
@@ -649,6 +800,18 @@ struct Case {
     expect_valid: bool,
     expected: Vec<ExpectedDiagnostic>,
     clock_renderings: Vec<(String, String)>,
+    /// `expected.compiled` of a valid case (MEDUI-DEC-009).
+    compiled: Option<ExpectedCompiled>,
+}
+
+/// `expected.compiled`: each member is optional, and a case pins only what it means to pin.
+#[derive(Debug, Default)]
+struct ExpectedCompiled {
+    surface: Option<(u32, u32)>,
+    /// `(id, kind, [x, y, width, height])` in the listed order.
+    nodes: Option<Vec<(String, String, [i64; 4])>>,
+    /// `(node, checks)` in the listed order; compared as a set keyed by node.
+    goldens: Option<Vec<(String, Vec<String>)>>,
 }
 
 /// The case inputs of the 0.4 contract that [`SemanticInputs`] has no field for. They are read as
@@ -790,6 +953,7 @@ impl Case {
             inputs,
             logical_inputs,
             clock_renderings,
+            compiled: expected.optional("compiled").map(|json| read_compiled(json, path)),
             source: path.parent().expect("case has a parent").join(source),
             expect_valid: expected.get(path, "valid").boolean(path),
             expected: expected
@@ -804,6 +968,67 @@ impl Case {
                 .collect(),
         }
     }
+}
+
+/// A case's `expected.compiled` object, read as strictly as `case.schema.json` states it.
+fn read_compiled(json: &Json, path: &Path) -> ExpectedCompiled {
+    let numbers = |value: &Json, count: usize| {
+        let numbers = value.array(path).iter().map(|n| n.integer(path)).collect::<Vec<_>>();
+        assert_eq!(numbers.len(), count, "{}: expected {count} integers", path.display());
+        numbers
+    };
+    let mut compiled = ExpectedCompiled::default();
+    for (key, value) in json.members(path) {
+        match key.as_str() {
+            "surface" => {
+                let size = numbers(value, 2);
+                let side = |n: i64| {
+                    u32::try_from(n)
+                        .ok()
+                        .filter(|n| *n >= 1)
+                        .unwrap_or_else(|| panic!("{}: surface side {n}", path.display()))
+                };
+                compiled.surface = Some((side(size[0]), side(size[1])));
+            }
+            "nodes" => {
+                compiled.nodes = Some(
+                    value
+                        .array(path)
+                        .iter()
+                        .map(|node| {
+                            let rect = numbers(node.get(path, "rect"), 4);
+                            (
+                                node.get(path, "id").string(path).to_string(),
+                                node.get(path, "kind").string(path).to_string(),
+                                [rect[0], rect[1], rect[2], rect[3]],
+                            )
+                        })
+                        .collect(),
+                );
+            }
+            "goldens" => {
+                compiled.goldens = Some(
+                    value
+                        .array(path)
+                        .iter()
+                        .map(|golden| {
+                            (
+                                golden.get(path, "node").string(path).to_string(),
+                                golden
+                                    .get(path, "checks")
+                                    .array(path)
+                                    .iter()
+                                    .map(|check| check.string(path).to_string())
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                );
+            }
+            other => panic!("{}: unknown compiled member {other:?}", path.display()),
+        }
+    }
+    compiled
 }
 
 /// A case's `inputs` object. An unknown key, or a member the schema would refuse, fails the case
@@ -1492,6 +1717,7 @@ mod known_outcomes_gate {
             expect_valid,
             expected: Vec::new(),
             clock_renderings: Vec::new(),
+            compiled: None,
         }
     }
 
@@ -1691,7 +1917,137 @@ mod known_outcomes_gate {
         assert_eq!(ids.len(), all.len());
         for (id, issue, _) in all {
             assert!(id.starts_with("MEDUI-CASE-"), "{id}");
-            assert!(["#238", "#239", "#240", "#247"].contains(issue), "{id}: {issue}");
+            assert!(["#238", "#239", "#240", "#244", "#247"].contains(issue), "{id}: {issue}");
         }
+    }
+}
+
+/// The comparison with `expected.compiled` (MEDUI-DEC-009, #243): each observable it pins can fail
+/// on its own, and what the contract leaves free does not.
+#[cfg(test)]
+mod compiled_gate {
+    use super::*;
+
+    const SOURCE: &str = "Screen PositionedOverRowBackground {
+    layout: Vertical { spacing: 0px; padding: 0px; }
+    surface: 300px, 200px;
+    Label {
+        id: badge;
+        width: 60px;
+        height: 20px;
+        position: 230px, 10px;
+        text: t(\"STR-BADGE\");
+        color: Theme.Colors.Alert;
+    }
+    Row {
+        id: band;
+        height: 40px;
+        background: Theme.Colors.TopbarBackground;
+        Label {
+            id: caption;
+            width: 100px;
+            height: 40px;
+            text: t(\"STR-CAPTION\");
+            color: Theme.Colors.Title;
+        }
+    }
+    VulkanViewport {
+        id: scene;
+        width: Fill;
+        height: Fill;
+        stream_source: \"SCENE\";
+    }
+}
+";
+
+    fn node(id: &str, kind: &str, rect: [i64; 4]) -> (String, String, [i64; 4]) {
+        (id.to_string(), kind.to_string(), rect)
+    }
+
+    /// What the contract pins for [`SOURCE`], with the background first.
+    fn pinned() -> ExpectedCompiled {
+        ExpectedCompiled {
+            surface: Some((300, 200)),
+            nodes: Some(vec![
+                node("band-background", "Panel", [0, 0, 300, 40]),
+                node("badge", "Label", [230, 10, 60, 20]),
+                node("caption", "Label", [0, 0, 100, 40]),
+                node("scene", "VulkanViewport", [0, 40, 300, 160]),
+            ]),
+            goldens: Some(vec![("badge".to_string(), vec!["Bounds".to_string()])]),
+        }
+    }
+
+    fn differences(expected: &ExpectedCompiled) -> Vec<&'static str> {
+        let screen = parse(SOURCE.as_bytes()).expect("the source parses");
+        compiled_differences(expected, &screen).into_iter().map(|(part, _)| part).collect()
+    }
+
+    #[test]
+    fn the_pinned_screen_is_what_this_source_compiles_to() {
+        assert_eq!(differences(&pinned()), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_pin_may_name_only_some_observables() {
+        let only_surface = ExpectedCompiled { surface: Some((300, 200)), ..Default::default() };
+        assert_eq!(differences(&only_surface), Vec::<&str>::new());
+        assert_eq!(differences(&ExpectedCompiled::default()), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_different_surface_is_refused() {
+        let expected = ExpectedCompiled { surface: Some((300, 201)), ..pinned() };
+        assert_eq!(differences(&expected), ["surface"]);
+    }
+
+    #[test]
+    fn a_missing_extra_or_moved_node_or_another_kind_is_refused() {
+        type Nodes = Vec<(String, String, [i64; 4])>;
+        let tampers: [fn(&mut Nodes); 5] = [
+            |nodes| {
+                nodes.pop();
+            },
+            |nodes| nodes.push(node("extra", "Label", [0, 0, 1, 1])),
+            |nodes| nodes[1].2[0] += 1,
+            |nodes| nodes[1].1 = "Button".to_string(),
+            |nodes| nodes[0].0 = "band".to_string(),
+        ];
+        for tamper in tampers {
+            let mut expected = pinned();
+            tamper(expected.nodes.as_mut().unwrap());
+            assert_eq!(differences(&expected), ["nodes"]);
+        }
+    }
+
+    #[test]
+    fn a_listed_order_between_overlapping_nodes_must_hold() {
+        // The background overlaps the badge: pinning the badge first is a disagreement ...
+        let mut expected = pinned();
+        expected.nodes.as_mut().unwrap().swap(0, 1);
+        assert_eq!(differences(&expected), ["order"]);
+        // ... while the order of nodes sharing no pixel is free (scene and badge do not overlap).
+        let mut expected = pinned();
+        expected.nodes.as_mut().unwrap().swap(1, 3);
+        assert_eq!(differences(&expected), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn rectangles_touching_along_an_edge_do_not_overlap() {
+        assert!(!rectangles_overlap(&[0, 0, 10, 10], &[10, 0, 5, 5]));
+        assert!(!rectangles_overlap(&[0, 0, 10, 10], &[0, 10, 5, 5]));
+        assert!(!rectangles_overlap(&[0, 0, 0, 10], &[0, 0, 5, 5]));
+        assert!(rectangles_overlap(&[0, 0, 10, 10], &[9, 9, 5, 5]));
+    }
+
+    #[test]
+    fn goldens_are_compared_by_node_and_checks_exactly() {
+        let mut expected = pinned();
+        expected.goldens = Some(vec![("badge".to_string(), vec!["Bounds".into(), "ColorHash".into()])]);
+        assert_eq!(differences(&expected), ["goldens"]);
+        expected.goldens = Some(vec![]);
+        assert_eq!(differences(&expected), ["goldens"]);
+        expected.goldens = Some(vec![("scene".to_string(), vec!["Bounds".into()])]);
+        assert_eq!(differences(&expected), ["goldens"]);
     }
 }
