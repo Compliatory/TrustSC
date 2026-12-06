@@ -15,7 +15,7 @@ that owns the work, because it carries the reasoning and this file carries the o
   strictly instead of failing on them, but no check uses them yet, so a case carrying one that
   cannot be judged is reported as not judged and never as passed. Of the 127 compiler cases 91
   pass, 25 fail and 11 are not judged; each of the 36 is listed with the open issue that owns it
-  (#238, #239, #240, #247), the run fails for an unlisted failure and for a listed case that passes,
+  (#238, #239, #240, #247) with the report it was reviewed with, the run fails for an unlisted failure, a listed case that passes and a listed case that reports anything else,
   and the registered codes the compiler does not declare yet (`MEDUI-E036`, `E037`, `E055`, `E072`,
   `E073`) and the twelve manifest-contract cases that need #245 are listed the same way. `Column`,
   `Grid` and `Overlay` are defined by the contract now and are no longer labelled local extensions.

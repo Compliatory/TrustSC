@@ -139,11 +139,11 @@ enum Judgement {
     /// This implementation's observation is what the case pins.
     Passed,
     /// It is not, and nothing about the case's inputs excuses that.
-    Failed(String),
+    Failed { message: String, observed: String },
     /// The case carries an input no adapter consumes yet, and the observation is either an
     /// acceptance (which proves nothing about a rule that needs the input) or a disagreement that
     /// may stem from not reading it. Never counted as a pass.
-    NotJudged(String),
+    NotJudged { reason: String, observed: String },
 }
 
 /// The `inputs` members this harness hands to a check that reads them. A member in
@@ -162,11 +162,38 @@ fn judge(case: &Case, manifest: &Manifest) -> Judgement {
             .unwrap_or("a panic without a message")
             .to_string()
     });
-    classify(case, outcome)
+    classify(case, outcome, observed_signature(case))
+}
+
+/// What this implementation reported for the case, as `accepted` or its diagnostics in order
+/// (`CODE@line:column`). A known failure is recorded with this, so that it can only fail the way
+/// it was reviewed to: a different report, a missing source or a crash is a new failure.
+fn observed_signature(case: &Case) -> String {
+    let observed = catch_unwind(AssertUnwindSafe(|| {
+        let source = fs::read(&case.source)
+            .map_err(|error| format!("unobservable: {:?} does not read: {error}", case.source))?;
+        let (_, diagnostics) = observe(case, &source);
+        Ok::<_, String>(if diagnostics.is_empty() {
+            "accepted".to_string()
+        } else {
+            diagnostics
+                .iter()
+                .map(|d| {
+                    format!("{}@{}:{}", d.code, d.line.unwrap_or(0), d.column.unwrap_or(0))
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+    }));
+    match observed {
+        Ok(Ok(signature)) | Ok(Err(signature)) => signature,
+        Err(_) => "unobservable: the adapter panicked".to_string(),
+    }
 }
 
 /// The judgement of an observation: `Ok` when it is what the case pins, else the failure message.
-fn classify(case: &Case, outcome: Result<(), String>) -> Judgement {
+/// `observed` is [`observed_signature`].
+fn classify(case: &Case, outcome: Result<(), String>, observed: String) -> Judgement {
     let unread = case
         .logical_inputs
         .names()
@@ -175,15 +202,15 @@ fn classify(case: &Case, outcome: Result<(), String>) -> Judgement {
         .collect::<Vec<_>>();
     match outcome {
         Ok(()) if unread.is_empty() || !case.expect_valid => Judgement::Passed,
-        Ok(()) => Judgement::NotJudged(format!(
-            "accepted, but nothing reads its `{}` input",
-            unread.join("`, `")
-        )),
-        Err(message) if unread.is_empty() => Judgement::Failed(message),
-        Err(message) => Judgement::NotJudged(format!(
-            "nothing reads its `{}` input: {message}",
-            unread.join("`, `")
-        )),
+        Ok(()) => Judgement::NotJudged {
+            reason: format!("accepted, but nothing reads its `{}` input", unread.join("`, `")),
+            observed,
+        },
+        Err(message) if unread.is_empty() => Judgement::Failed { message, observed },
+        Err(message) => Judgement::NotJudged {
+            reason: format!("nothing reads its `{}` input: {message}", unread.join("`, `")),
+            observed,
+        },
     }
 }
 
@@ -288,37 +315,38 @@ fn assert_clock_rendering(case: &Case, format: ClockFormat, rendering: &str) {
 }
 
 /// The compiler cases this implementation does not yet pass, the one reviewed list (#237). Each
-/// names the open issue that owns the fix. The test below fails when a listed case passes (delete
-/// its line), and when any case not listed fails, so the list can only shrink. At the 0.4.0
+/// names the open issue that owns the fix and the report it was reviewed with (see [`Known`]). The
+/// test below fails when a listed case passes (delete its line), when any case not listed fails,
+/// and when a listed case reports anything else, so the list can only shrink. At the 0.4.0
 /// candidate (127 compiler cases) 25 cases are listed here and 11 in [`KNOWN_NOT_JUDGED`]; 7 of
 /// those 11 are refusals or mismatches the contract also counts as failing (#238 to #240 list
 /// them), 4 are acceptances that prove nothing.
-const KNOWN_FAILURES: &[(&str, &str)] = &[
-    ("MEDUI-CASE-LAYOUT-EMPTY-ROW", "#238"),
-    ("MEDUI-CASE-LAYOUT-EMPTY-SCREEN", "#238"),
-    ("MEDUI-CASE-LAYOUT-HEADER-ORDER", "#238"),
-    ("MEDUI-CASE-LAYOUT-POSITIONED-OVER-COLUMN-BACKGROUND", "#238"),
-    ("MEDUI-CASE-SAFETY-ANNOTATION-WITHOUT-CHECK", "#238"),
-    ("MEDUI-CASE-SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT", "#238"),
-    ("MEDUI-CASE-SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT", "#238"),
-    ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW", "#239"),
-    ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW-REQUIREMENT", "#239"),
-    ("MEDUI-CASE-SEMANTICS-BUTTON-WITH-ON-PRESS", "#239"),
-    ("MEDUI-CASE-SEMANTICS-COLUMNS-ABOVE-LIMIT", "#239"),
-    ("MEDUI-CASE-SEMANTICS-CRITICAL-BUTTON-WITH-SOURCE", "#239"),
-    ("MEDUI-CASE-SEMANTICS-REPEATED-CODE", "#239"),
-    ("MEDUI-CASE-SEMANTICS-STATE-COLOR-COUNT", "#239"),
-    ("MEDUI-CASE-SEMANTICS-UNKNOWN-LAYOUT-KIND", "#239"),
-    ("MEDUI-CASE-LAYOUT-COLUMN-CHILD-TOO-WIDE", "#240"),
-    ("MEDUI-CASE-LAYOUT-GRID-CHILD-LARGER-THAN-CELL", "#240"),
-    ("MEDUI-CASE-LAYOUT-OVERLAY-CHILD-LARGER-THAN-BOX", "#240"),
-    ("MEDUI-CASE-SAFETY-CONTAINER-COLORHASH", "#240"),
-    ("MEDUI-CASE-SAFETY-COVERED-ANNOTATED-NODE", "#240"),
-    ("MEDUI-CASE-SAFETY-COVERED-CRITICAL-BUTTON", "#240"),
-    ("MEDUI-CASE-SAFETY-COVERED-POSITIONED-NODE", "#240"),
-    ("MEDUI-CASE-SEMANTICS-ANNOTATED-CONTAINER-WITHOUT-BACKGROUND", "#240"),
-    ("MEDUI-CASE-SYNTAX-BACKGROUND-ID-COLLISION", "#240"),
-    ("MEDUI-CASE-SYNTAX-COLUMN-BACKGROUND-ID-COLLISION", "#240"),
+const KNOWN_FAILURES: &[Known] = &[
+    ("MEDUI-CASE-LAYOUT-EMPTY-ROW", "#238", "MEDUI-E012@4:5"),
+    ("MEDUI-CASE-LAYOUT-EMPTY-SCREEN", "#238", "MEDUI-E012@1:1"),
+    ("MEDUI-CASE-LAYOUT-HEADER-ORDER", "#238", "MEDUI-E010@2:5"),
+    ("MEDUI-CASE-LAYOUT-POSITIONED-OVER-COLUMN-BACKGROUND", "#238", "MEDUI-E051@8:9"),
+    ("MEDUI-CASE-SAFETY-ANNOTATION-WITHOUT-CHECK", "#238", "MEDUI-E010@4:5"),
+    ("MEDUI-CASE-SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT", "#238", "MEDUI-E010@3:5"),
+    ("MEDUI-CASE-SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT", "#238", "MEDUI-E071@3:33"),
+    ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW", "#239", "MEDUI-E016@4:5"),
+    ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW-REQUIREMENT", "#239", "MEDUI-E016@4:5"),
+    ("MEDUI-CASE-SEMANTICS-BUTTON-WITH-ON-PRESS", "#239", "MEDUI-E016@3:5"),
+    ("MEDUI-CASE-SEMANTICS-COLUMNS-ABOVE-LIMIT", "#239", "accepted"),
+    ("MEDUI-CASE-SEMANTICS-CRITICAL-BUTTON-WITH-SOURCE", "#239", "MEDUI-E013@10:9"),
+    ("MEDUI-CASE-SEMANTICS-REPEATED-CODE", "#239", "MEDUI-E013@8:9"),
+    ("MEDUI-CASE-SEMANTICS-STATE-COLOR-COUNT", "#239", "TRUSTSC-X004@3:5"),
+    ("MEDUI-CASE-SEMANTICS-UNKNOWN-LAYOUT-KIND", "#239", "TRUSTSC-X001@2:13"),
+    ("MEDUI-CASE-LAYOUT-COLUMN-CHILD-TOO-WIDE", "#240", "MEDUI-E051@10:20"),
+    ("MEDUI-CASE-LAYOUT-GRID-CHILD-LARGER-THAN-CELL", "#240", "MEDUI-E051@11:20"),
+    ("MEDUI-CASE-LAYOUT-OVERLAY-CHILD-LARGER-THAN-BOX", "#240", "MEDUI-E051@10:20"),
+    ("MEDUI-CASE-SAFETY-CONTAINER-COLORHASH", "#240", "MEDUI-E071@4:41"),
+    ("MEDUI-CASE-SAFETY-COVERED-ANNOTATED-NODE", "#240", "accepted"),
+    ("MEDUI-CASE-SAFETY-COVERED-CRITICAL-BUTTON", "#240", "accepted"),
+    ("MEDUI-CASE-SAFETY-COVERED-POSITIONED-NODE", "#240", "accepted"),
+    ("MEDUI-CASE-SEMANTICS-ANNOTATED-CONTAINER-WITHOUT-BACKGROUND", "#240", "accepted"),
+    ("MEDUI-CASE-SYNTAX-BACKGROUND-ID-COLLISION", "#240", "MEDUI-E012@4:5"),
+    ("MEDUI-CASE-SYNTAX-COLUMN-BACKGROUND-ID-COLLISION", "#240", "accepted"),
 ];
 
 /// Cases that carry an input no check reads yet ([`CONSUMED_LOGICAL_INPUTS`]) and whose
@@ -327,18 +355,18 @@ const KNOWN_FAILURES: &[(&str, &str)] = &[
 /// reported as not judged, never as passed. The test fails when a listed case is judged after all
 /// (its input became consumed: move it to [`KNOWN_FAILURES`] or delete it) and when an unlisted
 /// case is not judged.
-const KNOWN_NOT_JUDGED: &[(&str, &str)] = &[
-    ("MEDUI-CASE-LAYOUT-IMAGE-FILL-SIZE-MISMATCH", "#239"),
-    ("MEDUI-CASE-LAYOUT-IMAGE-INTRINSIC-SIZE", "#239"),
-    ("MEDUI-CASE-LAYOUT-IMAGE-SIZE-MISMATCH", "#239"),
-    ("MEDUI-CASE-SEMANTICS-UNKNOWN-CHARSET", "#239"),
-    ("MEDUI-CASE-SEMANTICS-DECLARED-CHARSET", "#238"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINE-ADVANCE", "#247"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINES-EXCEEDED", "#247"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-ONE-LINE", "#247"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-SLACK", "#247"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-TWO-LINES", "#247"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-WIDTH-EXCEEDED", "#247"),
+const KNOWN_NOT_JUDGED: &[Known] = &[
+    ("MEDUI-CASE-LAYOUT-IMAGE-FILL-SIZE-MISMATCH", "#239", "accepted"),
+    ("MEDUI-CASE-LAYOUT-IMAGE-INTRINSIC-SIZE", "#239", "accepted"),
+    ("MEDUI-CASE-LAYOUT-IMAGE-SIZE-MISMATCH", "#239", "accepted"),
+    ("MEDUI-CASE-SEMANTICS-UNKNOWN-CHARSET", "#239", "MEDUI-E053@9:18"),
+    ("MEDUI-CASE-SEMANTICS-DECLARED-CHARSET", "#238", "MEDUI-E053@9:18"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINE-ADVANCE", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINES-EXCEEDED", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-ONE-LINE", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-SLACK", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-TWO-LINES", "#247", "accepted"),
+    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-WIDTH-EXCEEDED", "#247", "accepted"),
 ];
 
 /// Compares what every claimed case came to with [`KNOWN_FAILURES`] and [`KNOWN_NOT_JUDGED`] and
@@ -354,42 +382,48 @@ fn assert_known_outcomes(judgements: &[(&Case, Judgement)]) {
     eprintln!(
         "MedUI conformance: {} passed, {} known failures, {} not judged (of {} claimed cases)",
         count(|j| matches!(j, Judgement::Passed)),
-        count(|j| matches!(j, Judgement::Failed(_))),
-        count(|j| matches!(j, Judgement::NotJudged(_))),
+        count(|j| matches!(j, Judgement::Failed { .. })),
+        count(|j| matches!(j, Judgement::NotJudged { .. })),
         judgements.len()
     );
-    let owner = |list: &[(&'static str, &'static str)], id: &str| {
-        list.iter().find(|(case, _)| *case == id).map_or("?", |(_, issue)| *issue)
+    let owner = |list: &[Known], id: &str| {
+        list.iter().find(|(case, ..)| *case == id).map_or("?", |(_, issue, _)| *issue)
     };
     for (case, judgement) in judgements {
         match judgement {
-            Judgement::Failed(_) => {
-                eprintln!("  known failure {} ({})", case.id, owner(KNOWN_FAILURES, &case.id));
-            }
-            Judgement::NotJudged(why) => eprintln!(
-                "  not judged {} ({}): {}",
+            Judgement::Failed { observed, .. } => eprintln!(
+                "  known failure {} ({}): {observed}",
+                case.id,
+                owner(KNOWN_FAILURES, &case.id)
+            ),
+            Judgement::NotJudged { reason, observed } => eprintln!(
+                "  not judged {} ({}): {} [{observed}]",
                 case.id,
                 owner(KNOWN_NOT_JUDGED, &case.id),
-                why.lines().next().unwrap_or_default()
+                reason.lines().next().unwrap_or_default()
             ),
             Judgement::Passed => {}
         }
     }
 }
 
+/// A known case: its id, the open issue that owns it, and what this implementation reports for it
+/// (see [`observed_signature`]).
+type Known = (&'static str, &'static str, &'static str);
+
 /// Every way the outcomes differ from the two lists; empty when they agree exactly.
 fn known_outcome_problems(
     judgements: &[(&Case, Judgement)],
-    failures: &[(&str, &str)],
-    not_judged: &[(&str, &str)],
+    failures: &[Known],
+    not_judged: &[Known],
 ) -> Vec<String> {
-    let owner = |list: &[(&str, &str)], id: &str| {
-        list.iter().find(|(case, _)| *case == id).map(|(_, issue)| issue.to_string())
+    let entry = |list: &[Known], id: &str| {
+        list.iter().find(|(case, ..)| *case == id).map(|(_, issue, observed)| (*issue, *observed))
     };
     let mut problems = Vec::new();
     for (list, what) in [(failures, "known failures"), (not_judged, "not-judged cases")] {
         let mut seen = BTreeSet::new();
-        for (id, issue) in list {
+        for (id, issue, _) in list {
             if !seen.insert(*id) {
                 problems.push(format!("the {what} list {id} twice"));
             }
@@ -404,44 +438,57 @@ fn known_outcome_problems(
             }
         }
     }
-    for (id, _) in failures {
-        if owner(not_judged, id).is_some() {
+    for (id, ..) in failures {
+        if entry(not_judged, id).is_some() {
             problems.push(format!("{id} is listed as failing and as not judged"));
         }
     }
     for (case, judgement) in judgements {
-        let failing = owner(failures, &case.id);
-        let unjudged = owner(not_judged, &case.id);
+        let failing = entry(failures, &case.id);
+        let unjudged = entry(not_judged, &case.id);
+        // The reviewed report must be the one given now: another is a new defect.
+        let drift = |listed: Option<(&str, &str)>, observed: &str| {
+            listed
+                .filter(|(_, recorded)| *recorded != observed)
+                .map(|(issue, recorded)| {
+                    format!(
+                        "{} no longer reports what was reviewed ({issue}): recorded `{recorded}`, \
+                         now `{observed}`; update the list only after reviewing the change",
+                        case.id
+                    )
+                })
+        };
         match judgement {
             Judgement::Passed => {
-                if let Some(issue) = failing.or(unjudged) {
+                if let Some((issue, _)) = failing.or(unjudged) {
                     problems.push(format!(
                         "{} passes now: remove it from the known list ({issue} owned it)",
                         case.id
                     ));
                 }
             }
-            Judgement::Failed(message) => match (failing, unjudged) {
-                (Some(_), None) => {}
-                (None, Some(issue)) => problems.push(format!(
+            Judgement::Failed { message, observed } => match (failing, unjudged) {
+                (Some(_), None) => problems.extend(drift(failing, observed)),
+                (None, Some((issue, _))) => problems.push(format!(
                     "{} is listed as not judged ({issue}) but is judged and fails: {message}",
                     case.id
                 )),
                 _ => problems.push(format!("{} fails and no issue owns it: {message}", case.id)),
             },
-            Judgement::NotJudged(message) => {
+            Judgement::NotJudged { reason, observed } => {
                 if unjudged.is_none() {
                     problems.push(format!(
-                        "{} is not judged and no issue owns that: {message}",
+                        "{} is not judged and no issue owns that: {reason}",
                         case.id
                     ));
                 }
                 if failing.is_some() {
                     problems.push(format!(
-                        "{} is listed as failing but is not judged: {message}",
+                        "{} is listed as failing but is not judged: {reason}",
                         case.id
                     ));
                 }
+                problems.extend(drift(unjudged, observed));
             }
         }
     }
@@ -1506,31 +1553,41 @@ mod known_outcomes_gate {
         }
     }
 
+    fn seen() -> String {
+        "accepted".to_string()
+    }
+
     #[test]
     fn an_acceptance_that_ignores_an_input_is_not_a_pass() {
         let supplied = case("X", true, with_line_metrics());
-        assert!(matches!(classify(&supplied, Ok(())), Judgement::NotJudged(_)));
+        assert!(matches!(
+            classify(&supplied, Ok(()), seen()),
+            Judgement::NotJudged { .. }
+        ));
         // The same acceptance without the input is a pass.
-        assert_eq!(classify(&case("X", true, LogicalInputs::default()), Ok(())), Judgement::Passed);
+        assert_eq!(
+            classify(&case("X", true, LogicalInputs::default()), Ok(()), seen()),
+            Judgement::Passed
+        );
     }
 
     #[test]
     fn a_disagreement_with_an_unread_input_is_not_judged_and_without_one_it_fails() {
         let message = || Err("wrong".to_string());
         assert!(matches!(
-            classify(&case("X", false, with_line_metrics()), message()),
-            Judgement::NotJudged(_)
+            classify(&case("X", false, with_line_metrics()), message(), seen()),
+            Judgement::NotJudged { .. }
         ));
         assert_eq!(
-            classify(&case("X", false, LogicalInputs::default()), message()),
-            Judgement::Failed("wrong".to_string())
+            classify(&case("X", false, LogicalInputs::default()), message(), seen()),
+            Judgement::Failed { message: "wrong".to_string(), observed: seen() }
         );
     }
 
     #[test]
     fn an_exactly_reproduced_refusal_is_a_pass_even_with_an_unread_input() {
         assert_eq!(
-            classify(&case("X", false, with_line_metrics()), Ok(())),
+            classify(&case("X", false, with_line_metrics()), Ok(()), seen()),
             Judgement::Passed
         );
     }
@@ -1540,39 +1597,58 @@ mod known_outcomes_gate {
     }
 
     #[test]
+    fn an_unreadable_source_is_not_an_observation() {
+        let mut case = case("X", true, LogicalInputs::default());
+        // A source that cannot be read is not an observation: it never equals a recorded report.
+        case.source = PathBuf::from("/nonexistent/source.medui");
+        assert!(observed_signature(&case).starts_with("unobservable: "));
+    }
+
+    #[test]
     fn the_known_lists_must_match_the_outcomes_exactly() {
         let (a, b, c) = (passes("A"), passes("B"), passes("C"));
-        let failed = || Judgement::Failed("m".into());
-        let unjudged = || Judgement::NotJudged("m".into());
-        let run = |judgements: Vec<(&Case, Judgement)>, f: &[(&str, &str)], n: &[(&str, &str)]| {
+        let failed = |observed: &str| Judgement::Failed {
+            message: "m".into(),
+            observed: observed.into(),
+        };
+        let unjudged = |observed: &str| Judgement::NotJudged {
+            reason: "m".into(),
+            observed: observed.into(),
+        };
+        let run = |judgements: Vec<(&Case, Judgement)>, f: &[Known], n: &[Known]| {
             known_outcome_problems(&judgements, f, n)
         };
         // Agreement.
         assert_eq!(
             run(
-                vec![(&a, failed()), (&b, unjudged()), (&c, Judgement::Passed)],
-                &[("A", "#1")],
-                &[("B", "#2")]
+                vec![(&a, failed("E@1:1")), (&b, unjudged("accepted")), (&c, Judgement::Passed)],
+                &[("A", "#1", "E@1:1")],
+                &[("B", "#2", "accepted")]
             ),
             Vec::<String>::new()
         );
         // An unlisted failure, and an unlisted case that is not judged.
-        let problems = run(vec![(&a, failed()), (&b, unjudged())], &[], &[]);
+        let problems = run(vec![(&a, failed("x")), (&b, unjudged("x"))], &[], &[]);
         assert!(problems[0].contains("A fails and no issue owns it"), "{problems:?}");
         assert!(problems[1].contains("B is not judged and no issue owns that"), "{problems:?}");
         // A listed case that passes: the list must shrink.
-        let problems = run(vec![(&a, Judgement::Passed)], &[("A", "#1")], &[]);
+        let problems = run(vec![(&a, Judgement::Passed)], &[("A", "#1", "x")], &[]);
         assert!(problems[0].contains("A passes now"), "{problems:?}");
+        // A listed failure that fails differently, in either list: a new defect.
+        let problems = run(vec![(&a, failed("E@2:1"))], &[("A", "#1", "E@1:1")], &[]);
+        assert!(problems[0].contains("no longer reports what was reviewed"), "{problems:?}");
+        let problems = run(vec![(&a, unjudged("accepted"))], &[], &[("A", "#1", "E@1:1")]);
+        assert!(problems[0].contains("no longer reports what was reviewed"), "{problems:?}");
         // A listed failure that is no longer a failure of the listed kind.
-        let problems = run(vec![(&a, unjudged())], &[("A", "#1")], &[]);
+        let problems = run(vec![(&a, unjudged("x"))], &[("A", "#1", "x")], &[]);
         assert!(problems.iter().any(|p| p.contains("listed as failing but is not judged")));
-        let problems = run(vec![(&a, failed())], &[], &[("A", "#1")]);
+        let problems = run(vec![(&a, failed("x"))], &[], &[("A", "#1", "x")]);
         assert!(problems[0].contains("listed as not judged"), "{problems:?}");
         // A stale entry, a duplicate, a case in both lists, and an owner that is no issue.
         let problems = run(
-            vec![(&a, failed())],
-            &[("A", "#1"), ("A", "#1"), ("Z", "#1")],
-            &[("A", "soon")],
+            vec![(&a, failed("x"))],
+            &[("A", "#1", "x"), ("A", "#1", "x"), ("Z", "#1", "x")],
+            &[("A", "soon", "x")],
         );
         for expected in [
             "list A twice",
@@ -1587,9 +1663,9 @@ mod known_outcomes_gate {
     #[test]
     fn the_recorded_lists_name_open_issue_numbers_and_no_case_twice() {
         let all = KNOWN_FAILURES.iter().chain(KNOWN_NOT_JUDGED).collect::<Vec<_>>();
-        let ids = all.iter().map(|(id, _)| id).collect::<BTreeSet<_>>();
+        let ids = all.iter().map(|(id, ..)| id).collect::<BTreeSet<_>>();
         assert_eq!(ids.len(), all.len());
-        for (id, issue) in all {
+        for (id, issue, _) in all {
             assert!(id.starts_with("MEDUI-CASE-"), "{id}");
             assert!(["#238", "#239", "#240", "#247"].contains(issue), "{id}: {issue}");
         }

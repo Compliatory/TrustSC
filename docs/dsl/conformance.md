@@ -53,8 +53,11 @@ or removed, so a consumer cannot be added without its cases being decided.
 ### Known outcomes at the 0.4.0 candidate
 
 `KNOWN_FAILURES` and `KNOWN_NOT_JUDGED` in `crates/trustsc-ui-dsl-authoring/tests/shared_conformance.rs`
-are the one reviewed list. Each line names an open issue. The run fails for a case that fails and is
-not listed, and for a listed case that passes, so the list can only shrink. No expectation is skipped
+are the one reviewed list. Each line names an open issue and records what this implementation
+reports for the case (`accepted`, or its diagnostics as `CODE@line:column`). The run fails for a case
+that fails and is not listed, for a listed case that passes, and for a listed case that reports
+something other than what was reviewed (a different code or position, a missing source, a crash), so
+the list can only shrink and a known failure cannot get worse unnoticed. No expectation is skipped
 or weakened: the 32 failures the issues count are the 25 below plus 7 of the 11 not-judged cases (the
 other 4 are acceptances).
 
