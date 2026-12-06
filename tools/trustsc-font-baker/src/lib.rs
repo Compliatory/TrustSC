@@ -842,9 +842,6 @@ fn parse_wrap(recipe: &BakeRecipe) -> TrustScResult<Wrap> {
                 "maxWidth for {key:?} is {max_width}, which is not in 1..=32767"
             )));
         }
-        if strings().any(|entry| entry.value.starts_with(' ')) {
-            return Err(malformed(format!("the value of {key:?} begins with a space")));
-        }
         // A numeric display draws its digits after the affix's cursor, on one baseline.
         let affixes: BTreeSet<_> = recipe
             .numeric_templates
@@ -925,10 +922,6 @@ fn build_runs(
                     line_width(&shapes[range.clone()], &kern_to_next[range])
                 })
                 .map_err(|error| match error {
-                    BreakError::LeadingSpace => ValidationError::with_code(
-                        WRAP_MALFORMED,
-                        format!("{} begins with a space", approved_string.id),
-                    ),
                     BreakError::WordTooWide { start, width } => ValidationError::with_code(
                         WRAP_WORD_TOO_WIDE,
                         format!(
@@ -1673,11 +1666,18 @@ mod tests {
             ("wrong type", "AB", table("\"20\"", key, "[30]")),
             ("missing field", "AB", "lineAdvance = 20".to_string()),
             ("misspelt field", "AB", format!("{}\nmaxWidth = 3", table("20", key, "[30]"))),
-            ("leading space", " AB", table("20", key, "[30]")),
         ] {
             let error = wrapped(value, &wrap).expect_err(what);
             assert_eq!(error.code(), Some(WRAP_MALFORMED), "{what}: {error}");
         }
+    }
+
+    #[test]
+    fn a_wrapped_value_keeps_its_leading_space() {
+        // MEDUI-DEC-012: spaces that start the text are part of the first piece.
+        let plain = wrapped("AB", AB).expect("plain");
+        let indented = wrapped(" AB", AB).expect("indented");
+        assert_eq!(indented.len(), plain.len() + 1);
     }
 
     #[test]

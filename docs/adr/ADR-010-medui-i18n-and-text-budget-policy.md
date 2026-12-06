@@ -76,15 +76,20 @@ keys = ["STR-NOTICE"] # approved string ids; a key covers every locale of that i
 maxWidths = [440]     # one line width in pixels per key, 1..=32767
 ```
 
-- **Break rule** (`trustsc_text_authoring::break_lines`, ported from MduX `breakLines`): a break is
-  allowed after a run of U+0020, and after `-` when it does not start its word and the next scalar
-  is an ASCII alphanumeric or at least U+00C0 other than U+00D7 and U+00F7. Lines are filled
-  greedily and their trailing spaces are not drawn. A line is as wide as the pen advance or the
+- **Break rule** (`trustsc_text_authoring::break_lines`, the rule of MEDUI-DEC-012, pinned by the
+  `conformance/text/` vectors): a break is allowed after a run of U+0020 that follows another
+  scalar (spaces that start the text belong to the first piece), and after `-` when the scalars
+  before and after it are both word scalars: an ASCII alphanumeric, or at least U+00C0 other than
+  U+00D7 and U+00F7. Lines are filled
+  greedily and their trailing spaces are not drawn; leading spaces are kept unless they also end
+  the line, so a text of spaces only is one empty line. (MduX `breakLines` still refuses leading
+  spaces and breaks after a hyphen that is not the first scalar of its piece, whatever precedes it; MedUI
+  wins, ADR-032.) A line is as wide as the pen advance or the
   right edge of the ink, whichever is larger, less any ink left of the origin. MduX takes the
   larger of the advance and the ink span; the two differ only when a glyph overhangs, where this
   form is what the compiler's budget measures.
-- **Refusals**: `WrapMalformed` (bad table, unknown or repeated key, out-of-range value, leading
-  space, or a key used as a numeric template affix), `WrapWordTooWide` (a word is never split,
+- **Refusals**: `WrapMalformed` (bad table, unknown or repeated key, out-of-range value,
+  or a key used as a numeric template affix), `WrapWordTooWide` (a word is never split,
   truncated or ellipsised), `WrapRunTooTall` (a line offset outside the record's `i32`).
 - **Package**: the format and the runtime are unchanged. Line `k` glyphs carry `k * lineAdvance`
   in `y`, and `x` restarts at the origin. The record has no line break, so the `advance_x` of the

@@ -9,6 +9,12 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The line-break rule follows MEDUI-DEC-012 (#246): spaces that start a text are kept in its first
+  piece instead of being refused (`BreakError::LeadingSpace` and the `WrapMalformed` refusal of a
+  value beginning with a space are gone), a text of spaces only is one empty line, and a break
+  after `-` needs a word scalar on both sides (`a\t-bc` no longer breaks). All 26
+  `conformance/text/` vectors run in CI (`trustsc-text-authoring`, `shared_text_vectors`). No
+  committed package, screen or evidence changes.
 - The shared-conformance test now runs `expected.compiled` (MEDUI-DEC-009, #243) for every valid
   case that carries it: the resolved `surface` and the node set (id, kind, rectangle) are compared
   exactly, the paint order only between nodes that overlap, and the goldens as a set keyed by node
