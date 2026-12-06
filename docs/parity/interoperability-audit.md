@@ -234,6 +234,15 @@ values) the two are checked against each other; elsewhere the classification is 
 statement. It records messages and package digests of both sides, so a rewording is also a change.
 Rendering, input and evidence differences (#224, #225, #226) have no probe.
 
+**The tool version is not compared.** A release of either project changes the version a tool
+writes into its `report.json` (MduX `"toolVersion"`, TrustSC `toolchain_id = "<tool>-<version>"`,
+which also sits in the screen and image recipes) and nothing else. `run.py` records the digest of a
+`report.json` with that version replaced by `<tool-version>`, and with the digest of a recipe that
+names the version replaced by the digest of the same recipe without it. The tool name and every other
+byte still count, and only `report.json` files are treated so; a version in any other file is still a
+difference. The recipes `run.py` writes for TrustSC take their toolchain id from the tool crate's
+version. A pin bump that only changes a version number therefore leaves the job green (#250).
+
 **After a change that closes, adds or alters a divergence**, run the script with `--update` in the
 same pull request. A result that did not change keeps its `issues`; a new or changed one that is not
 visibly an agreement gets `null`, which fails until someone writes the issue numbers or `[]`.

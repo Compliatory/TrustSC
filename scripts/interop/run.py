@@ -34,6 +34,14 @@ import record  # noqa: E402
 import reference  # noqa: E402
 
 TRUSTSC = HERE.parent.parent
+
+
+def trustsc_toolchain_id(tool):
+    """What the tool names itself in a recipe (the version of its crate); it refuses another id."""
+    version = tomllib.loads((TRUSTSC / "tools" / tool / "Cargo.toml").read_text())["package"]["version"]
+    return f"{tool}-{version}"
+
+
 MDUX_TOOLS = ["mdux-medui-check", "mdux-meduic", "mdux-textbake", "mdux-imagebake", "mdux-mlbake",
               "mdux-shaderbake", "mdux-scenariobake", "mdux-screenemit"]
 TRUSTSC_TOOLS = ["trustsc-medui-check", "trustsc-screen-baker", "trustsc-font-baker",
@@ -95,7 +103,10 @@ class Run:
         result = {"exit": code, "says": self.first_line(out, err)}
         if code == 0 and writes:
             files = [f for w in writes for f in (sorted(w.rglob("*")) if w.is_dir() else [w])]
-            result["outputs"] = {f.name: _sha256(f) for f in files if f.is_file()}
+            recipes = [r for r in (Path(a) if isinstance(a, (str, Path)) else None for a in argv)
+                       if r is not None and r.suffix == ".toml"]
+            recipes = [r if r.is_absolute() else Path(cwd) / r for r in recipes]
+            result["outputs"] = {f.name: _output_digest(f, recipes) for f in files if f.is_file()}
             if not result["outputs"]:
                 raise ProbeError(f"`{self.clean(' '.join(map(str, argv)))}` succeeded but wrote nothing")
         return result
@@ -336,7 +347,7 @@ class Run:
             'license = "CC0-1.0"\n[asset]\nsource_file = "brand-mark.qoi"\nsource_format = "qoi"\n'
             f'source_sha256 = "{_sha256(qoi)}"\nwidth = {width}\nheight = {height}\n'
             'intended_usage = "interop"\n[provenance]\norigin = "MduX"\ngenerator = "MduX"\n')
-        put(d, "trustsc.toml", 'toolchain_id = "trustsc-image-baker-0.8.0"\n'
+        put(d, "trustsc.toml", f'toolchain_id = "{trustsc_toolchain_id("trustsc-image-baker")}"\n'
             'image_id = "BRAND-MARK"\nmanifest = "image-manifest.toml"\n')
         results["QOI in trustsc-image-baker"] = self.outcome(
             [self.ttool("trustsc-image-baker"), "bake", d / "trustsc.toml", d / "package.json",
@@ -412,7 +423,7 @@ class Run:
             out = self.scratch(f"e/mdux-{name}")
             wrapper = out / "recipe.toml"
             wrapper.write_text(
-                f'toolchain_id = "trustsc-screen-baker-0.8.0"\nscreen_id = "{screen_id}"\n'
+                f'toolchain_id = "{trustsc_toolchain_id("trustsc-screen-baker")}"\nscreen_id = "{screen_id}"\n'
                 f'source = "{recipe["package"]["source"]}"\n'
                 f'surface_width = {recipe["package"]["surfaceWidth"]}\n'
                 f'surface_height = {recipe["package"]["surfaceHeight"]}\n')
@@ -497,6 +508,38 @@ class Run:
 
 def _sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# What a tool writes into its report about itself: MduX's `"toolVersion": "0.9.0"`, TrustSC's
+# `toolchain_id = "trustsc-font-baker-0.8.0"` (also required in a screen or image recipe). A release
+# changes these and nothing else, so they must not count as a difference between two commits.
+# The tool name, and every other byte, still do.
+TOOL_VERSION = "<tool-version>"
+_TOOL_VERSIONS = (
+    (re.compile(rb'("toolVersion"\s*:\s*")[^"]*(")'), rb"\1" + TOOL_VERSION.encode() + rb"\2"),
+    (re.compile(rb'(toolchain_id"?\s*[:=]\s*"trustsc-[\w-]+?)-\d+\.\d+\.\d+[-+.\w]*(")'),
+     rb"\1-" + TOOL_VERSION.encode() + rb"\2"),  # a pre-release or build suffix is part of it
+)
+
+
+def without_tool_version(data):
+    for pattern, replacement in _TOOL_VERSIONS:
+        data = pattern.sub(replacement, data)
+    return data
+
+
+def _output_digest(path, recipes=()):
+    """The digest of what the tool wrote; a report is compared without the tool version, and
+    without the effect of that version on the digest of a recipe that names it."""
+    data = path.read_bytes()
+    if path.name == "report.json":
+        data = without_tool_version(data)
+        for recipe in recipes:
+            if recipe.is_file():
+                raw = recipe.read_bytes()
+                data = data.replace(hashlib.sha256(raw).hexdigest().encode(),
+                                    hashlib.sha256(without_tool_version(raw)).hexdigest().encode())
+    return hashlib.sha256(data).hexdigest()
 
 
 def build_tools(mdux, build):
