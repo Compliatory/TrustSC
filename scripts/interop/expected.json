@@ -1133,6 +1133,763 @@
    }
   }
  },
+ "evidence": {
+  "envelope rows": {
+   "issues": [
+    226
+   ],
+   "result": {
+    "mdux": {
+     "count": 32,
+     "equals expected/mdux-rows.json": true,
+     "rows": [
+      [
+       "en-US",
+       "acknowledge",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "en-US",
+       "critical-action",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "en-US",
+       "critical-action",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "en-US",
+       "critical-action",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "en-US",
+       "index-value",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "en-US",
+       "index-value",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "en-US",
+       "patient-caption",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "en-US",
+       "screen-title",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "acknowledge",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "critical-action",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "critical-action",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "critical-action",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "index-value",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "index-value",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "patient-caption",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "fr-FR",
+       "screen-title",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "acknowledge",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "critical-action",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "critical-action",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "critical-action",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "index-value",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "index-value",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "patient-caption",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "ru-RU",
+       "screen-title",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "acknowledge",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "critical-action",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "critical-action",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "critical-action",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "index-value",
+       "extent-equality",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "index-value",
+       "tint-composition",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "patient-caption",
+       "ink-containment",
+       "pass"
+      ],
+      [
+       "vi-VN",
+       "screen-title",
+       "ink-containment",
+       "pass"
+      ]
+     ]
+    },
+    "trustsc": {
+     "count": 0,
+     "rows": [],
+     "says": "not written: no obligation of this screen maps to a shared rule"
+    }
+   }
+  },
+  "findings by outcome": {
+   "issues": [
+    226
+   ],
+   "result": {
+    "mdux": {
+     "Held": 48,
+     "obligations": 48
+    },
+    "trustsc": {
+     "backend_scoped": 8,
+     "held": 112,
+     "obligations": 124,
+     "unmeasured": 4
+    }
+   }
+  },
+  "obligation table": {
+   "issues": [
+    226
+   ],
+   "result": {
+    "mdux": [
+     [
+      "acknowledge",
+      "InkContainment",
+      "mdux.local/ink-containment",
+      "-",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "acknowledge",
+      "LocalizedTextPresence",
+      "mdux.local/ink-coverage",
+      "-",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "Bounds",
+      "mdux.local/extent-equality",
+      "extent-equality",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "ColorHash",
+      "mdux.local/tint-composition",
+      "tint-composition",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "InkContainment",
+      "mdux.local/ink-containment",
+      "-",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "LocalizedTextPresence",
+      "mdux.local/ink-coverage",
+      "-",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "index-value",
+      "Bounds",
+      "mdux.local/extent-equality",
+      "extent-equality",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "index-value",
+      "ColorHash",
+      "mdux.local/tint-composition",
+      "tint-composition",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "patient-caption",
+      "InkContainment",
+      "mdux.local/ink-containment",
+      "-",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "patient-caption",
+      "LocalizedTextPresence",
+      "mdux.local/ink-coverage",
+      "-",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "screen-title",
+      "InkContainment",
+      "mdux.local/ink-containment",
+      "-",
+      {
+       "Held": 4
+      }
+     ],
+     [
+      "screen-title",
+      "LocalizedTextPresence",
+      "mdux.local/ink-coverage",
+      "-",
+      {
+       "Held": 4
+      }
+     ]
+    ],
+    "trustsc": [
+     [
+      "acknowledge",
+      "chrome_color",
+      "trustsc.local/chrome-colour",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "acknowledge",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "acknowledge",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "acknowledge",
+      "text_presence",
+      "trustsc.local/glyph-area-coverage",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "brand-mark",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "chrome_color",
+      "trustsc.local/chrome-colour",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "color_hash",
+      "trustsc.local/raw-image-digest",
+      "-",
+      {
+       "backend_scoped": 4
+      }
+     ],
+     [
+      "critical-action",
+      "extent_equality",
+      "trustsc.local/extent-equality",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "golden_bounds",
+      "trustsc.local/ink-in-bounds",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "critical-action",
+      "text_presence",
+      "trustsc.local/glyph-area-coverage",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "index-value",
+      "color_hash",
+      "trustsc.local/raw-image-digest",
+      "-",
+      {
+       "backend_scoped": 4
+      }
+     ],
+     [
+      "index-value",
+      "golden_bounds",
+      "trustsc.local/ink-in-bounds",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "index-value",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "index-value",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "monitor-status",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "monitor-status",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "patient-bar-background",
+      "chrome_color",
+      "trustsc.local/chrome-colour",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "patient-caption",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "patient-caption",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "patient-caption",
+      "text_presence",
+      "trustsc.local/glyph-area-coverage",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "patient-id",
+      "chrome_color",
+      "trustsc.local/chrome-colour",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "patient-id",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "patient-id",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "unmeasured": 4
+      }
+     ],
+     [
+      "screen-title",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "screen-title",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "screen-title",
+      "text_presence",
+      "trustsc.local/glyph-area-coverage",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "topbar-background",
+      "chrome_color",
+      "trustsc.local/chrome-colour",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "wall-clock",
+      "ink_containment",
+      "trustsc.local/ink-containment",
+      "-",
+      {
+       "held": 4
+      }
+     ],
+     [
+      "wall-clock",
+      "text_contrast",
+      "trustsc.local/text-contrast",
+      "-",
+      {
+       "held": 4
+      }
+     ]
+    ]
+   }
+  },
+  "obligations mapped to a shared rule": {
+   "issues": [
+    226
+   ],
+   "result": {
+    "mdux": [
+     "critical-action Bounds",
+     "critical-action ColorHash",
+     "index-value Bounds",
+     "index-value ColorHash"
+    ],
+    "trustsc": []
+   }
+  },
+  "observation profiles used": {
+   "issues": [
+    226
+   ],
+   "result": {
+    "mdux": [
+     "mdux.local/extent-equality",
+     "mdux.local/ink-containment",
+     "mdux.local/ink-coverage",
+     "mdux.local/tint-composition"
+    ],
+    "trustsc": [
+     "trustsc.local/chrome-colour",
+     "trustsc.local/extent-equality",
+     "trustsc.local/glyph-area-coverage",
+     "trustsc.local/ink-containment",
+     "trustsc.local/ink-in-bounds",
+     "trustsc.local/raw-image-digest",
+     "trustsc.local/text-contrast"
+    ]
+   }
+  }
+ },
+ "input": {
+  "keyboard operation of buttons": {
+   "issues": [
+    225,
+    249
+   ],
+   "note": "Observed at the pin by looking for MduX's KeyboardOperator, which only MduX develop (2d6cfb4, MduX#433) has: the probe changes when the pin moves, and #249 then adds the replay probe. TrustSC's focus order is its own traversal (#213).",
+   "result": {
+    "mdux": {
+     "KeyboardOperator in include/mdux/medui/Screen.cppm": false
+    },
+    "trustsc": {
+     "focus order": [
+      "patient-id",
+      "acknowledge",
+      "critical-action"
+     ]
+    }
+   }
+  },
+  "pointer press at the pixel mdux resolves for acknowledge": {
+   "issues": [],
+   "note": "MduX's own hit test is not observed (it has no command line): only the pixel its scenario compiler resolves, given to TrustSC's press resolution.",
+   "result": {
+    "mdux": [
+     128,
+     268
+    ],
+    "trustsc": "button acknowledge"
+   }
+  },
+  "pointer press at the pixel mdux resolves for critical-action": {
+   "issues": [],
+   "result": {
+    "mdux": [
+     128,
+     332
+    ],
+    "trustsc": "critical critical-action"
+   }
+  },
+  "pointer press at the pixel mdux resolves for patient-id": {
+   "issues": [],
+   "result": {
+    "mdux": [
+     368,
+     200
+    ],
+    "trustsc": "text-input patient-id"
+   }
+  },
+  "scenario input directives": {
+   "issues": [
+    219,
+    265
+   ],
+   "note": "MduX bakes pointer, key (its KeyCode spellings), text and focus directives; TrustSC's schema has results of input resolution only (#265).",
+   "result": {
+    "mdux": {
+     "focus enter patient-id": "baked",
+     "focus leave patient-id": "baked",
+     "key Cancel": "baked",
+     "key Commit": "baked",
+     "key FocusNext": "baked",
+     "key FocusPrev": "baked",
+     "key Tab": "directive.scenario:5: error: [SCN001] 'Tab' is not a KeyCode (see ADR-018: Commit, Cancel, CaretLeft, …)",
+     "pointer cancel acknowledge": "directive.scenario:5: error: [SCN007] `pointer cancel` takes no node",
+     "pointer down acknowledge": "baked",
+     "pointer move acknowledge": "baked",
+     "pointer up acknowledge": "baked",
+     "text A": "baked"
+    },
+    "trustsc": {
+     "event kinds": [
+      "ButtonPressed",
+      "CharTyped",
+      "Backspace",
+      "Delete",
+      "CaretMoved",
+      "TextCommitted",
+      "FocusChanged"
+     ],
+     "steps": [
+      "advance",
+      "capture",
+      "event",
+      "expect_number",
+      "expect_status",
+      "expect_text"
+     ]
+    }
+   }
+  }
+ },
  "layout": {
   "container_layout": {
    "issues": [],
@@ -5689,6 +6446,75 @@
      "mdux": 11,
      "trustsc": 11
     }
+   }
+  }
+ },
+ "rendered": {
+  "dominant colour of acknowledge": {
+   "issues": [
+    224
+   ],
+   "note": "MduX draws the face at reduced coverage over the surface (#224).",
+   "result": {
+    "mdux": "#0a1c37",
+    "trustsc": "#2466cc"
+   }
+  },
+  "dominant colour of critical-action": {
+   "issues": [
+    224
+   ],
+   "note": "MduX draws the face at reduced coverage over the surface (#224).",
+   "result": {
+    "mdux": "#370d0c",
+    "trustsc": "#ff6b61"
+   }
+  },
+  "dominant colour of patient-bar-background": {
+   "issues": [
+    223
+   ],
+   "result": {
+    "mdux": "#d1d6db",
+    "trustsc": "#0f1729"
+   }
+  },
+  "dominant colour of topbar-background": {
+   "issues": [
+    223
+   ],
+   "result": {
+    "mdux": "#d1d6db",
+    "trustsc": "#0f1729"
+   }
+  },
+  "frame size": {
+   "issues": [],
+   "result": {
+    "mdux": [
+     960,
+     540
+    ],
+    "trustsc": [
+     960,
+     540
+    ]
+   }
+  },
+  "logo pixels equal the source image": {
+   "issues": [],
+   "result": {
+    "mdux": true,
+    "trustsc": true
+   }
+  },
+  "surface margin colour": {
+   "issues": [
+    264
+   ],
+   "result": {
+    "mdux": "#000000",
+    "trustsc": "#1f2e59"
    }
   }
  }

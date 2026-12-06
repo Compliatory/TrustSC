@@ -48,6 +48,14 @@ fixes none, and it is not a conformance claim.
 > Not rerun: the manual `scripts/interop/reference.py` (the `reference` probes of the job equal the
 > record).
 
+> **Input, rendering and evidence are probed, 2026-12-06** ([#253](https://github.com/Compliatory/TrustSC/issues/253)).
+> The 335 probes became 352 with `run.py --render`: seven `rendered`, five `evidence` and five
+> `input` probes, each classified in the record. What they observe, and what they leave out, is
+> under ["Rendering, evidence and input in the record"](#rendering-evidence-and-input-in-the-record).
+> Nothing in the matrix changed: #224, #225 and #226 now have a probe that shows them, and one new
+> cause each for the clear colour ([#264](https://github.com/Compliatory/TrustSC/issues/264)) and for
+> scenarios that cannot carry input ([#265](https://github.com/Compliatory/TrustSC/issues/265)).
+
 **Answer: the two projects share the language contract and the nested layout arithmetic that was
 tried, and almost nothing else.** No bake recipe, compiled package, scenario or theme render is
 interchangeable.
@@ -197,18 +205,50 @@ byte-order mark.
 The theme values are extracted from the two source tables by the script. TrustSC changed them in
 `6a07407` (#62).
 
-### Rendering and evidence (by hand, lavapipe, not in the record)
+### Rendering, evidence and input in the record
 
-`mdux-verify-ui --screen=generated/screen/endoscope-monitor --locales=all` passed 44 obligations and
-wrote an envelope of 32 rows that validates against the MedUI `evidence.schema.json`.
-`endoscope_monitor --verify-ui` passed and wrote no envelope. The two screens are equivalents, not
-the same source ([evidence-comparison.md](evidence-comparison.md)).
+[`run.py --render`](../../scripts/interop/run.py) (the job passes it; lavapipe) bakes the common
+[reference screen](reference-screen/README.md) with the MduX tools, renders it with `mdux-verify-ui`
+and with TrustSC's `reference_screen --verify-ui`, and compares what does not depend on a glyph
+rasteriser or a driver's edges. The `input` section needs no device.
 
-In the en-US frames, MduX draws button faces pale with the label in the face tint at the top-left
-(FREEZE 1.46:1, HALT 2.31:1, measured from the dominant pixel and the most distant one); TrustSC
-draws opaque faces with centred paired labels. An unbound `SignalTrace` is a filled green field in
-MduX and a line in TrustSC; the harness states differ too, so this is an observation, not a
-classified difference.
+| Section / probe | Observes | Result at the pins | Issue |
+|---|---|---|---|
+| `rendered / frame size` | the two frames | 960 x 540 on both | agree |
+| `rendered / logo pixels equal the source image` | the 144 x 48 logo region against its PPM | equal on both | agree |
+| `rendered / dominant colour of topbar-background`, `patient-bar-background` | the colour of most pixels of the two backed rows | MduX `#d1d6db`, TrustSC `#0f1729` | [#223](https://github.com/Compliatory/TrustSC/issues/223) |
+| `rendered / dominant colour of acknowledge`, `critical-action` | the face of each button | MduX a dark tint (`#0a1c37`, `#370d0c`), TrustSC an opaque face (`#2466cc`, `#ff6b61`) | [#224](https://github.com/Compliatory/TrustSC/issues/224) |
+| `rendered / surface margin colour` | the pixel outside every node | MduX black, TrustSC `#1f2e59` | [#264](https://github.com/Compliatory/TrustSC/issues/264) |
+| `evidence / envelope rows` | what each tool writes with `--medui-evidence-out` | MduX 32 rows (all `pass`, equal to `expected/mdux-rows.json`); TrustSC none, "no obligation of this screen maps to a shared rule" | [#226](https://github.com/Compliatory/TrustSC/issues/226) |
+| `evidence / obligations mapped to a shared rule`, `observation profiles used`, `findings by outcome`, `obligation table` | the obligations behind the envelope | MduX 48 obligations, `mdux.local/*` profiles, four `(node, check)` pairs map to R01 and R03; TrustSC 124, `trustsc.local/*`, none maps | [#226](https://github.com/Compliatory/TrustSC/issues/226) |
+| `input / pointer press at the pixel mdux resolves for <node>` | the pixel `mdux-scenariobake` resolves a `pointer` directive to (the node's centre), given to TrustSC's `resolve_press` through `reference_screen --input-probe` | TrustSC resolves each of `acknowledge`, `critical-action`, `patient-id` to that control | agree |
+| `input / scenario input directives` | which `pointer`, `key`, `text` and `focus` directives `mdux-scenariobake` bakes, and the event kinds of TrustSC's scenario schema | MduX bakes them (`key Tab` is refused: Tab is not a `KeyCode`); TrustSC's kinds are results of input resolution, no pointer or key | [#219](https://github.com/Compliatory/TrustSC/issues/219), [#265](https://github.com/Compliatory/TrustSC/issues/265) |
+| `input / keyboard operation of buttons` | whether MduX's `Screen.cppm` has `KeyboardOperator`; TrustSC's focus order on the screen | MduX `v0.9.0` has none; TrustSC `patient-id, acknowledge, critical-action` | [#225](https://github.com/Compliatory/TrustSC/issues/225), [#249](https://github.com/Compliatory/TrustSC/issues/249) |
+
+**Why only these frame observables.** A frame holds three kinds of pixel. The flat fills and the
+logo's texels are exact on any driver. Glyph and edge pixels depend on the rasteriser and on the
+driver's coverage arithmetic: they stay out of the record, as does whatever a bound widget draws,
+because the two verification harnesses feed different values. In the same frame MduX paints the
+unbound `NumericDisplay` as one solid field and draws no clock or status text, the text input is
+invisible, and TrustSC draws the digit `0`, the time, `NOMINAL` and a grey field. That is a
+difference of harness state, an observation and not a classified difference (the audit said the same
+of an unbound `SignalTrace`). The per-obligation outcomes of the two tools, and a side-by-side of
+the frames, stay with [`reference.py`](../../scripts/interop/reference.py) (manual). The recorded
+colours are those of lavapipe; another driver rounds a blended face (`acknowledge`,
+`critical-action`) at most by a unit, which would show as a changed result to review, not as a
+silent pass.
+
+**The pointer probe is half a differential.** MduX has no command line that hit-tests: its
+`resolvePress()` is a library function used by its example loop. The probe therefore takes the one
+thing a tool does expose, the pixel MduX resolves for a node, and applies TrustSC's resolution to
+it. It shows that the pixels MduX names for the controls are pixels TrustSC resolves to the same
+controls; it does not observe MduX's own hit-testing, release-to-activate, or occlusion. The
+`TrustSC --input-probe` mode prints the control per point and the focus order, and does nothing
+else.
+
+**Shared scenario.** Neither scenario can run on the other side (#219), and TrustSC's cannot say
+"press here" at all (#265). A scenario both could replay does not exist, so the pointer and keyboard
+behaviour of the two replays is not compared; only the pixels above are.
 
 ## From reading only
 
@@ -216,6 +256,8 @@ Not executed against a running window:
 
 - MduX `resolvePress()` takes coordinates only and the monitor example uses Tab and Enter to focus
   the text field: no keyboard activation of buttons. TrustSC has it (#213, tested by its own suite).
+  The probe `input / keyboard operation of buttons` now shows the absence at the pin (see below for
+  what `develop` does and why it is not probed).
 - MduX's GLFW adapter drops every key repeat; TrustSC forwards repeats of keys other than Enter.
 - MduX refuses a delete at an edge; TrustSC accepts it as the shared I06 vectors require
   ([ADR-027](../adr/ADR-027-bounded-input-and-critical-action.md)).
@@ -228,9 +270,47 @@ Not executed against a running window:
   and breaks after a hyphen only between two word scalars. No probe feeds a wrapped text to both
   tools, so the differential cannot see it; the MduX side is the MduX defect that is fixed in MduX.
 
+### Keyboard operation: what only MduX `develop` shows
+
+MduX `develop` (`2d6cfb4`, MduX#433; the pin `3c9405b` is the `v0.9.0` tag and has none of this) adds
+`KeyboardOperator` and changes the example loop. Read from its source, ADR-018 amendment and
+changelog; **not executed**, and not probed, because MduX's keyboard behaviour is reachable only
+through its C++ library and example loop (`KeyboardOperator`, `FieldEditor::handleKey`, the GLFW
+adapter) or through `mdux-verify-scenario`, which replays one committed example app. No MduX tool
+takes keys and reports what they did, so the harness has nothing to run against `develop` that it
+could not equally run against the pin. The pin check (`own_medui_commit`, exact commit, clean
+checkout) is untouched.
+
+- Tab visits, in compiled node order, every `Button`, `CriticalButton` and `TextInput` of which a
+  pointer can reach at least one pixel; nothing is focused at start; Shift+Tab goes backwards (an
+  MduX addition).
+- An unmodified, non-repeat Enter down on a button arms it; the Enter up activates it if that press
+  armed it and it is still focused and eligible. Enter on a `TextInput` yields one `KeyboardCommit`.
+  Space activates nothing. A pointer release, focus change, cancellation, focus loss, removal,
+  ineligibility or a dropped batch withdraws the arm; the key never touches `PressLatch`.
+- A primary press focuses the `TextInput` it hits and clears focus anywhere else. Enter no longer
+  focuses the monitor's patient field.
+- `KeyEvent` gains `repeat` and `modified`; the GLFW adapter forwards repeats except of focus
+  traversal and Escape. This changes the "MduX drops every repeat" half of #225. The scenario format
+  records neither flag.
+- Navigation and deletion at an edge are consumed and change nothing, which is TrustSC's behaviour
+  and the I06 vectors' (the third half of #225 closes at `develop`).
+
+Where TrustSC differs from that description is #249's to decide (Shift+Tab, `repeat` and
+`modified`, focus on press); the replay probe belongs to that issue's pull request, once the MduX pin
+has a tag with this change. The weekly run with `--any-commit` against `develop` already shows the
+flip of `input / keyboard operation of buttons` (MduX has the operator), and records it as a
+changed result.
+
 ## Not covered
 
-- Runtime behaviour in a window: no pointer or key input was injected; touch.
+- Runtime behaviour in a window: no pointer or key input was injected into either project's window
+  or app loop, so MduX's hit testing, activation on release, occlusion and key handling are not
+  observed (only the pixel its scenario compiler resolves), nor is TrustSC's repeat policy or
+  edge deletion against MduX; touch. Keyboard operation at MduX `develop` is described above, not
+  run.
+- Rendered pixels that depend on a rasteriser or a driver: glyphs, edges, a bound widget's content,
+  the frames of locales other than en-US, and any GPU other than lavapipe.
 - Compiled geometry beyond one image-only screen and the corpus layout cases; text budgets across
   the two shapers; per-glyph metrics and atlas pixels.
 - Probes run through `mdux-meduic` are only the ten in the record; every other "MduX accepts" is
@@ -268,7 +348,9 @@ to fix points at the epic #227 and names its [draft](upstream-drafts.md) in `not
 itself shows agreement or divergence (verdicts, exit statuses, rectangles, table differences, theme
 values) the two are checked against each other; elsewhere the classification is a reviewed
 statement. It records messages and package digests of both sides, so a rewording is also a change.
-Rendering, input and evidence differences (#224, #225, #226) have no probe.
+Rendering, input and evidence differences are in the `rendered`, `input` and `evidence` sections
+(#224, #225, #226; see "Rendering, evidence and input in the record"), the first and last only
+with `--render`.
 
 **The tool version is not compared.** A release of either project changes the version a tool
 writes into its `report.json` (MduX `"toolVersion"`, TrustSC `toolchain_id = "<tool>-<version>"`,
@@ -306,4 +388,11 @@ record: the job bakes it with the MduX tools and compares rectangles, golden ref
 order. It found one divergence this audit missed, the compiled node order
 ([#231](https://github.com/Compliatory/TrustSC/issues/231)).
 
-Not covered by the job: rendered frames and evidence envelopes (lavapipe).
+**Rendering in the job.** The job installs `mesa-vulkan-drivers` (lavapipe), builds the two extra
+MduX tools (`mdux-verify-bake`, `mdux-verify-ui`) and TrustSC's `reference_screen`, and passes
+`--render`. A run without that flag (a machine with no Vulkan device) compares the other sections
+and prints which it skipped; `--update` refuses to run without it, so the record always holds the
+rendered sections.
+
+Not covered by the job: the text and edge pixels of a frame, other drivers, keys against MduX
+`develop`, and any hit test of MduX.

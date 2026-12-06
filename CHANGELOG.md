@@ -9,6 +9,18 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The interoperability comparison probes input, rendered frames and evidence envelopes (#253):
+  `scripts/interop/run.py --render` (the job passes it, on lavapipe; `--update` requires it) renders
+  the common reference screen with both projects and records the frame size, the colour of the two
+  backed rows, the two button faces and the surface, whether the logo's pixels are those of its
+  source, and what each side emits as evidence (MduX 32 envelope rows, TrustSC none). Without
+  `--render` the two new sections are skipped and said so. The `input` section bakes a pointer
+  scenario with `mdux-scenariobake` and gives the pixels it resolves to TrustSC's press resolution
+  (new run mode `reference_screen --input-probe=X,Y[;X,Y...]`, no window or device), records
+  which directives MduX's scenario format bakes and whether MduX has keyboard operation of buttons
+  (not at `v0.9.0`; `develop` has it, MduX#433). 17 probes are new (a total of 352 with `--render`),
+  each classified in `expected.json` (#219, #223, #224, #225, #226, #249 and the new #264, #265).
+  The audit's coverage statement is updated.
 - The text budget follows MEDUI-DEC-012 (#247): the shared-conformance test reads `lineMetrics` and
   `textMeasurements` and judges the six `LAYOUT-TEXT-BUDGET-*` cases (all pass; 97 pass, 25 known
   failures, 5 not judged). The compiler checks a keyed text node once against the worst number of

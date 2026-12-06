@@ -1,0 +1,5 @@
+# Bakes reference-presses.scenario against the baked reference screen (generated/screen/reference-screen).
+[package]
+id     = "reference-presses"
+source = "mdux/reference-presses.scenario"
+screen = "reference-screen"

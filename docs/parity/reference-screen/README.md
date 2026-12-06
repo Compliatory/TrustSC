@@ -24,7 +24,7 @@ the commits it was written at; update it before sending it upstream.
 | Path | Content |
 |---|---|
 | [`ReferenceScreen.medui`](ReferenceScreen.medui) | the screen, 960x540; constructs of the shared language contract only |
-| `mdux/` | MduX recipes: font, one text package per locale (the strings), image, screen with its numeric template and character set |
+| `mdux/` | MduX recipes: font, one text package per locale (the strings), image, screen with its numeric template and character set; `reference-presses.scenario` with its recipe, a pointer scenario the interoperability comparison bakes (TrustSC's scenario format cannot express it, [#265](https://github.com/Compliatory/TrustSC/issues/265)) |
 | [`trustsc-screen.toml`](trustsc-screen.toml) | TrustSC recipe; strings, fonts, template and character set are TrustSC's built-in ones |
 | `resources/` | font and image, with their manifests and licence files |
 | [`expected/layout.json`](expected/layout.json) | rectangles and golden references both compilers solve |
@@ -57,8 +57,10 @@ safety-critical `index-value` reading, a backed row (`patient-caption`, `patient
 - Strings, template and character set are limited to what TrustSC embeds
   ([#215](https://github.com/Compliatory/TrustSC/issues/215)). So `critical-action` is labelled
   "FAULT" and does nothing (`on_press: NoOp`).
-- No scenario: the two scenario formats are mutually unreadable
-  ([#219](https://github.com/Compliatory/TrustSC/issues/219)).
+- No shared scenario: the two scenario formats are mutually unreadable
+  ([#219](https://github.com/Compliatory/TrustSC/issues/219)) and TrustSC's cannot carry a pointer or
+  key event ([#265](https://github.com/Compliatory/TrustSC/issues/265)). `mdux/reference-presses.scenario`
+  is MduX's format only; the comparison uses the pixels it resolves.
 
 ## Reproducing
 
