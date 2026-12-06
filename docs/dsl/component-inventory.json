@@ -60,35 +60,35 @@
   "localEntries": [
     {
       "entry": "TRUSTSC-X001",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "none"
     },
     {
       "entry": "TRUSTSC-X002",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "none"
     },
     {
       "entry": "TRUSTSC-X003",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "MEDUI-DEC-015"
     },
     {
       "entry": "TRUSTSC-X004",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "MEDUI-DEC-015"
     },
     {
       "entry": "TRUSTSC-X005",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "none"
     },
     {
       "entry": "TRUSTSC-X006",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "none"
     },
     {
       "entry": "TRUSTSC-X007",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "none"
     },
     {
       "entry": "TRUSTSC-X008",
-      "proposal": "TrustSC-DRAFT-DIAG"
+      "proposal": "MEDUI-DEC-011"
     }
   ],
   "components": [

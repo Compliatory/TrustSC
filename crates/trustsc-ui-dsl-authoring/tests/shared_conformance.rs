@@ -1077,12 +1077,25 @@ fn compiler_tables_match_the_pinned_specification() {
     let manifest_path = repo_root().join("medui-conformance.toml");
     let manifest = Manifest::read(&manifest_path);
     let extensions = local_extensions(
+        &manifest,
         &fs::read_to_string(&manifest_path).expect("the manifest should read"),
+        &fs::read_to_string(repo_root().join("docs/dsl/conformance.md"))
+            .expect("docs/dsl/conformance.md should read"),
     );
     let Some(root) = conformance_root() else {
         return;
     };
     assert_checkout_matches(&root, &manifest.commit);
+    // MEDUI-DEC-010 item 5: the declared set is reported beside the result. It is no part of any
+    // claim; the undeclared ones are those with no MedUI proposal (docs/dsl/conformance.md).
+    println!(
+        "MedUI conformance: local extensions declared {:?}; set aside, no proposal to declare: {:?}",
+        manifest.local_extensions,
+        extensions
+            .iter()
+            .filter(|entry| !manifest.local_extensions.iter().any(|(declared, _)| declared == *entry))
+            .collect::<Vec<_>>()
+    );
     let read = |name: &str| {
         fs::read_to_string(root.join("spec").join(name))
             .unwrap_or_else(|error| panic!("spec/{name} should read: {error}"))
@@ -1278,27 +1291,30 @@ fn spec_code_entries(markdown: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Entries labelled `# local-extension: <Entry> <proposal-ref>` in the manifest (#114). A line that
-/// mentions a label but is not exactly one is an error.
-fn local_extensions(manifest: &str) -> BTreeSet<String> {
+/// The local extensions to set aside: the entries the manifest declares under `local_extensions`
+/// (MEDUI-DEC-010, #245), and those the table of `docs/dsl/conformance.md` lists with the proposal
+/// `none`, which no MedUI record proposes and the manifest therefore cannot name. `trustsc-docs-lint`
+/// keeps the table, the inventory and the manifest in agreement; this test checks the entries
+/// against the pinned dictionary. A leftover `# local-extension:` comment, which no tool reads any
+/// more, is an error.
+fn local_extensions(manifest: &Manifest, text: &str, conformance: &str) -> BTreeSet<String> {
+    assert!(
+        !text.contains("local-extension:"),
+        "a `# local-extension:` comment label is no declaration; use `local_extensions`"
+    );
+    let section = conformance
+        .split_once("## Local dictionary extensions")
+        .expect("docs/dsl/conformance.md has a local dictionary extensions section")
+        .1;
+    let undeclared = table_rows(section, &["Entry", "Proposal", "Upstream state", "Introduced by"])
+        .into_iter()
+        .filter(|row| row[1] == "none")
+        .map(|row| single_code_span(&row[0]));
     manifest
-        .lines()
-        .filter(|line| {
-            let comment = line.trim_start().trim_start_matches('#').trim_start();
-            line.contains("local-extension:")
-                || (line.trim_start().starts_with('#') && comment.starts_with("local-extension"))
-        })
-        .map(|line| {
-            let label = line
-                .strip_prefix("# local-extension: ")
-                .map(|rest| rest.split(' ').collect::<Vec<_>>());
-            match label.as_deref() {
-                Some([entry, proposal]) if !entry.is_empty() && !proposal.is_empty() => {
-                    (*entry).to_string()
-                }
-                _ => panic!("malformed local-extension label: {line:?}"),
-            }
-        })
+        .local_extensions
+        .iter()
+        .map(|(entry, _)| entry.clone())
+        .chain(undeclared)
         .collect()
 }
 
@@ -1395,9 +1411,7 @@ mod table_gate {
             "t",
             &ours,
             &spec_component_entries(TABLE),
-            &local_extensions(
-                "# local-extension: Grid MedUI#32\n# local-extension: Label.tooltip MedUI#32",
-            ),
+            &entries(&["Grid", "Label.tooltip"]),
         );
     }
 
@@ -1446,9 +1460,19 @@ mod table_gate {
     }
 
     #[test]
-    #[should_panic(expected = "malformed local-extension label")]
-    fn a_malformed_label_fails() {
-        local_extensions("# local-extension: Grid");
+    fn a_none_row_is_set_aside_and_a_declared_entry_too() {
+        let manifest = Manifest::read(&repo_root().join("medui-conformance.toml"));
+        let table = "## Local dictionary extensions\n\n| Entry | Proposal | Upstream state | Introduced by |\n|---|---|---|---|\n| `TRUSTSC-X001` | none | x | #1 |\n| `TRUSTSC-X003` | MEDUI-DEC-015 | x | #1 |\n";
+        let set = local_extensions(&manifest, "", table);
+        assert!(set.contains("TRUSTSC-X001") && set.contains("TRUSTSC-X003"));
+        assert!(set.contains("TRUSTSC-X008"), "declared in the manifest");
+    }
+
+    #[test]
+    #[should_panic(expected = "is no declaration")]
+    fn a_comment_label_is_no_declaration() {
+        let manifest = Manifest::read(&repo_root().join("medui-conformance.toml"));
+        local_extensions(&manifest, "# local-extension: Grid MedUI#32", "");
     }
 }
 

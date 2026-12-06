@@ -1103,6 +1103,20 @@
      "safety"
     ],
     "commit": "0872dfa7e493b474b02005b7d25ec810252dec33",
+    "local_extensions": [
+     {
+      "entry": "TRUSTSC-X003",
+      "proposal": "MEDUI-DEC-015"
+     },
+     {
+      "entry": "TRUSTSC-X004",
+      "proposal": "MEDUI-DEC-015"
+     },
+     {
+      "entry": "TRUSTSC-X008",
+      "proposal": "MEDUI-DEC-011"
+     }
+    ],
     "positions": "full",
     "profiles": [
      {

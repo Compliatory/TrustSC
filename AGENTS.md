@@ -201,8 +201,11 @@ register.
   governed/adapter/tools line or alters a compile-time-only contract, and write a new ADR when a
   change moves such a boundary.
 - Anything accepted or emitted that the pinned MedUI release does not define (component, field,
-  named value, `TRUSTSC-X###` diagnostic) is labelled as a
-  [local extension](docs/adr/ADR-025-component-admission-criteria.md#local-extensions), or CI fails.
+  named value, `TRUSTSC-X###` diagnostic) is declared as a
+  [local extension](docs/adr/ADR-025-component-admission-criteria.md#local-extensions) in the
+  `local_extensions` key of `medui-conformance.toml`, with a valid MedUI proposal reference, and
+  listed in the table of `docs/dsl/conformance.md` and in the component inventory, or CI fails. An
+  entry no MedUI record proposes is listed with the proposal `none` and kept out of the key.
 - Naming: `UpperCamelCase` types, `snake_case` functions/variables/modules, crate names prefixed
   `trustsc-`.
 

@@ -18,19 +18,14 @@ positions = "full"
 # `trustsc_ui_verify::evidence::aggregate_evidence`. The `--verify-ui` envelope is no part of the
 # claim; since #188 no committed screen yields one (docs/verification/ui-verification.md).
 profiles = [{ id = "MEDUI-PROFILE-RENDERED", version = 1 }, { id = "MEDUI-PROFILE-EVIDENCE", version = 1 }]
-# Local dictionary extensions (ADR-025): what TrustSC accepts or emits and the release pinned above
-# does not define. One comment line per entry: the label keyword and a colon, the entry, then its
-# proposal reference, separated by single spaces. A comment for now: MEDUI-DEC-010 (0.4.0) defines
-# the `local_extensions` key that replaces these lines, and two of the proposal values below are not
-# valid references yet; moving to it is Compliatory/TrustSC#245. `Column`, `Grid` and `Overlay` are
-# no longer labelled: MEDUI-DEC-011 defines them in the pinned release. An entry is `Component`,
-# `Component.field`, `Component.field=Member` or `TRUSTSC-X###`, is no part of any claim above, and
-# must also appear in docs/dsl/conformance.md and docs/dsl/component-inventory.json.
-# local-extension: TRUSTSC-X001 TrustSC-DRAFT-DIAG
-# local-extension: TRUSTSC-X002 TrustSC-DRAFT-DIAG
-# local-extension: TRUSTSC-X003 TrustSC-DRAFT-DIAG
-# local-extension: TRUSTSC-X004 TrustSC-DRAFT-DIAG
-# local-extension: TRUSTSC-X005 TrustSC-DRAFT-DIAG
-# local-extension: TRUSTSC-X006 TrustSC-DRAFT-DIAG
-# local-extension: TRUSTSC-X007 TrustSC-DRAFT-DIAG
-# local-extension: TRUSTSC-X008 TrustSC-DRAFT-DIAG
+# Local dictionary extensions (ADR-025, MEDUI-DEC-010): what TrustSC emits and the release pinned
+# above does not define under that name, with the MedUI record that proposes it: a
+# `MEDUI-DEC-NNN` decision of the pin or an issue or pull request URL of Compliatory/MedUI. They
+# are no part of any claim above. Each is also listed in docs/dsl/conformance.md and
+# docs/dsl/component-inventory.json, and `trustsc-docs-lint check` fails when the three disagree.
+# The pin already defines the condition of these three under a registered code (E055, E036 and
+# E072), so each stays declared only until #239 and #240 emit that code and delete the row.
+# Five codes (TRUSTSC-X001, X002, X005, X006 and X007) name conditions that no MedUI issue, pull
+# request or decision proposes, so they cannot be declared here without inventing a reference:
+# they are listed, as "not declared", in the two documents above until the proposal is filed.
+local_extensions = [{ entry = "TRUSTSC-X003", proposal = "MEDUI-DEC-015" }, { entry = "TRUSTSC-X004", proposal = "MEDUI-DEC-015" }, { entry = "TRUSTSC-X008", proposal = "MEDUI-DEC-011" }]

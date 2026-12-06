@@ -37,10 +37,17 @@ pub fn validate(value: &Json, schema: &Json) -> Vec<String> {
 }
 
 /// Validates a parsed `medui-conformance.toml` (see [`crate::parse_toml`]) against the
-/// consumer-manifest schema of the checkout at `root`; empty means valid.
+/// consumer-manifest schema of the checkout at `root`, then against the `local_extensions` rules
+/// of MEDUI-DEC-010 that need the checkout's dictionary; empty means valid.
 pub fn validate_consumer_manifest(root: &Path, manifest: &Json) -> Vec<String> {
     let schema = Json::read(&root.join("schemas").join("consumer-manifest.schema.json"));
-    validate(manifest, &schema)
+    let mut problems = validate(manifest, &schema);
+    // The MEDUI-DEC-010 rules a schema cannot state need the dictionary of the checkout, and only
+    // mean something for a document of the right shape.
+    if problems.is_empty() {
+        problems = crate::extensions::problems(root, manifest);
+    }
+    problems
 }
 
 fn resolve<'a>(root: &'a Json, reference: &str) -> Option<&'a Json> {
