@@ -322,6 +322,131 @@ run with `--any-commit` against `develop` shows that flip as a changed result). 
 changing the MduX pin or running MduX's own tests, which is outside this change. TrustSC's side is
 covered by the 32 shared vectors, which MduX can run too once it adopts the profile.
 
+## MduX's known limits and TrustSC's position
+
+The `v0.9.0` changelog of MduX has a "Known limits" list. Each item below is checked against the
+changelog, the cited MduX issue (all six were open and without comments on 2026-12-06), the MedUI
+`0872dfa` contract and the record in [`expected.json`](../../scripts/interop/expected.json)
+([#252](https://github.com/Compliatory/TrustSC/issues/252)). The rule that applies to all of them is
+[ADR-032](../adr/ADR-032-alignment-with-medui-and-mdux.md): MedUI first, MduX where MedUI is silent,
+and a defect of MduX is fixed in MduX, not reproduced here. So for each item TrustSC does not copy
+the limit; the row says what TrustSC does meanwhile, which probe shows it, and which TrustSC issue
+owns whatever is left. Nothing here changes an outcome, and nothing was posted to MduX or MedUI.
+
+| MduX limit | Does TrustSC share it? | Probe or record | TrustSC issue | Needs a maintainer decision |
+|---|---|---|---|---|
+| [#428](https://github.com/Compliatory/MduX/issues/428) unreadable text passes `mdux-verify-ui` | No: a contrast check exists, but it is a local one | none (no probe measures contrast) | [#242](https://github.com/Compliatory/TrustSC/issues/242) | Whether to claim `MEDUI-PROFILE-LEGIBILITY` |
+| [#425](https://github.com/Compliatory/MduX/issues/425) `layout: Horizontal` refused; repeated and unknown header entries accepted | No, on both halves | `layout-horizontal`, `layout-repeated`, `layout-unknown-entry`, `layout-no-padding`, `surface-repeated` | [#257](https://github.com/Compliatory/TrustSC/issues/257) (MduX behind the contract); the record still names #227 and #222 | No |
+| [#426](https://github.com/Compliatory/MduX/issues/426) identifiers accept `.` and refuse a leading digit | No, on both halves | `identifier-dot`, `identifier-digit-first` | [#221](https://github.com/Compliatory/TrustSC/issues/221) | No |
+| [#427](https://github.com/Compliatory/MduX/issues/427) internal error on invalid sources; `MEDUI-E002` for an image size | No internal error; two TrustSC codes are still local | `status-count-mismatch` (both sections), `requirement-empty`, `source-empty`, `image-size-mismatch` | [#239](https://github.com/Compliatory/TrustSC/issues/239) | No |
+| [#420](https://github.com/Compliatory/MduX/issues/420) `InkContainment` misses faint edge texels | The measurement is shared; the failure is not | none | [#226](https://github.com/Compliatory/TrustSC/issues/226) | Which side owns a tolerance (MduX's question) |
+| [#422](https://github.com/Compliatory/MduX/issues/422) mapping of `InkContainment` to shared R02 | No: TrustSC maps nothing to R02 | `evidence / envelope rows` | [#226](https://github.com/Compliatory/TrustSC/issues/226) | Whether to evaluate R02 separately |
+| [#401](https://github.com/Compliatory/MduX/issues/401) vi-VN and ru-RU are drafts | Yes | none | [#184](https://github.com/Compliatory/TrustSC/issues/184) | A native reader |
+| Layout containers are local extensions | No: the contract defines them and TrustSC has dropped the label | `layout / container_layout` and the container sources of `medui` | [#257](https://github.com/Compliatory/TrustSC/issues/257), [#240](https://github.com/Compliatory/TrustSC/issues/240) | No |
+
+### MduX#428: contrast is not a check
+
+MduX says `mdux-verify-ui` reports button labels at 1.46:1 and a title at 1.27:1 as passing. TrustSC
+does not have that limit: `text_contrast` (`trustsc.local/text-contrast` version 1, a provisional
+minimum of 4.5:1 on drawn pixels, [ADR-026](../adr/ADR-026-locally-versioned-observation-profiles.md)
+section 2.7) fails a label under it, and a button label is paired with its face so that the pair
+passes (#191, `button_label_contrast.rs`). Two things keep this from being an advantage to claim:
+
+- No probe observes it. The `rendered` probes record flat fills and the logo only, because glyph
+  pixels depend on the rasteriser. The figures of MduX#428 were measured on MduX's palette, and
+  [#223](https://github.com/Compliatory/TrustSC/issues/223) is open because MduX's token values
+  cannot reach 4.5:1 for every pair: TrustSC passes partly because its own token values differ. That
+  is a divergence, not a merit. TrustSC's result for the title-on-clear-colour case of MduX#428 was
+  not measured here, and the clear colour differs anyway ([#264](https://github.com/Compliatory/TrustSC/issues/264)).
+- The shared place is `MEDUI-PROFILE-LEGIBILITY` version 1 (candidate, MEDUI-DEC-016, rule L01:
+  4.5:1 over logical theme colours). TrustSC does not claim it: `medui-conformance.toml` claims
+  RENDERED and EVIDENCE, and `text-contrast` maps to no shared rule (ADR-026 section 3). Whether the
+  local check agrees with L01 on every pair was not assessed. #242 tracks the contract release;
+  claiming the profile is the maintainer's decision.
+
+### MduX#425: header lines and `layout: Horizontal`
+
+MedUI `0872dfa` (MEDUI-DEC-014) settles both halves: a screen may declare `Vertical` or
+`Horizontal`, the `layout:` block has exactly `spacing` and `padding`, a missing one is
+`MEDUI-E012`, another entry `MEDUI-E013`, and anything written twice `MEDUI-E010`. TrustSC does what
+the contract says in each probe: `layout-horizontal` is accepted, `layout-no-padding` gives
+`MEDUI-E012` at 2:5, `layout-unknown-entry` `MEDUI-E013` at 2:52, `layout-repeated` and
+`surface-repeated` `MEDUI-E010` at 3:5 and 4:5 (`expected.json`, section `medui`). MduX refuses the
+first and accepts the other four. The record still lists the four refusals under
+[#222](https://github.com/Compliatory/TrustSC/issues/222) ("refusals only TrustSC makes"), written
+when the contract was silent; since DEC-014 they are contract rules and the open difference is MduX
+being behind its own pin ([#257](https://github.com/Compliatory/TrustSC/issues/257)). Repointing
+those `issues` entries is a record change for the next PR that touches `expected.json`. ADR-032: fixed in MduX.
+
+### MduX#426: identifiers
+
+The contract (unchanged at `0872dfa`) says identifiers contain ASCII letters, digits, `_` or `-`.
+TrustSC refuses `a.b` (`MEDUI-E033` at 5:13, probe `identifier-dot`) and accepts `1a`
+(`identifier-digit-first`), which the contract does not forbid; MduX does the opposite on both. The
+record names [#221](https://github.com/Compliatory/TrustSC/issues/221) (and #227 for the dot). If a
+leading digit is to be forbidden, that is a MedUI change, as MduX#426 itself says. ADR-032: fixed in MduX.
+
+### MduX#427: internal errors and `MEDUI-E002`
+
+TrustSC has no `MEDUI-E000` internal-error path for these sources: `status-count-mismatch` gives
+`TRUSTSC-X004` at 4:5 (the `compiled` section records MduX's `MEDUI-E000` for the same source),
+`requirement-empty` and `source-empty` give `MEDUI-E033` at 10:22 and 10:17, where `mdux-medui-check`
+accepts them. The record holds only the `mdux-medui-check` side of the last two; the internal error
+that `mdux-meduic` gives on them is the issue's reproduction and was not rerun here. Two TrustSC
+codes are not the contract's: MedUI `0872dfa` registers `MEDUI-E036` (state and colour counts) and
+`MEDUI-E055` (image size) in MEDUI-DEC-015, so the question MduX#427 leaves to MedUI ("the right
+code has to be settled") is already answered, and MduX's `MEDUI-E002` is wrong by it. TrustSC
+reports `TRUSTSC-X004` and `TRUSTSC-X003` until [#239](https://github.com/Compliatory/TrustSC/issues/239)
+emits the registered codes (`docs/dsl/conformance.md`); the probes `status-count-mismatch` and
+`image-size-mismatch` are recorded under #222 and #221 and flip when it does.
+
+### MduX#420 and #422: ink containment
+
+MduX#420 describes texels near 3/255 that vanish after blending, so that the rendered ink is one
+pixel narrower than the compiler's budget. TrustSC shares the measurement but not the failure. Its
+ink threshold is `INK_DELTA` = 8 steps per channel (`crates/trustsc-ui-verify/src/checks.rs`), so
+a 3/255 texel is not ink here either, and the body of PR #161 recorded that faint edge texels up to
+about 10/255 are not counted, at most one pixel per side. The checks do not turn that into a
+failure: `ink-containment` version 2 only looks for ink spilling outside the node, and
+`glyph-area-coverage` version 3 accepts an ink count between the baked run's visible and painted
+counts. This was not exercised on MduX's `notice-panel` ru-RU case; no probe observes it, and the
+TrustSC text of ADR-026 does not state the faint-texel behaviour. Which side owns a tolerance is
+MduX's decision.
+
+MduX#422 is a real inconsistency in MduX `v0.9.0`: its ADR-016 and `canonicalRenderedCheckFor()` say
+`InkContainment` does not map to R02, while `tools/verify/MeduiEvidence.cpp` does map it, and 16 of
+the 32 rows of the committed `expected/mdux-rows.json` are `ink-containment` rows. TrustSC maps
+nothing to R02 (ADR-026 section 3: its predicate takes node bounds, sees an 8 pixel ring and is
+stronger than the rule), which is MduX's ADR-016 position and is why the `evidence` probes show TrustSC
+with no rows ([#226](https://github.com/Compliatory/TrustSC/issues/226)). MedUI `0872dfa` also says,
+in `spec/profiles.md`, that a row under a shared identity carries exactly the outcome of the shared
+rule and never that of a stronger local predicate; a consumer evaluates the shared rule separately
+or reports no row. That excludes the third option of MduX#422 and leaves MduX to choose between the
+first two. Whether TrustSC should evaluate R02 separately and report it beside its own check is a
+maintainer decision; until then the evidence of the two sides stays not comparable on this check.
+
+### MduX#401: vi-VN and ru-RU drafts
+
+TrustSC has the same limit and says so: its vi-VN and ru-RU strings are unreviewed placeholders
+(`docs/verification/locale-review/`), and a reader's review is
+[#184](https://github.com/Compliatory/TrustSC/issues/184). No probe compares the two projects'
+strings, so whether they agree is not known. MduX#401 is shown as closed on GitHub although the
+changelog says the issue is "still open" for the font work; the draft status rests on the changelog
+and the recipes.
+
+### Layout containers
+
+The 0.9.0 changelog calls `Column`, `Grid` and `Overlay` local extensions (draft `A2-DRAFT-A6`),
+which was right for the MedUI it pins (`401bdcb`). MedUI `0872dfa` defines them (MEDUI-DEC-011) and
+TrustSC removed the labels when it moved its pin ([#237](https://github.com/Compliatory/TrustSC/issues/237)).
+They agree where probed: `layout / container_layout` has the same eight node ids, order and
+rectangles, and the corpus sources for container depth, positions, empty containers and container
+goldens give the same verdict and codes on both sides. The differences are `container-spacing-fill`
+(MduX `MEDUI-E051`, TrustSC `MEDUI-E033`, [#257](https://github.com/Compliatory/TrustSC/issues/257)),
+the order of compiled container backgrounds ([#231](https://github.com/Compliatory/TrustSC/issues/231))
+and TrustSC's own code `TRUSTSC-X008` for a covered node, which MedUI registers as `MEDUI-E072`
+([#240](https://github.com/Compliatory/TrustSC/issues/240)). MduX relabelling them is its own re-pin.
+
 ## Not covered
 
 - Runtime behaviour in a window: no pointer or key input was injected into either project's window

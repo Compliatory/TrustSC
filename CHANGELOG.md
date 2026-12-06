@@ -20,6 +20,10 @@ that owns the work, because it carries the reasoning and this file carries the o
   a held character, Space, Tab or Escape no longer repeats (it did, against the profile). Shift+Tab
   stays as it was, a maintainer decision (ADR-027 amendment). No committed evidence changes.
 
+- The interoperability audit records TrustSC's position on each limit that MduX `v0.9.0` lists
+  (#252): MduX#420, #422, #425, #426, #427, #428, the vi-VN and ru-RU drafts (#401) and the
+  layout containers. Documentation only; no outcome, probe or record changes.
+
 - The interoperability comparison probes input, rendered frames and evidence envelopes (#253):
   `scripts/interop/run.py --render` (the job passes it, on lavapipe; `--update` requires it) renders
   the common reference screen with both projects and records the frame size, the colour of the two
