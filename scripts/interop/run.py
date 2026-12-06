@@ -517,8 +517,8 @@ def _sha256(path):
 TOOL_VERSION = "<tool-version>"
 _TOOL_VERSIONS = (
     (re.compile(rb'("toolVersion"\s*:\s*")[^"]*(")'), rb"\1" + TOOL_VERSION.encode() + rb"\2"),
-    (re.compile(rb'(toolchain_id"?\s*[:=]\s*"[\w.-]+?)-\d+\.\d+\.\d+([-+.\w]*")'),
-     rb"\1-" + TOOL_VERSION.encode() + rb"\2"),
+    (re.compile(rb'(toolchain_id"?\s*[:=]\s*"trustsc-[\w-]+?)-\d+\.\d+\.\d+[-+.\w]*(")'),
+     rb"\1-" + TOOL_VERSION.encode() + rb"\2"),  # a pre-release or build suffix is part of it
 )
 
 

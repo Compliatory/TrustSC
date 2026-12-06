@@ -424,7 +424,7 @@
     "exit": 0,
     "outputs": {
      "package.json": "65bc04a948bd9248d526cdeb131e9961df1a3f8044412dfac32326aae60027db",
-     "report.json": "884102162852cb1e2531456d732310e02b2c65ecfcfcd730ac4d5767f951e29f"
+     "report.json": "cbce337dc3be5bcbd872ae72fdc96fdf301ca77171ee95af78b5cd5f03728f9e"
     },
     "says": "baked package_sha256=383c15a1d4d67aa709af3979e3a2fa3e888f45b6eb7b5402eb3f7bc7820a8170 layers=8 tensors=6 params=3236 golden_vectors=4"
    }

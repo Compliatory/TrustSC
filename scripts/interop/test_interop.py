@@ -169,6 +169,8 @@ class ToolVersion(unittest.TestCase):
         self.assertEqual(self.digest(self.MDUX % b"0.8.0"), self.digest(self.MDUX % b"0.9.0"))
         self.assertEqual(self.digest(self.TRUSTSC % (b"0.8.0", b"aa")),
                          self.digest(self.TRUSTSC % (b"0.9.1", b"aa")))
+        self.assertEqual(self.digest(self.TRUSTSC % (b"0.8.0-rc.1+b2", b"aa")),
+                         self.digest(self.TRUSTSC % (b"0.8.0", b"aa")))
 
     def test_anything_else_does_count(self):
         self.assertNotEqual(self.digest(self.TRUSTSC % (b"0.8.0", b"aa")),
@@ -177,6 +179,11 @@ class ToolVersion(unittest.TestCase):
                             self.digest((self.MDUX % b"0.9.0").replace(b"mdux-textbake", b"mdux-other")))
         self.assertNotEqual(self.digest(self.TRUSTSC % (b"0.8.0", b"aa")),
                             self.digest((self.TRUSTSC % (b"0.8.0", b"aa")).replace(b"screen", b"font")))
+
+    def test_other_toolchain_ids_count(self):
+        recipe = b'toolchain_id = "rust-%s+locked"\n'
+        self.assertNotEqual(self.digest(recipe % b"1.87.0", "report.json"),
+                            self.digest(recipe % b"1.88.0", "report.json"))
 
     def test_only_reports(self):
         self.assertNotEqual(self.digest(self.MDUX % b"0.8.0", "package.json"),
