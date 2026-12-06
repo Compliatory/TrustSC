@@ -9,6 +9,18 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The manifest declares local extensions with the `local_extensions` key of MEDUI-DEC-010 (#245)
+  instead of `# local-extension:` comments. `trustsc-conformance-support` now applies the rules the
+  schema cannot state (an entry the pin defines, refuses or reserves, a grammar name, a member on a
+  field that is not a closed set, a repeated entry, an unknown `MEDUI-DEC-NNN`): all 35
+  consumer-manifest contract cases run and agree, and `NOT_JUDGED_UNTIL_245` is gone. Three codes
+  are declared with a valid proposal (`TRUSTSC-X003` and `X004` cite `MEDUI-DEC-015`, `X008` cites
+  `MEDUI-DEC-011`; the pin registers their conditions as `MEDUI-E055`, `E036` and `E072`, which
+  #239 and #240 will emit instead). `TRUSTSC-X001`, `X002`, `X005`, `X006` and `X007` have no MedUI
+  issue, pull request or decision, so they are listed with the proposal `none` in
+  `docs/dsl/conformance.md` and the component inventory and left out of the manifest instead of
+  carrying an invented reference; `trustsc-docs-lint` enforces that split and refuses an invalid
+  proposal. No compiler or generated outcome changes.
 - The MedUI pin is the `0.4.0` candidate, `0872dfa` (MEDUI-DEC-009 to 018; was `0.3.0`, `401bdcb`;
   #237, which stays open: the evidence at the exact SHA is upstream work). The shared-conformance
   gate reads the four new case inputs (`imageSizes`, `charsets`, `textMeasurements`, `lineMetrics`)
@@ -17,7 +29,7 @@ that owns the work, because it carries the reasoning and this file carries the o
   pass, 25 fail and 11 are not judged; each of the 36 is listed with the open issue that owns it
   (#238, #239, #240, #247) with the report it was reviewed with, the run fails for an unlisted failure, a listed case that passes and a listed case that reports anything else,
   and the registered codes the compiler does not declare yet (`MEDUI-E036`, `E037`, `E055`, `E072`,
-  `E073`) and the twelve manifest-contract cases that need #245 are listed the same way. `Column`,
+  `E073`) are listed the same way. `Column`,
   `Grid` and `Overlay` are defined by the contract now and are no longer labelled local extensions.
   The schema validator of `trustsc-conformance-support` gains `contains` and the four new patterns,
   and the spec table reader accepts a component cell naming several components and a `(default)`

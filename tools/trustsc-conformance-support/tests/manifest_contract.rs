@@ -11,26 +11,6 @@ use trustsc_conformance_support::{
 
 const MANIFEST_CASES: usize = 35;
 
-/// Contract cases whose verdict needs more than the schema: the pinned component model decides
-/// whether an extension entry is already defined, refused or malformed (MEDUI-DEC-010). The
-/// validator here is the schema alone, so it cannot judge them; they are reported as not judged,
-/// never as agreeing. Compliatory/TrustSC#245 adds the rules and empties this list; the test
-/// fails when a listed case starts to agree, so the list can only shrink.
-const NOT_JUDGED_UNTIL_245: &[&str] = &[
-    "manifest-local-extensions-defined-component",
-    "manifest-local-extensions-defined-field",
-    "manifest-local-extensions-defined-member",
-    "manifest-local-extensions-duplicate-entry",
-    "manifest-local-extensions-grammar-kind",
-    "manifest-local-extensions-grammar-name",
-    "manifest-local-extensions-member-on-open-field",
-    "manifest-local-extensions-panel-field",
-    "manifest-local-extensions-promoted",
-    "manifest-local-extensions-refused-field",
-    "manifest-local-extensions-reserved-kind",
-    "manifest-local-extensions-unknown-decision",
-];
-
 fn manifest_path() -> PathBuf {
     repo_root().join("medui-conformance.toml")
 }
@@ -70,7 +50,6 @@ fn every_pinned_schema_is_enforceable() {
 fn manifest_contract_cases_agree() {
     let Some(root) = pinned_root() else { return };
     let mut cases = 0;
-    let mut not_judged = Vec::new();
     for path in json_files(root.join("conformance").join("contracts")) {
         let case = Json::read(&path);
         if case.get(&path, "schema").string(&path) != "consumer-manifest" {
@@ -79,19 +58,6 @@ fn manifest_contract_cases_agree() {
         cases += 1;
         let valid = case.get(&path, "valid").boolean(&path);
         let problems = validate_consumer_manifest(&root, case.get(&path, "document"));
-        let stem = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or_default();
-        if NOT_JUDGED_UNTIL_245.contains(&stem) {
-            assert_ne!(
-                problems.is_empty(),
-                valid,
-                "{stem} now agrees with the contract: remove it from NOT_JUDGED_UNTIL_245"
-            );
-            not_judged.push(stem.to_string());
-            continue;
-        }
         assert_eq!(
             problems.is_empty(),
             valid,
@@ -100,17 +66,7 @@ fn manifest_contract_cases_agree() {
         );
     }
     assert_eq!(cases, MANIFEST_CASES, "consumer-manifest contract cases");
-    assert_eq!(
-        not_judged.len(),
-        NOT_JUDGED_UNTIL_245.len(),
-        "a listed case is not in the pinned corpus: {NOT_JUDGED_UNTIL_245:?} vs {not_judged:?}"
-    );
-    println!(
-        "MedUI conformance: {} of {cases} consumer-manifest contract cases agree; {} not judged \
-         until #245 (the local_extensions rules): {not_judged:?}",
-        cases - not_judged.len(),
-        not_judged.len()
-    );
+    println!("MedUI conformance: {cases} of {cases} consumer-manifest contract cases agree");
 }
 
 #[test]
@@ -130,6 +86,18 @@ fn own_manifest_validates_and_broken_ones_do_not() {
             .collect::<Vec<_>>()
             .join("\n")
     };
+    let with_extensions = |items: &str| {
+        let line = format!("local_extensions = [{items}]");
+        // Appended, or replacing the manifest's own declaration.
+        if text.lines().any(|l| l.starts_with("local_extensions = ")) {
+            with("local_extensions", &line)
+        } else {
+            format!("{text}\n{line}\n")
+        }
+    };
+    const FIRST: &str = r#"{ entry = "Gauge", proposal = "MEDUI-DEC-010" }"#;
+    // A declaration of a name no pin defines, citing a decision the pin has, is accepted.
+    assert_eq!(problems(&with_extensions(FIRST)), [""; 0]);
     let rendered = r#"{ id = "MEDUI-PROFILE-RENDERED", version = 1 }"#;
     let commit = Manifest::read(&path).commit;
     for (label, broken) in [

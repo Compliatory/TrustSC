@@ -55,10 +55,12 @@ fn grammar_takes_no_other_argument() {
 /// `contract` agrees with the labels of ADR-025.
 #[test]
 fn local_extension_components_are_the_labelled_ones() {
-    let labelled: Vec<String> = repo_file("medui-conformance.toml")
+    let manifest = repo_file("medui-conformance.toml");
+    let labelled: Vec<String> = manifest
         .lines()
-        .filter_map(|line| line.strip_prefix("# local-extension: "))
-        .filter_map(|entry| entry.split(' ').next())
+        .filter_map(|line| line.strip_prefix("local_extensions = "))
+        .flat_map(|list| list.split("entry = \"").skip(1))
+        .filter_map(|item| item.split('"').next())
         .map(str::to_string)
         .collect();
     for component in grammar()["components"].as_array().expect("array") {

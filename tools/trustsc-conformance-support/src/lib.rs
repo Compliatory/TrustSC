@@ -14,6 +14,7 @@ use std::{
     process::Command,
 };
 
+mod extensions;
 mod schema;
 pub use schema::{check_schema, validate, validate_consumer_manifest};
 
@@ -104,6 +105,9 @@ pub struct Manifest {
     /// Claimed profile ids, empty when the manifest has no `profiles` key. The reader admits only
     /// version 1, so the version is not kept.
     pub profiles: Vec<String>,
+    /// Declared `local_extensions` (MEDUI-DEC-010) as `(entry, proposal)`, in manifest order;
+    /// empty when the manifest has no such key.
+    pub local_extensions: Vec<(String, String)>,
 }
 
 impl Manifest {
@@ -119,8 +123,8 @@ impl Manifest {
     fn from_document(document: &Json, path: &Path) -> Manifest {
         for (key, _) in document.members(path) {
             match key.as_str() {
-                "repository" | "version" | "commit" | "capabilities" | "positions" | "profiles" => {
-                }
+                "repository" | "version" | "commit" | "capabilities" | "positions" | "profiles"
+                | "local_extensions" => {}
                 other => panic!(
                     "{}: unknown key {other:?}; update this harness when the manifest grows a key",
                     path.display()
@@ -164,8 +168,32 @@ impl Manifest {
                 .optional("profiles")
                 .map(|claims| profile_claims(claims, path))
                 .unwrap_or_default(),
+            local_extensions: document
+                .optional("local_extensions")
+                .map(|items| local_extension_claims(items, path))
+                .unwrap_or_default(),
         }
     }
+}
+
+/// The schema's array of `{ entry, proposal }` objects; their rules are checked by
+/// [`validate_consumer_manifest`].
+fn local_extension_claims(value: &Json, path: &Path) -> Vec<(String, String)> {
+    value
+        .array(path)
+        .iter()
+        .map(|item| {
+            assert!(
+                item.members(path).len() == 2,
+                "{}: a local extension is one `entry` and one `proposal`, got {item:?}",
+                path.display()
+            );
+            (
+                item.get(path, "entry").string(path).to_string(),
+                item.get(path, "proposal").string(path).to_string(),
+            )
+        })
+        .collect()
 }
 
 /// The schema's array of `{ id, version }` objects, nonempty and without duplicates.

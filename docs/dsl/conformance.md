@@ -147,11 +147,10 @@ consumer-manifest contract cases against `schemas/consumer-manifest.schema.json`
 TrustSC's own `medui-conformance.toml` against it, and checks that every pinned schema is within
 the supported subset. It makes no claim about the other contract cases. The 0.4.0 schemas added
 `contains` and four patterns (including the `local_extensions` entry and proposal grammar), which
-the validator now implements. Twelve of the 35 manifest cases need the component model, not the
-schema, to be judged (whether an extension entry is already defined, refused or malformed,
-MEDUI-DEC-010); they are named in `NOT_JUDGED_UNTIL_245` and reported as not judged, and the test
-fails when one of them starts to agree
-([#245](https://github.com/Compliatory/TrustSC/issues/245)).
+the validator now implements. The MEDUI-DEC-010 rules a schema cannot state (an entry the pin
+defines, refuses or reserves, a grammar name, a member on a field that is not a closed set, a repeated
+entry, a `MEDUI-DEC-NNN` the pin lacks) are applied by the same validator, from the pinned
+`spec/component-model.md` and `decisions/`; all 35 cases run and agree, and none is set aside.
 
 ## Machine-readable diagnostics
 
@@ -193,35 +192,42 @@ only `MEDUI-E` codes, so a finding carrying a local code does not validate again
 
 An entry TrustSC accepts or emits that the pinned release does not define is a local extension,
 defined in [ADR-025](../adr/ADR-025-component-admission-criteria.md#local-extensions). It is no part
-of any conformance claim. Each one is labelled here, by a comment line in
-[`medui-conformance.toml`](../../medui-conformance.toml) and in
-[`component-inventory.json`](component-inventory.json), with the same proposal reference;
-`trustsc-docs-lint check` fails when the three disagree.
+of any conformance claim. Each one is listed here and in
+[`component-inventory.json`](component-inventory.json) with the same proposal, and declared in the
+`local_extensions` key of [`medui-conformance.toml`](../../medui-conformance.toml)
+(MEDUI-DEC-010) when it has one; `trustsc-docs-lint check` fails when the places disagree. A
+proposal is a MedUI issue or pull request URL or a `MEDUI-DEC-NNN` record, or `none`: an entry
+nothing upstream proposes is **not declared**, because the manifest schema accepts no other
+reference and TrustSC does not invent one.
 
 | Entry | Proposal | Upstream state | Introduced by |
 |---|---|---|---|
-| `TRUSTSC-X001` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
-| `TRUSTSC-X002` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
-| `TRUSTSC-X003` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
-| `TRUSTSC-X004` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
-| `TRUSTSC-X005` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
-| `TRUSTSC-X006` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
-| `TRUSTSC-X007` | TrustSC-DRAFT-DIAG | draft, not filed | #67 |
-| `TRUSTSC-X008` | TrustSC-DRAFT-DIAG | draft, not filed | #106 |
+| `TRUSTSC-X001` | none | not declared: no upstream proposal filed | #67 |
+| `TRUSTSC-X002` | none | not declared: no upstream proposal filed | #67 |
+| `TRUSTSC-X003` | MEDUI-DEC-015 | declared; the pin registers the condition as `MEDUI-E055`, which #239 emits instead | #67 |
+| `TRUSTSC-X004` | MEDUI-DEC-015 | declared; the pin registers the condition as `MEDUI-E036`, which #239 emits instead | #67 |
+| `TRUSTSC-X005` | none | not declared: no upstream proposal filed | #67 |
+| `TRUSTSC-X006` | none | not declared: no upstream proposal filed | #67 |
+| `TRUSTSC-X007` | none | not declared: no upstream proposal filed | #67 |
+| `TRUSTSC-X008` | MEDUI-DEC-011 | declared; the pin registers the condition as `MEDUI-E072`, which #240 emits instead | #106 |
 
 `Column`, `Grid` and `Overlay` were labelled here until the 0.4.0 candidate: MEDUI-DEC-011 defines
 them, with their fields and named values, so the pin now covers them and their labels were removed
 from the manifest, this table and the inventory (`"contract": "pinned"`). The compiler still solves
 them as [ADR-029](../adr/ADR-029-nested-containers-column-grid-overlay.md) says; where the corpus
 pins another outcome the case is in the [known list](#known-outcomes-at-the-040-candidate) (#240).
-The manifest still declares extensions by comment lines; the `local_extensions` key of MEDUI-DEC-010
-replaces them in [#245](https://github.com/Compliatory/TrustSC/issues/245), and two proposal values
-there (`TrustSC-DRAFT-DIAG`) are not yet valid references.
 
-`TrustSC-DRAFT-DIAG` is a draft that has not been filed. It would ask the contract either to
-register a code for each condition in the local code table above or to leave the condition
-implementation-local. [Compliatory/MedUI#33](https://github.com/Compliatory/MedUI/issues/33)
-proposes how a consumer declares such a code, not these conditions.
+Three codes are still emitted although the pin has a registered code for the same condition. They
+stay declared, citing the decision that adopted the condition, until #239 and #240 emit the
+registered code and delete their rows (MEDUI-DEC-010 item 6 asks a re-pin that defines an entry to
+remove it). The five undeclared codes have no counterpart in the pin and no upstream issue; filing
+one, with the reference then written in the table, the inventory and the manifest, is a maintainer
+decision (#245). The shared-conformance test declares nothing itself: it reads the manifest key and the
+`none` rows of this table and checks every one of those entries against the pinned dictionary
+(`compiler_tables_match_the_pinned_specification`), and
+`trustsc-conformance-support` applies the MEDUI-DEC-010 rules of the pinned manifest contract (a
+pinned, refused, grammar or reserved name, a repeated entry, an unknown decision) to the manifest
+and to every case of `conformance/contracts`: all 35 consumer-manifest cases run and agree.
 
 ## Compiler behaviour notes
 

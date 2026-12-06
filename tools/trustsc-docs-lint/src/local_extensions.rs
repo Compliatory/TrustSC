@@ -1,6 +1,9 @@
-//! Checks that the local extensions of ADR-025 are labelled alike in `medui-conformance.toml`, the
-//! table of `docs/dsl/conformance.md` and the component inventory, and that the labels match what
-//! the compiler accepts. Whether the pinned contract defines a labelled field, value or code is
+//! Checks that the local extensions of ADR-025 are declared alike in the `local_extensions` key of
+//! `medui-conformance.toml` (MEDUI-DEC-010), the table of `docs/dsl/conformance.md` and the
+//! component inventory, and that they match what the compiler accepts. An entry whose proposal is
+//! `none` (no MedUI issue, pull request or decision proposes it) cannot be declared in the manifest
+//! without inventing a reference: it is listed in the other two places and must be absent from the
+//! manifest. Whether the pinned contract defines a labelled field, value or code is
 //! checked by the shared-conformance test, which has the specification.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,24 +90,75 @@ fn record(labels: &mut Labels, place: &str, entry: &str, proposal: &str, out: &m
     }
 }
 
-/// Any line that mentions a label must be exactly `# local-extension: <Entry> <proposal-ref>`.
+/// The proposal of an entry nothing upstream proposes, in the table and the inventory.
+const NO_PROPOSAL: &str = "none";
+
+/// Whether `text` is a reference the pinned manifest schema accepts as a proposal: a MedUI issue
+/// or pull request URL, or `MEDUI-DEC-NNN`.
+fn is_proposal(text: &str) -> bool {
+    if let Some(number) = text.strip_prefix("MEDUI-DEC-") {
+        return number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit());
+    }
+    ["https://github.com/Compliatory/MedUI/issues/", "https://github.com/Compliatory/MedUI/pull/"]
+        .iter()
+        .filter_map(|prefix| text.strip_prefix(prefix))
+        .any(|number| {
+            number.bytes().next().is_some_and(|b| (b'1'..=b'9').contains(&b))
+                && number.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// The text between the first pair of double quotes of `text`, and what follows the closing one.
+fn quoted(text: &str) -> Option<(&str, &str)> {
+    let (_, rest) = text.split_once('"')?;
+    rest.split_once('"')
+}
+
+/// The `{ entry = "...", proposal = "..." }` items of the manifest's `local_extensions` line, in
+/// the one-line inline-table form MEDUI-DEC-010 prescribes. Anything else is an error, and so is
+/// a leftover `# local-extension:` comment label, which the key replaced.
 fn manifest_labels(manifest: &str, out: &mut Vec<String>) -> Labels {
     let mut labels = Labels::new();
+    let mut seen = false;
     for line in manifest.lines() {
-        let comment = line.trim_start().strip_prefix('#').map(|rest| rest.trim_start_matches('#'));
-        let starts_like_one =
-            comment.is_some_and(|rest| rest.trim_start().starts_with("local-extension"));
-        if !starts_like_one && !line.contains("local-extension:") {
+        if line.contains("local-extension:") {
+            out.push(format!(
+                "{MANIFEST}: {line:?} is a comment label; declare it under `local_extensions`"
+            ));
+        }
+        let Some(list) = line.strip_prefix("local_extensions = ") else { continue };
+        if std::mem::replace(&mut seen, true) {
+            out.push(format!("{MANIFEST}: `local_extensions` is declared twice"));
             continue;
         }
-        let tokens = line
-            .strip_prefix("# local-extension: ")
-            .map(|rest| rest.split(' ').collect::<Vec<_>>());
-        match tokens.as_deref() {
-            Some([entry, proposal]) if !entry.is_empty() && !proposal.is_empty() => {
-                record(&mut labels, MANIFEST, entry, proposal, out);
+        let Some(items) = list.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) else {
+            out.push(format!("{MANIFEST}: `local_extensions` must be one `[...]` line"));
+            continue;
+        };
+        let mut rest = items.trim();
+        while !rest.is_empty() {
+            let item = rest.strip_prefix("{ entry = ").and_then(quoted).and_then(|(entry, tail)| {
+                let (proposal, tail) = tail.strip_prefix(", proposal = ").and_then(quoted)?;
+                Some((entry, proposal, tail.strip_prefix(" }")?))
+            });
+            let Some((entry, proposal, tail)) = item else {
+                out.push(format!(
+                    "{MANIFEST}: expected `{{ entry = \"...\", proposal = \"...\" }}`, found {rest:?}"
+                ));
+                break;
+            };
+            if !is_proposal(proposal) {
+                out.push(format!(
+                    "{MANIFEST}: `{entry}` cites `{proposal}`, which is not a MedUI issue, pull \
+                     request or MEDUI-DEC-NNN reference"
+                ));
             }
-            _ => out.push(format!("{MANIFEST}: malformed local-extension label {line:?}")),
+            record(&mut labels, MANIFEST, entry, proposal, out);
+            rest = tail.strip_prefix(',').map_or(tail, str::trim_start);
+            if rest == tail && !rest.is_empty() {
+                out.push(format!("{MANIFEST}: items of `local_extensions` need a `,`: {rest:?}"));
+                break;
+            }
         }
     }
     labels
@@ -245,14 +299,34 @@ fn issues(
 
     for entry in &labelled {
         let mut proposals = BTreeMap::<&str, Vec<&str>>::new();
+        let mut missing = Vec::new();
         for (place, labels) in &places {
             match labels.get(*entry) {
                 Some(proposal) => proposals.entry(proposal).or_default().push(place),
-                None => out.push(format!("{place}: `{entry}` is labelled elsewhere but not here")),
+                None => missing.push(*place),
+            }
+        }
+        // An entry with no upstream proposal is listed in the documents and kept out of the
+        // manifest, which cannot name it without a valid reference.
+        let undeclared = proposals.len() == 1 && proposals.contains_key(NO_PROPOSAL);
+        for place in missing {
+            if !(undeclared && place == MANIFEST) {
+                out.push(format!("{place}: `{entry}` is labelled elsewhere but not here"));
             }
         }
         if proposals.len() > 1 {
             out.push(format!("`{entry}`: the places name different proposals: {proposals:?}"));
+        }
+        for (proposal, places) in &proposals {
+            if *proposal != NO_PROPOSAL && !is_proposal(proposal) {
+                out.push(format!(
+                    "`{entry}`: {places:?} cite `{proposal}`, which is not a MedUI issue, pull \
+                     request or MEDUI-DEC-NNN reference (or `{NO_PROPOSAL}`)"
+                ));
+            }
+            if *proposal == NO_PROPOSAL && places.contains(&MANIFEST) {
+                out.push(format!("{MANIFEST}: `{entry}` has no proposal and cannot be declared"));
+            }
         }
         if !accepted.contains(*entry) {
             out.push(format!("`{entry}`: labelled but the compiler does not accept it"));
@@ -272,8 +346,9 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const LINE: &str = "# local-extension: Grid MedUI#32\n";
-    const ROWS: &str = "| `Grid` | [MedUI#32](https://example.invalid) | filed | #104 |\n";
+    const DEC: &str = "MEDUI-DEC-011";
+    const LINE: &str = "local_extensions = [{ entry = \"Grid\", proposal = \"MEDUI-DEC-011\" }]\n";
+    const ROWS: &str = "| `Grid` | MEDUI-DEC-011 | proposed | #104 |\n";
 
     fn table(rows: &str) -> String {
         format!("{HEADING}\n\n| {} |\n|---|---|---|---|\n{rows}", HEADER.join(" | "))
@@ -284,7 +359,7 @@ mod tests {
             "localEntries": [],
             "components": [{
                 "name": "Grid", "status": "provisional", "contract": "local-extension",
-                "proposal": "MedUI#32",
+                "proposal": DEC,
                 "criteria": {"AC-01": {"status": "met", "evidence": [MANIFEST, TABLE]}}
             }]
         })
@@ -324,25 +399,58 @@ mod tests {
 
     #[test]
     fn places_naming_different_proposals_are_refused() {
-        let issues = run(&inventory(), "# local-extension: Grid MedUI#99\n", ROWS);
-        refused(issues, &["`Grid`", "different proposals", "MedUI#99", MANIFEST]);
+        let line = "local_extensions = [{ entry = \"Grid\", proposal = \"MEDUI-DEC-012\" }]\n";
+        let issues = run(&inventory(), line, ROWS);
+        refused(issues, &["`Grid`", "different proposals", "MEDUI-DEC-012", MANIFEST]);
     }
 
     #[test]
-    fn a_malformed_comment_line_is_refused() {
+    fn a_malformed_declaration_is_refused() {
         for line in [
-            "# local-extension: Grid",
-            "# local-extension:Grid MedUI#32",
-            "#local-extension: Grid MedUI#32",
-            "## local-extension : Grid MedUI#32",
-            "  # local-extension: Grid MedUI#32",
-            "# local-extension: Grid MedUI#32 ",
-            "commit = \"x\" # local-extension: Grid MedUI#32",
+            "local_extensions = [{ entry = \"Grid\" }]",
+            "local_extensions = [{ entry = \"Grid\", proposal = \"MEDUI-DEC-011\" } { entry = \"Label\", proposal = \"MEDUI-DEC-011\" }]",
+            "local_extensions = { entry = \"Grid\", proposal = \"MEDUI-DEC-011\" }",
+            "local_extensions = [{ proposal = \"MEDUI-DEC-011\", entry = \"Grid\" }]",
         ] {
-            refused(run(&inventory(), line, ROWS), &["malformed local-extension label"]);
+            let issues = run(&inventory(), &format!("{line}\n"), ROWS);
+            assert!(issues.iter().any(|issue| issue.starts_with(MANIFEST)), "{line}: {issues:?}");
         }
-        let issues = run(&inventory(), "# local-extension: grid MedUI#32", ROWS);
+        let issues = run(&inventory(), "# local-extension: Grid MEDUI-DEC-011\n", ROWS);
+        refused(issues, &["is a comment label"]);
+        let twice = format!("{LINE}{LINE}");
+        refused(run(&inventory(), &twice, ROWS), &["declared twice"]);
+        let issues = run(&inventory(), "local_extensions = [{ entry = \"grid\", proposal = \"MEDUI-DEC-011\" }]", ROWS);
         refused(issues, &["`grid` is not a local-extension entry form"]);
+    }
+
+    #[test]
+    fn a_proposal_must_be_a_medui_reference() {
+        for bad in ["TrustSC-DRAFT-DIAG", "MedUI#32", "MEDUI-DEC-11", "https://github.com/Compliatory/MduX/issues/4",
+            "https://github.com/Compliatory/MedUI/issues/0", "https://github.com/Compliatory/MedUI/issues/32/"] {
+            assert!(!is_proposal(bad), "{bad}");
+        }
+        for good in ["MEDUI-DEC-011", "https://github.com/Compliatory/MedUI/issues/32",
+            "https://github.com/Compliatory/MedUI/pull/42"] {
+            assert!(is_proposal(good), "{good}");
+        }
+        let line = "local_extensions = [{ entry = \"Grid\", proposal = \"TrustSC-DRAFT-DIAG\" }]\n";
+        let rows = "| `Grid` | TrustSC-DRAFT-DIAG | draft | #104 |\n";
+        let mut inventory = inventory();
+        inventory["components"][0]["proposal"] = json!("TrustSC-DRAFT-DIAG");
+        refused(run(&inventory, line, rows), &["not a MedUI issue, pull request"]);
+    }
+
+    #[test]
+    fn an_entry_without_a_proposal_is_listed_and_not_declared() {
+        let mut inventory = inventory();
+        inventory["components"][0]["proposal"] = json!(NO_PROPOSAL);
+        let rows = "| `Grid` | none | not filed | #104 |\n";
+        assert_eq!(run(&inventory, "", rows), Vec::<String>::new());
+        // Declaring it would need a reference that does not exist.
+        refused(run(&inventory, LINE, rows), &["different proposals"]);
+        let mixed = run(&inventory, "", ROWS);
+        refused(mixed, &["different proposals"]);
+        refused(run(&inventory, "", ""), &[TABLE, "labelled elsewhere"]);
     }
 
     #[test]
@@ -355,7 +463,8 @@ mod tests {
 
     #[test]
     fn labels_follow_the_compiler() {
-        let issues = run(&inventory(), "# local-extension: Overlay MedUI#32", ROWS);
+        let line = "local_extensions = [{ entry = \"Overlay\", proposal = \"MEDUI-DEC-011\" }]";
+        let issues = run(&inventory(), line, ROWS);
         refused(issues, &["`Overlay`", "does not accept it"]);
         let accepted = BTreeSet::new();
         let none = json!({"localEntries": [], "components": []});
@@ -370,14 +479,14 @@ mod tests {
     #[test]
     fn a_local_field_marks_its_pinned_owner() {
         let mut owner = json!({
-            "localEntries": [{"entry": "Label.style", "proposal": "D-1"}],
+            "localEntries": [{"entry": "Label.style", "proposal": "MEDUI-DEC-011"}],
             "components": [{
                 "name": "Label", "status": "provisional", "contract": "pinned",
                 "criteria": {"AC-01": {"status": "met", "evidence": [TABLE]}}
             }]
         });
-        let line = "# local-extension: Label.style D-1";
-        let row = "| `Label.style` | D-1 | draft | #1 |\n";
+        let line = "local_extensions = [{ entry = \"Label.style\", proposal = \"MEDUI-DEC-011\" }]";
+        let row = "| `Label.style` | MEDUI-DEC-011 | draft | #1 |\n";
         assert_eq!(run(&owner, line, row), Vec::<String>::new());
 
         owner["components"][0]["status"] = json!("admitted");
@@ -389,7 +498,7 @@ mod tests {
 
     #[test]
     fn the_table_is_read_strictly() {
-        let incomplete = "| `Grid` | MedUI#32 |  | #104 |\n";
+        let incomplete = "| `Grid` | MEDUI-DEC-011 |  | #104 |\n";
         refused(run(&inventory(), LINE, incomplete), &["must fill all 4 columns"]);
         let detached = format!("\n{ROWS}\n{ROWS}");
         refused(run(&inventory(), LINE, &detached), &["outside the table"]);

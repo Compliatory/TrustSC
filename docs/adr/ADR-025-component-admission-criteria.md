@@ -135,29 +135,38 @@ in `software_development_file/` before it is admitted.
 | a member of a pinned field's closed set | `Component.field=Member` |
 | a diagnostic | `TRUSTSC-X###` |
 
-Three places label it and must agree on the entry and its proposal reference (an upstream issue or a
-draft identifier):
+Three places record it and must agree on the entry and its proposal:
 
-1. `medui-conformance.toml`, by the line `# local-extension: <Entry> <proposal-ref>`. It is a comment
-   because the pinned manifest schema refuses unknown keys
-   ([Compliatory/MedUI#33](https://github.com/Compliatory/MedUI/issues/33) proposes a key).
+1. `medui-conformance.toml`, in the `local_extensions` key of the consumer manifest, an array of
+   `{ entry, proposal }` written as inline tables on one line (MEDUI-DEC-010, pinned schema). The
+   `proposal` is a `https://github.com/Compliatory/MedUI/issues/N` or `/pull/N` URL or a
+   `MEDUI-DEC-NNN` record of the pin; nothing else is valid, and no entry may begin with `MEDUI-`,
+   repeat, or name something the pin defines.
 2. The [local dictionary extensions table](../dsl/conformance.md#local-dictionary-extensions).
 3. The component inventory: a component by `"contract": "local-extension"` and `proposal`, any other
    entry by a row of `localEntries`.
 
+An entry that no MedUI issue, pull request or decision proposes has the proposal `none` in the
+table and the inventory and is left out of the manifest, because a reference there must be real.
+That is the honest fallback, not a state to leave: the maintainer files the proposal upstream and
+the reference is then written in all three places.
+
 A local extension is no part of any conformance claim. Neither it nor a component owning a local
 entry is `admitted`, and both cite the table, and a local component also the manifest, as AC-01
 evidence. It is promoted by the re-pin that defines it, which removes its three labels in the same
-change. A local diagnostic is declared in `diagnostic::local_code`, never takes a `MEDUI-E` number
+change (MEDUI-DEC-010 item 6). A local diagnostic is declared in `diagnostic::local_code`, never takes a `MEDUI-E` number
 and is printed unchanged by the shared diagnostic envelope, although the pinned envelope schema does
 not admit it. A name that is neither pinned nor labelled gets the code any unknown name gets
 (`MEDUI-E011`, `MEDUI-E013`, `MEDUI-E034`).
 
 The checks are split by what each can see. `trustsc-docs-lint` refuses disagreement between the
-three places, a label the compiler does not accept, an unlabelled local diagnostic and a label on a
-component the inventory records as `pinned`. It has no pinned specification: the shared-conformance
-test sets labelled entries aside before comparing the compiler's tables with it, and refuses a label
-on an entry the pin defines.
+three places, a proposal that is not a valid reference (or `none`), a manifest declaration of an
+entry with no proposal, a leftover `# local-extension:` comment, a declaration the compiler does not
+accept, an unlisted local diagnostic and a label on a component the inventory records as `pinned`.
+It has no pinned specification: the shared-conformance test reads the manifest key and the `none` rows of the table, sets those
+entries aside before comparing the compiler's tables with the specification, and refuses a
+declaration of an entry the pin defines. `trustsc-conformance-support` validates the manifest
+itself, and every pinned manifest case, against the schema and the MEDUI-DEC-010 rules.
 
 ## The check
 
