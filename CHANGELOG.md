@@ -9,6 +9,14 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- The shared-conformance test now runs `expected.compiled` (MEDUI-DEC-009, #243) for every valid
+  case that carries it: the resolved `surface` and the node set (id, kind, rectangle) are compared
+  exactly, the paint order only between nodes that overlap, and the goldens as a set keyed by node
+  with each node's checks exactly as the contract lists them (de-duplicated, in the order `Bounds`,
+  `ColorHash`). Sources still refused (#238) were already listed; one more case fails, the
+  authored order of a golden's checks (`SAFETY-GOLDEN-SELECTION`, #244), and is listed with its
+  owner: 90 of the 127 compiler cases pass, 26 are known failures and 11 are not judged. No
+  compiler or generated outcome changes.
 - The manifest declares local extensions with the `local_extensions` key of MEDUI-DEC-010 (#245)
   instead of `# local-extension:` comments. `trustsc-conformance-support` now applies the rules the
   schema cannot state (an entry the pin defines, refuses or reserves, a grammar name, a member on a
