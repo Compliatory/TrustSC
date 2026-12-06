@@ -5,7 +5,7 @@ maintainer decides whether, where and in what form each is filed. Pins: MduX
 `83eab2d9e6e5626419f651c582b08140284b519b`, MedUI `9a57f6462b6f8dbdf1f0b8b4519674f1c6235dbb`.
 Probe names refer to [`scripts/interop/probes.py`](../../scripts/interop/probes.py).
 
-Note, 2026-12-05: the interoperability pins have since moved to MduX `df47915` and MedUI `401bdcb`.
+Note, 2026-12-05: the interoperability pins have since moved to MduX `df47915` (then `v0.9.0`, `3c9405b`) and MedUI `401bdcb`.
 The probe results are unchanged there; the drafts keep the commits they were written at.
 
 ## MduX
