@@ -67,8 +67,8 @@ member that the case pins is checked on its own:
 A case whose source is still refused fails before this comparison and is listed under the issue
 that owns the refusal (#238). The case that differs only in the order of one node's checks is
 `SAFETY-GOLDEN-SELECTION` ([#244](https://github.com/Compliatory/TrustSC/issues/244)); its listed
-report records which observable differs (`accepted, compiled differs: goldens`), so another
-difference in the same case is a new failure. Regression tests tamper with each observable in turn.
+report records the observed and the pinned goldens, so any other difference in the same case (a
+missing golden, a wrong check) is a new failure. Regression tests tamper with each observable in turn.
 
 ### Known outcomes at the 0.4.0 candidate
 

@@ -185,12 +185,13 @@ fn observed_signature(case: &Case) -> String {
                 .zip(screen.as_ref())
                 .map(|(expected, screen)| compiled_differences(expected, screen))
                 .unwrap_or_default();
-            let mut parts = differing.iter().map(|(part, _)| *part).collect::<Vec<_>>();
-            parts.dedup();
-            if parts.is_empty() {
+            // The messages carry the observed and pinned values, so a known failure can only
+            // differ in the way it was reviewed.
+            if differing.is_empty() {
                 "accepted".to_string()
             } else {
-                format!("accepted, compiled differs: {}", parts.join(" "))
+                let messages = differing.iter().map(|(_, message)| message.as_str());
+                format!("accepted, compiled differs: {}", messages.collect::<Vec<_>>().join("; "))
             }
         } else {
             diagnostics
@@ -474,7 +475,11 @@ const KNOWN_FAILURES: &[Known] = &[
     ("MEDUI-CASE-SAFETY-ANNOTATION-WITHOUT-CHECK", "#238", "MEDUI-E010@4:5"),
     ("MEDUI-CASE-SAFETY-BARE-ANNOTATION-PROMOTES-REQUIREMENT", "#238", "MEDUI-E010@3:5"),
     ("MEDUI-CASE-SAFETY-EMPTY-CHECK-LIST-PROMOTES-REQUIREMENT", "#238", "MEDUI-E071@3:33"),
-    ("MEDUI-CASE-SAFETY-GOLDEN-SELECTION", "#244", "accepted, compiled differs: goldens"),
+    (
+        "MEDUI-CASE-SAFETY-GOLDEN-SELECTION",
+        "#244",
+        "accepted, compiled differs: goldens [(\"reading\", [\"ColorHash\", \"Bounds\"]), (\"status\", [\"Bounds\"]), (\"halt\", [\"Bounds\", \"ColorHash\"]), (\"ack\", [\"Bounds\"]), (\"note\", [\"Bounds\"])], pinned [(\"reading\", [\"Bounds\", \"ColorHash\"]), (\"status\", [\"Bounds\"]), (\"halt\", [\"Bounds\", \"ColorHash\"]), (\"ack\", [\"Bounds\"]), (\"note\", [\"Bounds\"])]",
+    ),
     ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW", "#239", "MEDUI-E016@4:5"),
     ("MEDUI-CASE-SEMANTICS-ANNOTATED-ROW-REQUIREMENT", "#239", "MEDUI-E016@4:5"),
     ("MEDUI-CASE-SEMANTICS-BUTTON-WITH-ON-PRESS", "#239", "MEDUI-E016@3:5"),
