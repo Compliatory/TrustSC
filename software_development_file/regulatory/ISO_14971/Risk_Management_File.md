@@ -157,7 +157,9 @@ acceptability are the manufacturer's to estimate. See
 An operator presses Enter while the focus is on a button they did not mean to operate, a critical
 one included. Controls in software (ADR-027, amendment on keyboard operation): nothing is focused at
 the start; one activation key, which types nothing; activation on release; a held key acts once and
-never follows a focus change; every cause that cancels a pointer press cancels a key press; a ring
+never follows a focus change; an Enter with a modifier held at the press or the release activates
+nothing (the rules of MEDUI-PROFILE-KEYBOARD, run against 32 shared vectors, no profile claimed);
+every cause that cancels a pointer press, and any pointer release, cancels a key press; a ring
 shows the focused button, and the renderer refuses a screen where it cannot be drawn clear of the
 label. Residual: there is no confirmation step, a critical button can be the first control Tab
 reaches, and a `CriticalButton` has no pressed appearance. The audit trail does not say whether a

@@ -92,7 +92,13 @@ Two of the not-judged charset cases fail whatever is done with their input (a va
 separates a missing input from a defect is mechanical, and they move to the failure list with the
 issue that reads `charsets`. The 26 line-break vectors under `conformance/text/` (MEDUI-DEC-012)
 all pass: `crates/trustsc-text-authoring/tests/shared_text_vectors.rs` runs them against
-`break_lines`. The keyboard profile ([#241](https://github.com/Compliatory/TrustSC/issues/241)). The registered codes
+`break_lines`. The 32 `keyboard-*` vectors of `MEDUI-PROFILE-KEYBOARD/1` all agree
+(`crates/trustsc/tests/shared_keyboard_vectors.rs`, run in CI), but the profile is **not claimed**:
+it needs `MEDUI-PROFILE-INTERACTION`, whose vectors have no adapter yet, and the claim is the
+maintainer's decision ([#241](https://github.com/Compliatory/TrustSC/issues/241) keeps that).
+Two vectors (`remove`, `eligibility`) run through the node-level focus `Leave` because a compiled
+screen has no scene change, and the one vector that asserts `caret` and `selection` is judged on
+`text`, `outputs`, `focused` and `armed` only (the text model has no selection). The registered codes
 `MEDUI-E036`, `E037`, `E055`, `E072` and `E073` are not declared yet; the same kind of list
 (`KNOWN_UNREGISTERED_CODES`) names the issue for each.
 

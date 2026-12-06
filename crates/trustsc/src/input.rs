@@ -238,7 +238,8 @@ pub enum KeyKind {
 /// The closed set of keys the toolkit gives a meaning to.
 ///
 /// `Commit` (Enter) is also the one activation key of buttons. Only its [`KeyKind::Up`] has an
-/// effect among releases, so an adapter queues both transitions of it and no auto-repeat.
+/// effect among releases, so an adapter queues both transitions of it, marking each auto-repeat
+/// and each transition made with a modifier held (see [`InputEvent::Key`]).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KeyCode {
     CaretLeft,
@@ -264,7 +265,15 @@ pub enum FocusKind {
 pub enum InputEvent {
     /// `x` and `y` carry no meaning for [`PointerKind::Cancel`].
     Pointer { kind: PointerKind, x: i32, y: i32 },
-    Key { kind: KeyKind, code: KeyCode },
+    /// `repeat` marks a `Down` the platform generated because the key is held; `modified` that
+    /// Shift, Control, Alt or Super was held at this transition. Both matter to `Commit` only
+    /// (MEDUI-PROFILE-KEYBOARD K02/K03): navigation and deletion repeat by design.
+    Key {
+        kind: KeyKind,
+        code: KeyCode,
+        repeat: bool,
+        modified: bool,
+    },
     /// One Unicode scalar the platform has already composed.
     Text(char),
     /// Focus of one node, or of the whole surface when `node` is `None`.
@@ -278,7 +287,6 @@ pub enum InputEvent {
 /// the newest event, counts it (saturating) and marks the batch as overflowed. A pointer `Move`
 /// following a queued `Move` replaces it. A dropped surface focus `Leave` is still remembered and
 /// applied after the accepted events: a field must not stay focused behind the operator's back.
-/// A dropped `Commit` release is remembered too, so that the next press is not taken for a repeat.
 #[derive(Debug)]
 pub struct InputQueue {
     events: Vec<InputEvent>,
@@ -286,7 +294,6 @@ pub struct InputQueue {
     dropped: u32,
     overflowed: bool,
     surface_left: bool,
-    commit_released: bool,
 }
 
 /// By hand: a derived clone would drop the reserved capacity and allocate on a later push.
@@ -312,7 +319,6 @@ impl InputQueue {
             dropped: 0,
             overflowed: false,
             surface_left: false,
-            commit_released: false,
         }
     }
 
@@ -352,13 +358,6 @@ impl InputQueue {
                 InputEvent::Focus {
                     kind: FocusKind::Leave,
                     node: None
-                }
-            );
-            self.commit_released |= matches!(
-                event,
-                InputEvent::Key {
-                    kind: KeyKind::Up,
-                    code: KeyCode::Commit
                 }
             );
             return false;
@@ -674,8 +673,10 @@ fn activation_at(
 /// Focus is on one text input, one button or nothing, and nothing at construction. `FocusNext`
 /// and `FocusPrev` walk every button, critical button and text input the pointer can reach, in
 /// compiled node order, wrapping. With a button focused, `Commit` going down arms it and `Commit`
-/// going up activates it, through the same [`resolve_press`] as a pointer. A `Commit` held down
-/// acts once. Any pointer press drops a button's focus. Nothing here requires a key to exist.
+/// going up activates it, through the same [`resolve_press`] as a pointer. A repeated or modified
+/// `Commit` going down does nothing, and a modified one going up withdraws the arm. On a text
+/// input, `Commit` going down is one commit. Any pointer release clears a key arm and any pointer
+/// press drops a button's focus. Nothing here requires a key to exist.
 #[derive(Debug)]
 pub struct InputResolver {
     pointer: Option<(i32, i32)>,
@@ -685,8 +686,6 @@ pub struct InputResolver {
     focused_button: Option<Control>,
     /// The press armed by `Commit`, apart from the pointer's: neither releases the other.
     key_latch: PressLatch<'static>,
-    /// `Commit` went down and has not come up: a repeated `Down` does nothing.
-    commit_held: bool,
     /// Computed once at construction; the screen does not change.
     order: Vec<Control>,
     caret: u16,
@@ -711,7 +710,6 @@ impl Clone for InputResolver {
             focused: self.focused,
             focused_button: self.focused_button,
             key_latch: self.key_latch,
-            commit_held: self.commit_held,
             order: self.order.clone(),
             caret: self.caret,
             text_length: self.text_length,
@@ -732,7 +730,6 @@ impl InputResolver {
             focused: None,
             focused_button: None,
             key_latch: PressLatch::new(),
-            commit_held: false,
             order: focus_order_of(screen),
             caret: 0,
             text_length: 0,
@@ -765,13 +762,17 @@ impl InputResolver {
                 InputEvent::Key {
                     kind: KeyKind::Down,
                     code,
-                } => self.key_down(code, screen, fields, &mut emit),
+                    repeat,
+                    modified,
+                } => self.key_down(code, repeat, modified, suppressed, screen, fields, &mut emit),
                 InputEvent::Key {
                     kind: KeyKind::Up,
                     code,
+                    modified,
+                    ..
                 } => {
                     if code == KeyCode::Commit {
-                        self.commit_up(suppressed, screen, &mut emit);
+                        self.commit_up(modified, suppressed, screen, &mut emit);
                     }
                 }
                 InputEvent::Text(character) => self.typed(character, fields, &mut emit),
@@ -797,10 +798,6 @@ impl InputResolver {
                 },
             }
         }
-        // The key came up, whatever else was lost; the latch is already cancelled below.
-        if std::mem::take(&mut queue.commit_released) {
-            self.commit_held = false;
-        }
         // Everything accepted came before the dropped `Leave`.
         if std::mem::take(&mut queue.surface_left) {
             self.leave_surface(&mut emit);
@@ -816,8 +813,6 @@ impl InputResolver {
     fn leave_surface(&mut self, emit: &mut impl FnMut(Resolution)) {
         self.pointer = None;
         self.latch.cancel();
-        // The release may never be reported; with focus gone, a new press activates nothing.
-        self.commit_held = false;
         self.blur(emit);
     }
 
@@ -915,6 +910,8 @@ impl InputResolver {
                 self.pointer = Some((x, y));
                 let (node_id, activation) =
                     activation_at(screen, (x, y), self.critical_sequence, emit);
+                // Any release clears a key arm; none activates it (K02).
+                self.key_latch.cancel();
                 if self.latch.release(node_id) && !suppressed {
                     self.activate(activation, emit);
                 }
@@ -934,11 +931,17 @@ impl InputResolver {
 
     fn commit_up(
         &mut self,
+        modified: bool,
         suppressed: bool,
         screen: &'static CompiledScreenPackage,
         emit: &mut impl FnMut(Resolution),
     ) {
-        self.commit_held = false;
+        // Modifiers held at either end of the press withhold activation, and the arm is spent
+        // (MEDUI-PROFILE-KEYBOARD K02).
+        if modified {
+            self.key_latch.cancel();
+            return;
+        }
         // Armed implies the focus has not moved since: every move cancels.
         let (Some(_), Some(button)) = (self.key_latch.armed(), self.focused_button) else {
             return;
@@ -981,9 +984,13 @@ impl InputResolver {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn key_down(
         &mut self,
         code: KeyCode,
+        repeat: bool,
+        modified: bool,
+        suppressed: bool,
         screen: &'static CompiledScreenPackage,
         fields: &impl TextFields,
         emit: &mut impl FnMut(Resolution),
@@ -1001,7 +1008,9 @@ impl InputResolver {
                 return;
             }
             KeyCode::Commit => {
-                if std::mem::replace(&mut self.commit_held, true) {
+                // A repeat or a modified `Enter` going down does nothing, and a batch that
+                // overflowed activates and commits nothing (K02, K03, I04).
+                if repeat || modified || suppressed {
                     return;
                 }
                 if let Some(button) = self.focused_button {
@@ -2204,6 +2213,8 @@ mod tests {
         InputEvent::Key {
             kind: KeyKind::Down,
             code,
+            repeat: false,
+            modified: false,
         }
     }
 
@@ -2555,14 +2566,18 @@ mod tests {
         assert_eq!(session.resolver.caret(), 1);
     }
 
-    const ENTER_DOWN: InputEvent = InputEvent::Key {
-        kind: KeyKind::Down,
-        code: KeyCode::Commit,
-    };
-    const ENTER_UP: InputEvent = InputEvent::Key {
-        kind: KeyKind::Up,
-        code: KeyCode::Commit,
-    };
+    const ENTER_DOWN: InputEvent = enter(KeyKind::Down, false, false);
+    const ENTER_UP: InputEvent = enter(KeyKind::Up, false, false);
+    /// The platform's auto-repeat of a held key.
+    const ENTER_REPEAT: InputEvent = enter(KeyKind::Down, true, false);
+    const fn enter(kind: KeyKind, repeat: bool, modified: bool) -> InputEvent {
+        InputEvent::Key {
+            kind,
+            code: KeyCode::Commit,
+            repeat,
+            modified,
+        }
+    }
     const HALT: SystemEvent = SystemEvent::TriggerHalt;
 
     /// A halt first, an ordinary button, then a text field.
@@ -2624,18 +2639,18 @@ mod tests {
         session.run(&[key(KeyCode::FocusNext)]);
         // Repeated downs without a release are one press.
         assert_eq!(
-            session.run(&[ENTER_DOWN, ENTER_DOWN, ENTER_DOWN, ENTER_UP]),
+            session.run(&[ENTER_DOWN, ENTER_REPEAT, ENTER_REPEAT, ENTER_UP]),
             [traced(HALT, 1)]
         );
         // Held across a focus change: neither control is activated.
         assert_eq!(
-            session.run(&[ENTER_DOWN, key(KeyCode::FocusNext), ENTER_DOWN, ENTER_UP]),
+            session.run(&[ENTER_DOWN, key(KeyCode::FocusNext), ENTER_REPEAT, ENTER_UP]),
             []
         );
         // Held in a text field, then moved onto a button.
         let mut typing = Session::new(controls());
         typing.run(&[down(42, 2)]);
-        let results = typing.run(&[ENTER_DOWN, key(KeyCode::FocusPrev), ENTER_DOWN, ENTER_UP]);
+        let results = typing.run(&[ENTER_DOWN, key(KeyCode::FocusPrev), ENTER_REPEAT, ENTER_UP]);
         assert_eq!(
             results,
             [
@@ -2686,12 +2701,52 @@ mod tests {
         let mut session = Session::new(controls());
         session.run(&[key(KeyCode::FocusNext), ENTER_DOWN]);
         assert_eq!(session.run(&[up(2, 2)]), []);
+        // It cleared the key arm, as every release does (K02).
+        assert_eq!(session.resolver.pressed_node(session.screen), None);
+        assert_eq!(session.run(&[ENTER_UP]), []);
         let mut session = Session::new(controls());
         assert_eq!(session.run(&[down(2, 2), ENTER_DOWN, ENTER_UP]), []);
         assert_eq!(session.run(&[up(2, 2)]), [traced(HALT, 1)]);
         // A pointer press anywhere drops the button's focus.
         session.run(&[key(KeyCode::FocusNext), down(15, 15)]);
         assert_eq!(session.resolver.focused_node(), None);
+    }
+
+    #[test]
+    fn a_repeat_or_a_modified_enter_never_arms_and_a_modified_release_spends_the_arm() {
+        const MODIFIED_DOWN: InputEvent = enter(KeyKind::Down, false, true);
+        const MODIFIED_UP: InputEvent = enter(KeyKind::Up, false, true);
+        let mut session = Session::new(controls());
+        session.run(&[key(KeyCode::FocusNext)]);
+        // Nothing arms from a repeat or a modifier, so the release finds nothing.
+        assert_eq!(session.run(&[ENTER_REPEAT, ENTER_UP]), []);
+        assert_eq!(session.run(&[MODIFIED_DOWN, ENTER_UP]), []);
+        assert_eq!(session.resolver.pressed_node(session.screen), None);
+        // A modifier at the release withholds the activation and ends the press: the plain
+        // release that follows finds no arm.
+        assert_eq!(session.run(&[ENTER_DOWN, MODIFIED_UP, ENTER_UP]), []);
+        // A modifier on the way down and up withholds it too.
+        assert_eq!(session.run(&[MODIFIED_DOWN, MODIFIED_UP]), []);
+        assert_eq!(session.run(&[ENTER_DOWN, ENTER_UP]), [traced(HALT, 1)]);
+        // A text field takes a commit on the way down, once, and only from a plain press.
+        let mut typing = Session::new(controls());
+        typing.run(&[down(42, 2)]);
+        let committed = Resolution::Widget(WidgetEvent::TextCommitted { source: "A" });
+        assert_eq!(typing.run(&[ENTER_REPEAT]), []);
+        assert_eq!(typing.run(&[MODIFIED_DOWN, MODIFIED_UP]), []);
+        assert_eq!(typing.run(&[ENTER_DOWN]), [committed]);
+        assert_eq!(typing.run(&[ENTER_REPEAT, ENTER_UP]), []);
+    }
+
+    #[test]
+    fn an_overflow_suppresses_a_commit_as_it_suppresses_an_activation() {
+        let mut typing = Session::new(controls());
+        typing.run(&[down(42, 2)]);
+        typing.queue = InputQueue::with_capacity(1);
+        // The press is accepted, the release is not: the batch is suppressed (I04).
+        assert_eq!(typing.run(&[ENTER_DOWN, ENTER_UP]), []);
+        let committed = Resolution::Widget(WidgetEvent::TextCommitted { source: "A" });
+        assert_eq!(typing.run(&[ENTER_DOWN]), [committed]);
     }
 
     #[test]

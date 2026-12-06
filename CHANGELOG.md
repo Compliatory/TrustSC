@@ -9,6 +9,17 @@ that owns the work, because it carries the reasoning and this file carries the o
 
 ### Changed
 
+- Keyboard operation follows `MEDUI-PROFILE-KEYBOARD` version 1 (MEDUI-DEC-017, #249): the 32
+  `keyboard-*` vectors of the pinned MedUI run against `InputResolver` and agree (CI, `trustsc`,
+  `shared_keyboard_vectors`); the profile is **not claimed** in `medui-conformance.toml` (the
+  maintainer's decision, #241). `InputEvent::Key` gains `repeat` and `modified`, as MduX's
+  `KeyEvent`. Behaviour that changed: an Enter with a repeat or a modifier (Shift included) going
+  down arms and commits nothing, a modified Enter release never activates and withdraws the arm, an
+  overflowed batch no longer lets a text input's Enter commit, and a pointer release clears a key
+  arm. The winit adapter now forwards the repeat of caret movement and deletion only:
+  a held character, Space, Tab or Escape no longer repeats (it did, against the profile). Shift+Tab
+  stays as it was, a maintainer decision (ADR-027 amendment). No committed evidence changes.
+
 - The interoperability comparison probes input, rendered frames and evidence envelopes (#253):
   `scripts/interop/run.py --render` (the job passes it, on lavapipe; `--update` requires it) renders
   the common reference screen with both projects and records the frame size, the colour of the two

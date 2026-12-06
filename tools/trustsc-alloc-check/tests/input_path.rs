@@ -199,6 +199,8 @@ fn drive(resolver: &mut InputResolver, queue: &mut InputQueue, screen: &'static 
     let key = |code| InputEvent::Key {
         kind: KeyKind::Down,
         code,
+        repeat: false,
+        modified: false,
     };
     let pointer = |kind, row: usize| InputEvent::Pointer {
         kind,
@@ -243,6 +245,8 @@ fn drive(resolver: &mut InputResolver, queue: &mut InputQueue, screen: &'static 
     let enter = |kind| InputEvent::Key {
         kind,
         code: KeyCode::Commit,
+        repeat: false,
+        modified: false,
     };
     queue.push(enter(KeyKind::Up));
     for _ in 0..3 {
