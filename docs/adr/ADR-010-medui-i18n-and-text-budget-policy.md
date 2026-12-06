@@ -105,3 +105,32 @@ maxWidths = [440]     # one line width in pixels per key, 1..=32767
   ([ADR-026](ADR-026-locally-versioned-observation-profiles.md), amendment for #72). Since #190
   (version 3) the band no longer uses the box height or a line count: it counts the baked run's ink.
 
+
+## Amendment 2026-12-06: the budget compared with MEDUI-DEC-012 (#247)
+
+MEDUI-DEC-012 states the budget of a keyed text node as the worst case over the approved locales of
+the width and of the number of lines: the box must hold that width and
+`(lines - 1) * lineAdvance + lineHeight`, and either overflow is `MEDUI-E050` at the text value.
+A case supplies `lineMetrics` and `textMeasurements` "instead of the consumer's own font
+measurement", so what a consumer measures from its own packages is left to it. The conformance
+harness reads both inputs and judges the budget cases through `check_supplied_text_budget`, which
+applies exactly that arithmetic to the supplied numbers.
+
+**Decision** (the compiler measures the baked runs; the contract's formula is applied to them):
+
+- **Width** is the ink extent of the widest line (or the pen's end, if larger), as MduX measures the
+  ink. The contract does not say how a consumer measures a width, so nothing differs.
+- **Line advance** is the baseline pitch of the baked run (`TextRunMeasure::line_advance`), which is
+  the recipe's `lineAdvance`; **line height** is the ink height of a line box, the tallest ascent
+  plus the deepest descent of the run (`TextRunMeasure::line_height`). The package carries no font
+  line height (adding one would change the committed packages), so the line height is the
+  drawn ink, not a nominal font constant. A box taller than the ink but shorter than a nominal line
+  box is therefore accepted; a box that cannot hold the ink is refused.
+- **Worst case.** The compiler now takes the worst number of lines, the largest advance and the
+  largest line height over the locales and checks `(lines - 1) * advance + line height` once, as the
+  contract states it. It used to check each locale's own height, which is smaller when the locale
+  with the most lines is not the one with the tallest line. Only a wrapped key can differ
+  (`STR-HELLO-NOTICE` needs 58 px, not 57); the one committed wrapped key has a 64 px box, so no
+  screen, package or verification file changes. MduX v0.9.0 compares each locale on its own, which is
+  the laxer reading; a box that fits every locale alone but not the worst case is refused here.
+- No on-device behaviour is added: the budget is a build-time check (MEDUI-DEC-001).

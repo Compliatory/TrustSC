@@ -146,6 +146,13 @@ pub struct TextRunMeasure {
     pub width: u32,
     /// From the first line's top: `(lines - 1)` line advances plus the tallest line's height.
     pub height: u32,
+    /// The distance between two consecutive baselines (the largest, should they differ); 0 for a
+    /// run of one line.
+    pub line_advance: u32,
+    /// The ink height of one line box: the tallest ascent plus the deepest descent over the run's
+    /// lines. A run of uniform advance has `height == (lines - 1) * line_advance + line_height`,
+    /// which is the budget arithmetic of MEDUI-DEC-012.
+    pub line_height: u32,
 }
 
 /// How many pixels a run paints, from its baked coverage: what a verifier expects to find drawn.
@@ -490,6 +497,8 @@ impl TextPackage {
                 lines: 1,
                 width: bounds.width(),
                 height: bounds.height(),
+                line_advance: 0,
+                line_height: bounds.height(),
             });
         }
 
@@ -509,11 +518,19 @@ impl TextPackage {
             right = right.max(pen);
         }
         let baselines = lines.iter().map(|line| line[0].0);
-        let span = baselines.clone().max().unwrap_or(0) - baselines.min().unwrap_or(0);
+        let span = baselines.clone().max().unwrap_or(0) - baselines.clone().min().unwrap_or(0);
+        let advance = baselines
+            .clone()
+            .zip(baselines.skip(1))
+            .map(|(above, below)| (below - above).abs())
+            .max()
+            .unwrap_or(0);
         Ok(TextRunMeasure {
             lines: u32::try_from(lines.len()).map_err(|_| overflow())?,
             width: u32::try_from(right - left).map_err(|_| overflow())?,
             height: u32::try_from(span + bottom - top).map_err(|_| overflow())?,
+            line_advance: u32::try_from(advance).map_err(|_| overflow())?,
+            line_height: u32::try_from(bottom - top).map_err(|_| overflow())?,
         })
     }
 }

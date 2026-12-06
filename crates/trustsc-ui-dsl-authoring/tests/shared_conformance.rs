@@ -48,8 +48,8 @@ use trustsc_text_static::layout::{clock_characters, date_characters};
 use trustsc_ui::{ClockFormat, CvCheckKind};
 use trustsc_ui_dsl_authoring::{
     ALIGNMENTS, CLOCK_FORMATS, DISTRIBUTIONS, SYSTEM_EVENTS, VERTICAL_ALIGNMENTS,
-    Diagnostic, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
-    analyze, code, local_code, parse, resolve_layout, row_schema, validate_safety, widget_catalog,
+    Diagnostic, KeyMeasurement, NodeKind, ScreenDefinition, ScreenItem, SemanticInputs, SemanticTextPackage,
+    SuppliedText, analyze, check_supplied_text_budget, code, local_code, parse, resolve_layout, row_schema, validate_safety, widget_catalog,
 };
 
 /// Phases this harness can genuinely observe. Anything else claimed in `medui-conformance.toml`
@@ -154,7 +154,7 @@ enum Judgement {
 /// [`Case::logical_inputs`] that is not listed here is parsed and kept, but nothing yet looks at it,
 /// so a case carrying it cannot be judged (#237). Listing a member moves its cases out of
 /// [`KNOWN_NOT_JUDGED`] into the verdicts, which that list's test enforces.
-const CONSUMED_LOGICAL_INPUTS: &[&str] = &[];
+const CONSUMED_LOGICAL_INPUTS: &[&str] = &["lineMetrics", "textMeasurements"];
 
 /// Runs `case` and classifies the outcome; a panic of an assertion is its failure.
 fn judge(case: &Case, manifest: &Manifest) -> Judgement {
@@ -507,12 +507,6 @@ const KNOWN_NOT_JUDGED: &[Known] = &[
     ("MEDUI-CASE-LAYOUT-IMAGE-SIZE-MISMATCH", "#239", "accepted"),
     ("MEDUI-CASE-SEMANTICS-UNKNOWN-CHARSET", "#239", "MEDUI-E053@9:18"),
     ("MEDUI-CASE-SEMANTICS-DECLARED-CHARSET", "#238", "MEDUI-E053@9:18"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINE-ADVANCE", "#247", "accepted"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-LINES-EXCEEDED", "#247", "accepted"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-ONE-LINE", "#247", "accepted"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-SLACK", "#247", "accepted"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-TWO-LINES", "#247", "accepted"),
-    ("MEDUI-CASE-LAYOUT-TEXT-BUDGET-WIDTH-EXCEEDED", "#247", "accepted"),
 ];
 
 /// Compares what every claimed case came to with [`KNOWN_FAILURES`] and [`KNOWN_NOT_JUDGED`] and
@@ -652,13 +646,39 @@ fn observe(case: &Case, source: &[u8]) -> (Option<ScreenDefinition>, Vec<Diagnos
         "semantics" => analyze(&screen, &case.inputs),
         "layout" => {
             let mut diagnostics = analyze(&screen, &names_used_by(&screen));
-            diagnostics.extend(resolve_layout(&screen, None).diagnostics);
+            let layout = resolve_layout(&screen, None);
+            diagnostics.extend(layout.diagnostics);
+            // The text budget of MEDUI-DEC-012 on the measurements the case supplies (#247).
+            if let (Some(compiled), Some(supplied)) = (&layout.screen, supplied_text(case)) {
+                diagnostics.extend(check_supplied_text_budget(&screen, compiled, &supplied));
+            }
             diagnostics
         }
         "safety" => validate_safety(&screen),
         other => panic!("{}: no adapter for phase {other:?}", case.id),
     };
     (Some(screen), diagnostics)
+}
+
+/// The line metrics and measurements of the case, when it supplies both.
+fn supplied_text(case: &Case) -> Option<SuppliedText> {
+    let metrics = case.logical_inputs.line_metrics.as_ref()?;
+    let measurements = case.logical_inputs.text_measurements.as_ref()?;
+    Some(SuppliedText {
+        line_metrics: trustsc_ui_dsl_authoring::LineMetrics {
+            advance: metrics.advance,
+            height: metrics.height,
+        },
+        measurements: measurements
+            .iter()
+            .map(|measurement| KeyMeasurement {
+                locale: measurement.locale.clone(),
+                key: measurement.key.clone(),
+                width: measurement.width,
+                lines: measurement.lines,
+            })
+            .collect(),
+    })
 }
 
 /// Every name the source itself uses, offered back as resolvable, in one approved locale.
@@ -1716,9 +1736,10 @@ mod known_outcomes_gate {
         }
     }
 
-    fn with_line_metrics() -> LogicalInputs {
+    /// An input no check reads yet (`CONSUMED_LOGICAL_INPUTS` lists the ones that are read).
+    fn with_unread_input() -> LogicalInputs {
         LogicalInputs {
-            line_metrics: Some(LineMetrics { advance: 12, height: 10 }),
+            charsets: Some(vec!["AsciiText".to_string()]),
             ..LogicalInputs::default()
         }
     }
@@ -1804,7 +1825,7 @@ mod known_outcomes_gate {
 
     #[test]
     fn an_acceptance_that_ignores_an_input_is_not_a_pass() {
-        let supplied = case("X", true, with_line_metrics());
+        let supplied = case("X", true, with_unread_input());
         assert!(matches!(
             classify(&supplied, Ok(()), seen()),
             Judgement::NotJudged { .. }
@@ -1820,7 +1841,7 @@ mod known_outcomes_gate {
     fn a_disagreement_with_an_unread_input_is_not_judged_and_without_one_it_fails() {
         let message = || Err("wrong".to_string());
         assert!(matches!(
-            classify(&case("X", false, with_line_metrics()), message(), seen()),
+            classify(&case("X", false, with_unread_input()), message(), seen()),
             Judgement::NotJudged { .. }
         ));
         assert_eq!(
@@ -1832,7 +1853,7 @@ mod known_outcomes_gate {
     #[test]
     fn an_exactly_reproduced_refusal_is_a_pass_even_with_an_unread_input() {
         assert_eq!(
-            classify(&case("X", false, with_line_metrics()), Ok(()), seen()),
+            classify(&case("X", false, with_unread_input()), Ok(()), seen()),
             Judgement::Passed
         );
     }
